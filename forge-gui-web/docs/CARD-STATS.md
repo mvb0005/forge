@@ -1,0 +1,83 @@
+# Card stats
+
+Lifetime stats for each person's cards, between a kill tracker and League's Eternals: how much damage a card has
+dealt, how much life it has gained you, what it has killed, how often you've cast it, played it and won with it.
+Shown on the card in game, as milestone banners when a total crosses a tier, and on the tracker's pages.
+
+## Decisions
+
+- **CS-1 A structured event log, folded by the tracker.** The game server doesn't keep stats. It writes what
+  happened as events (`Result.events`, PROTOCOL.md) and the tracker folds them into `card_stats`. The tracker keeps
+  each game's events, so a new stat, or a fix to how one is counted, can be rebuilt over every logged game. The
+  text log can't do this: it says "life changed 20 → 23" without the source, a death without its cause, and names
+  cards by name, not id. Stats start with the first logged game: there is nothing to backfill from.
+- **CS-2 One engine hook.** `TriggerHandler` takes an observer that sees the run parameters of the trigger modes it
+  asks for (`DamageDone`, `LifeGained`, `ChangesZone`, `SpellCast`), after the suppression check. Only the real
+  game's handler gets one: the AI's simulated copies never do.
+- **CS-3 Credited to the controller.** A stat goes to whoever controlled the card when it happened: a stolen Soul
+  Warden gains life for the thief. Only seats with a `person` (tracker or Discord people) collect stats.
+- **CS-4 Named by the physical card.** The key is the card's paper name (a double-faced card's front face), so a
+  Clone copying Serra Angel is still a Clone and a face-down morph is still its card. A token's stats go to the
+  card that made it (Goblin Rabblemaster for its Goblins).
+- **CS-5 The stats.**
+  | Stat | Counts |
+  |---|---|
+  | `damage` | damage it dealt, to players, creatures, planeswalkers and battles, combat or not |
+  | `life` | life its abilities gained its controller (lifelink included) |
+  | `kills` | opposing creatures it killed: one that left the battlefield for a graveyard, exile or the command zone because of its ability (destroy, exile, an edict), or that died from damage with it the last opponent's source to damage it that turn. -X/-X with no damage is credited to no one |
+  | `casts` | times its controller cast it |
+  | `games` | games it was in its deck (each name once a game) |
+  | `wins` | games its controller won with it on the battlefield at the end |
+- **CS-6 All tracker games count**, against AI or people, finished or conceded (results with `status` other than
+  `"finished"` still count what happened).
+- **CS-7 Live in game.** The tracker sends each person's lifetime stats for their deck in the match spec
+  (`seats[].cardStats`); the game server adds this game's (its own fold of the same events, kept in step with the
+  tracker's by a shared fixture, `tools/card-stats-fixture.json`) and puts them on the card (`CardDto.stats`,
+  visible cards only, never a whole seat's map: that would be a decklist). The peek shows them; a total crossing a
+  tier (10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000) sends a `milestone` to the table.
+
+## Not counted (yet)
+
+Cards drawn, counters placed, mana made, damage prevented; kills by -X/-X or "loses all abilities and dies"
+effects; games played before the event log.
+
+## Wire format (to add to PROTOCOL.md when built)
+
+`Result.events` (game server → tracker only, never to clients), oldest first. `seat` is the credited
+controller's seat index; `card` the credited name (CS-4); `id` the game card id.
+
+```ts
+type StatEvent =
+  | { t: "deck";   seat: number; cards: string[] }                               // distinct names, at the start
+  | { t: "cast";   turn: number; seat: number; card: string; id: number }
+  | { t: "damage"; turn: number; seat: number; card: string; id: number; amount: number; combat: boolean;
+      target: { kind: "player"; seat: number } | { kind: "card"; id: number; seat: number } }
+  | { t: "life";   turn: number; seat: number; card: string; id: number; amount: number }
+  | { t: "leave";  turn: number; id: number; seat: number; creature: boolean;   // left the battlefield
+      to: "graveyard" | "exile" | "command"; cause: { seat: number; card: string; id: number } | null }
+  | { t: "end";    winner: number | null; battlefield: { seat: number; cards: string[] }[] };
+```
+
+Kills are the tracker's fold, not an event: a `leave` of a creature whose `cause.seat` is an opponent credits
+the cause; with no cause and `to: "graveyard"`, the last opponent's `damage` to that `id` that turn.
+
+Also: `seats[].cardStats?: Record<string, Partial<Record<Stat, number>>>` in the match spec (lifetime, this deck's
+names); `CardDto.stats?: Partial<Record<Stat, number>>` (lifetime + this game); a table message
+`{ t: "milestone", seat: number; cardId: number; card: string; stat: Stat; value: number }`; caps `card.stats`,
+`milestone`.
+
+## Build order
+
+1. Engine hook (CS-2): a `setObserver(modes, consumer)` on `TriggerHandler`, called in `runTrigger` after the
+   suppression check. One field and one call, so upstream merges stay clean.
+2. Game server: one event log per match in `MatchHost` (not per `WebGuiGame`: there is one per seat plus the
+   spectator and the recorder), attached via the start-game hook; `Result.events`. Attribution tests in the
+   `AutoPassTest` style: Lightning Bolt kill, Swords to Plowshares, an edict, your own sacrifice (no kill), a
+   commander to the command zone, lifelink, a token's damage credited to its maker.
+3. Tracker: migration (`play_games.events`, `card_stats (person TEXT, card_name, damage, life, kills, casts, games,
+   wins)`), the fold in the same transaction as the `status = 'playing'` update (idempotent on retries, and on the
+   reconcile path), `mtg rebuild-card-stats`, results without `events` accepted (old tables). The migration means
+   asking Matt before deploying.
+4. Spec round trip and `CardDto.stats` in the peek; the shared fixture tested on both sides.
+5. Milestones.
+6. Tracker pages: top cards per stat, and a card's stats on its page.
