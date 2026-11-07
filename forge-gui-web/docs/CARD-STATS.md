@@ -103,4 +103,7 @@ names); `CardDto.stats?: Partial<Record<Stat, number>>` (lifetime + this game); 
    index. Seats with no person are not stored.
 4. Spec round trip and `CardDto.stats` in the peek; the shared fixture tested on both sides.
 5. Milestones.
-6. Tracker pages: top cards per stat, and a card's stats on its page.
+6. Tracker pages: `/play/stats` lists the top cards for each stat, for the signed-in person only.
+   A card's totals show on its hover panel ("Played") on that person's own collection and their own
+   deck pages. A friend's view of the same deck or collection leaves them off, so the panel JSON
+   isn't a list of what that person has killed.
