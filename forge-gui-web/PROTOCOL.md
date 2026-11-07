@@ -62,8 +62,10 @@ type MatchSpec = {
   resultsUrl?: string;                     // POSTed the result when the match ends (below)
   replayUrl?: string;                      // the match's replay is POSTed to <replayUrl>/<matchId> (below)
 };
+type StatName = "damage" | "life" | "kills" | "casts" | "games" | "wins";
 type Seat =
-  | { kind: "human"; name?: string; person?: string; deck: Deck }
+  | { kind: "human"; name?: string; person?: string; deck: Deck;
+      cardStats?: Record<string, Partial<Record<StatName, number>>> } // that person's lifetime totals, this deck's names only
   | { kind: "ai"; opponent: string }                                   // a curated opponent id
   | { kind: "ai"; name?: string; deck: Deck; profile?: string };
 type Deck =
@@ -72,7 +74,9 @@ type Deck =
 ```
 
 Names are made unique within a match ("Matt", "Matt 2"). `person` is opaque here (the tracker's person id)
-and comes back in status and results. A `list` deck with a card Forge doesn't know, or no commander, is
+and comes back in status and results. `cardStats` is that person's lifetime totals for names in this deck.
+The server adds this game and puts the sum on `CardDto.stats` for a card whose face that viewer can see.
+The map itself is never sent to a client. A `list` deck with a card Forge doesn't know, or no commander, is
 refused with 400 naming the problem.
 
 **Results.** When a match ends, its result is kept for `GET /match` and, if the spec had `resultsUrl`, POSTed
@@ -176,6 +180,7 @@ A client ignores caps it doesn't know and must not rely on a feature whose cap i
 | `card.basePT` | `CardDto.basePower` / `baseToughness` |
 | `card.keywordLabels` | `CardDto.keywordLabels`, and the keyword keys `shroud`, `protection`, `can't be blocked` |
 | `card.counts` | `CardDto.counts` |
+| `card.stats` | `CardDto.stats` (lifetime plus this game; omitted when that viewer can't see the face) |
 | `player.colorIdentity` | `PlayerDto.colorIdentity` |
 | `player.commander` | `PlayerDto.commanders` / `commanderDamage` |
 | `game.turnOrder` | `GameDto.turnOrder` |
@@ -189,7 +194,7 @@ every state change); assist kind `blockers`. Anything added after that is an opt
 one of the caps above. A client that doesn't know the cap ignores the field.
 
 **Board facts.** Some fields need the game model, which the state flush never reads: base P/T,
-`can't be blocked`, `colorIdentity` and `turnOrder`. The server reads them at each decision point
+`can't be blocked`, `colorIdentity`, `turnOrder` and `CardDto.stats`. The server reads them at each decision point
 (when it computes assists) and the next state carries them, so between decision points (most of an
 AI turn) they can lag the board. They are absent until the first decision point of a match.
 
@@ -289,6 +294,9 @@ type CardDto = {
                               // than the key: { ward: ["Ward {2}"], protection: ["Protection from red"],
                               // hexproof: ["Hexproof from black"] }. One entry per instance; absent when none
   counts?: { text: string; name: string; value: number }[]; // the numbers its abilities count now; absent when none
+  stats?: Partial<Record<StatName, number>>; // StatName: damage, life, kills, casts, games, wins.
+                              // lifetime plus this game, for the credited card (a token's maker);
+                              // absent when this viewer can't see the face, or there is nothing to show
   tapped: boolean;
   sick: boolean;              // summoning sick and not hasty
   phasedOut: boolean;

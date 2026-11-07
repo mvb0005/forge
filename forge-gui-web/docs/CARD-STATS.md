@@ -52,6 +52,12 @@ maker is not credited.
 - The deck event is the main deck plus the commander, each name once. The sideboard isn't in the game.
 - `Result.events` is on the result posted to the tracker and kept for `GET /match`. The replay's copy of the
   result drops it, because the events name every card in the deck. The wire format below is in PROTOCOL.md.
+- `CardDto.stats` is the owner's lifetime totals for the credited name plus that seat's totals this game.
+  It is read at decision points, like the other board facts, so it can lag an AI turn. A face the viewer
+  can't see (a face-down card, a hidden card) carries no stats. A curated precon seat sends no lifetime
+  totals: the tracker doesn't have that deck's list, so it can't name the cards without sending every card
+  that person has ever played. This game's totals still show.
+- A stolen card's this-game totals stay with the seat that controlled it. The card shows its owner's.
 
 ## Wire format (PROTOCOL.md "Results")
 

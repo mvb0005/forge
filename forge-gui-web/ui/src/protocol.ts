@@ -49,6 +49,8 @@ export type ZoneName = 'hand' | 'library' | 'battlefield' | 'graveyard' | 'exile
 /** A number one of the card's abilities counts now ("for each card your opponents have drawn this turn"). `text` is that ability's text, as in the card's rules text; `name` is the script's name for it (X). */
 export type CardCount = { text: string; name: string; value: number }
 
+export type CardStatName = 'damage' | 'life' | 'kills' | 'casts' | 'games' | 'wins'
+
 export type CardDto = {
   id: number
   zone: ZoneName
@@ -74,6 +76,7 @@ export type CardDto = {
   keywords: string[]
   keywordLabels?: Record<string, string[]>
   counts?: CardCount[] // the live numbers its abilities count, worked out by the engine; absent when none
+  stats?: Partial<Record<CardStatName, number>> // lifetime plus this game; absent when the face is hidden or there's nothing to show
   tapped: boolean
   sick: boolean
   phasedOut: boolean

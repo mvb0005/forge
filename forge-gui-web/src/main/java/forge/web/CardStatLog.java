@@ -21,9 +21,11 @@ import forge.item.PaperCard;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.WeakHashMap;
 
 /**
  * One match's stat events (docs/CARD-STATS.md). Attached to the real game only: an AI simulation is a new
@@ -32,10 +34,15 @@ import java.util.TreeSet;
 final class CardStatLog {
     private static final Set<TriggerType> MODES = EnumSet.of(
             TriggerType.DamageDone, TriggerType.LifeGained, TriggerType.ChangesZone, TriggerType.SpellCast);
+    private static final List<ZoneType> SHOWN = List.of(ZoneType.Hand, ZoneType.Library, ZoneType.Battlefield,
+            ZoneType.Graveyard, ZoneType.Exile, ZoneType.Command, ZoneType.Stack);
+    /** The real game's log, so a decision point can read it without MatchHost. An AI copy is a different Game. */
+    private static final Map<Game, CardStatLog> LOGS = new WeakHashMap<>();
 
     private final Object lock = new Object();
     private final JsonArray events = new JsonArray();
     private final Map<Integer, Integer> seatOf = new HashMap<>();
+    private Map<Integer, Map<String, Map<String, Integer>>> lifetime = Map.of();
     private final Object outcomes = new Object() {
         @Subscribe
         public void outcome(GameEventGameOutcome event) {
@@ -58,6 +65,9 @@ final class CardStatLog {
                 i++;
             }
         }
+        synchronized (LOGS) {
+            LOGS.put(game, this);
+        }
         game.getTriggerHandler().setObserver(MODES, this::onTrigger);
         game.subscribeToEvents(outcomes);
     }
@@ -77,10 +87,72 @@ final class CardStatLog {
         }
     }
 
+    /** Drop the game, so a finished match can be collected once the next one starts. */
+    void detach() {
+        Game g;
+        synchronized (lock) {
+            g = game;
+            game = null;
+        }
+        if (g != null) {
+            synchronized (LOGS) {
+                LOGS.remove(g, this);
+            }
+        }
+    }
+
+    /** Lifetime totals from the match spec, by seat. Set before the game starts. */
+    void lifetime(Map<Integer, Map<String, Map<String, Integer>>> stats) {
+        synchronized (lock) {
+            lifetime = stats == null ? Map.of() : stats;
+        }
+    }
+
     JsonArray events() {
         synchronized (lock) {
             return events.deepCopy();
         }
+    }
+
+    /** This game's cards to the credited name's totals: the owner's lifetime plus what that seat has done. */
+    static Map<Integer, Map<String, Integer>> snapshot(Game game) {
+        if (game == null) {
+            return Map.of();
+        }
+        CardStatLog log;
+        synchronized (LOGS) {
+            log = LOGS.get(game);
+        }
+        return log == null ? Map.of() : log.forCards();
+    }
+
+    private Map<Integer, Map<String, Integer>> forCards() {
+        Map<Integer, Map<String, Map<String, Integer>>> soFar;
+        Map<Integer, Map<String, Map<String, Integer>>> life;
+        Game g;
+        synchronized (lock) {
+            if (game == null) {
+                return Map.of();
+            }
+            soFar = CardStats.bySeat(events);
+            life = lifetime;
+            g = game;
+        }
+        Map<Integer, Map<String, Integer>> out = new HashMap<>();
+        for (Card c : g.getCardsIn(SHOWN)) {
+            String name = creditedName(c);
+            Integer seat = c.getOwner() == null ? null : seatOf.get(c.getOwner().getId());
+            if (name == null || seat == null) {
+                continue;
+            }
+            Map<String, Map<String, Integer>> gameSeat = soFar.getOrDefault(seat, Map.of());
+            Map<String, Map<String, Integer>> lifeSeat = life.getOrDefault(seat, Map.of());
+            Map<String, Integer> stats = CardStats.plus(lifeSeat.get(name), gameSeat.get(name));
+            if (!stats.isEmpty()) {
+                out.put(c.getId(), stats);
+            }
+        }
+        return out;
     }
 
     private void onTrigger(TriggerType mode, Map<AbilityKey, Object> params) {

@@ -30,6 +30,7 @@ final class BoardFacts {
 
     private volatile Map<Integer, int[]> basePT = Map.of();
     private volatile Map<Integer, List<CardCounts.Count>> counts = Map.of();
+    private volatile Map<Integer, Map<String, Integer>> cardStats = Map.of();
     private volatile Set<Integer> unblockable = Set.of();
     private volatile List<Integer> turnOrder = List.of();
     private final Map<Integer, String> colorIdentity = new ConcurrentHashMap<>();
@@ -82,6 +83,7 @@ final class BoardFacts {
         basePT = pt;
         unblockable = unbl;
         counts = cc;
+        cardStats = CardStatLog.snapshot(game);
         turnOrder = List.copyOf(order);
         synchronized (times) {
             times.add(System.nanoTime() - t0);
@@ -119,6 +121,11 @@ final class BoardFacts {
     /** The live numbers the card's abilities count (CardCounts), empty if none. */
     List<CardCounts.Count> counts(int cardId) {
         return counts.getOrDefault(cardId, List.of());
+    }
+
+    /** Lifetime plus this game for the credited card, empty when it has none. The projector drops these when the face is hidden. */
+    Map<String, Integer> cardStats(int cardId) {
+        return cardStats.getOrDefault(cardId, Map.of());
     }
 
     boolean unblockable(int cardId) {

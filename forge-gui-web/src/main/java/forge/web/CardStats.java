@@ -21,6 +21,42 @@ final class CardStats {
 
     private CardStats() {}
 
+    /** A seat's `cardStats` from the match spec: known stats above zero, nothing else. */
+    static Map<String, Map<String, Integer>> parseLifetime(JsonElement raw) {
+        if (raw == null || !raw.isJsonObject()) {
+            return Map.of();
+        }
+        Map<String, Map<String, Integer>> out = new LinkedHashMap<>();
+        for (Map.Entry<String, JsonElement> e : raw.getAsJsonObject().entrySet()) {
+            if (e.getKey().isBlank() || !e.getValue().isJsonObject()) {
+                continue;
+            }
+            Map<String, Integer> stats = new LinkedHashMap<>();
+            for (String key : KEYS) {
+                JsonElement n = e.getValue().getAsJsonObject().get(key);
+                if (n != null && n.isJsonPrimitive() && n.getAsJsonPrimitive().isNumber() && n.getAsInt() > 0) {
+                    stats.put(key, n.getAsInt());
+                }
+            }
+            if (!stats.isEmpty()) {
+                out.put(e.getKey(), Map.copyOf(stats));
+            }
+        }
+        return out.isEmpty() ? Map.of() : Map.copyOf(out);
+    }
+
+    /** Lifetime plus this game, dropping anything that isn't above zero. */
+    static Map<String, Integer> plus(Map<String, Integer> lifetime, Map<String, Integer> game) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (String key : KEYS) {
+            int n = (lifetime == null ? 0 : lifetime.getOrDefault(key, 0)) + (game == null ? 0 : game.getOrDefault(key, 0));
+            if (n > 0) {
+                out.put(key, n);
+            }
+        }
+        return out.isEmpty() ? Map.of() : Map.copyOf(out);
+    }
+
     /** Person id to card name to stat to a positive total. */
     static Map<String, Map<String, Map<String, Integer>>> fold(JsonArray seats, JsonArray events) {
         Map<Integer, String> person = new HashMap<>();

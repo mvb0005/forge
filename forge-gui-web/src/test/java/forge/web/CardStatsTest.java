@@ -73,6 +73,34 @@ public class CardStatsTest {
     }
 
     @Test
+    public void lifetimeFromTheSpecKeepsPositiveKnownStats() {
+        JsonObject raw = JsonParser.parseString(
+                "{\"Lightning Bolt\":{\"damage\":10,\"kills\":0,\"notes\":2},\"\":{\"damage\":1}}").getAsJsonObject();
+        assertEquals(CardStats.parseLifetime(raw), Map.of("Lightning Bolt", Map.of("damage", 10)));
+    }
+
+    @Test
+    public void aCardShowsItsOwnersLifetimePlusThisGame() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        log.lifetime(Map.of(0, Map.of("Lightning Bolt", Map.of("damage", 10, "kills", 4))));
+        Player me = g.getPlayers().get(0);
+        Player ann = g.getPlayers().get(1);
+        Card bears = add("Grizzly Bears", ann, ZoneType.Battlefield);
+        cast(g, me, "Lightning Bolt", bears);
+        Card bolt = null;
+        for (Card c : g.getCardsIn(ZoneType.Graveyard)) {
+            if (c.getOwner() == me && "Lightning Bolt".equals(c.getName())) {
+                bolt = c;
+            }
+        }
+        assertNotNull(bolt, log.events().toString());
+        Map<Integer, Map<String, Integer>> shown = CardStatLog.snapshot(g);
+        assertEquals(shown.get(bolt.getId()), Map.of("damage", 13, "kills", 5, "casts", 1), log.events().toString());
+        assertEquals(shown.containsKey(bears.getId()), false);
+    }
+
+    @Test
     public void lightningBoltKill() {
         Game g = game();
         CardStatLog log = attached(g);

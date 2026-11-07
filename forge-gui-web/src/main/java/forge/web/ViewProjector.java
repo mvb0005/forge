@@ -31,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /** Turns Forge's view objects into the DTOs of PROTOCOL.md. Pure functions of the views plus what the local seat may see. */
 final class ViewProjector {
@@ -324,6 +325,8 @@ final class ViewProjector {
         o.addProperty("text", text == null ? "" : text);
         // only with the face it belongs to: on a card the viewer can't see, which counts it has would say what it is
         List<CardCounts.Count> counts = state != null && !looking ? gui.facts().counts(c.getId()) : List.of();
+        // a face-down card keeps its real name in the stat log; the numbers go out only with a face this viewer can see
+        boolean faceShown = state != null && (!c.isFaceDown() || looking);
         if (!counts.isEmpty()) {
             JsonArray a = new JsonArray();
             for (CardCounts.Count n : counts) {
@@ -383,6 +386,20 @@ final class ViewProjector {
         o.addProperty("commander", visible && c.isCommander());
         int sprocket = visible ? c.getSprocket() : 0;
         o.addProperty("sprocket", sprocket > 0 ? sprocket : null);
+        if (faceShown) {
+            Map<String, Integer> stats = gui.facts().cardStats(c.getId());
+            if (!stats.isEmpty()) {
+                JsonObject s = new JsonObject();
+                for (Map.Entry<String, Integer> e : stats.entrySet()) {
+                    if (e.getValue() != null && e.getValue() > 0) {
+                        s.addProperty(e.getKey(), e.getValue());
+                    }
+                }
+                if (s.size() > 0) {
+                    o.add("stats", s);
+                }
+            }
+        }
         return o;
     }
 

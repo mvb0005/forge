@@ -69,16 +69,18 @@ public final class MatchHost {
         final String name;
         final String person;
         final String deckName;
+        final Map<String, Map<String, Integer>> cardStats;
         String ticket;
         WebGuiGame session;
         volatile ClientChannel channel;
 
-        Seat(int index, boolean human, String name, String person, String deckName) {
+        Seat(int index, boolean human, String name, String person, String deckName, Map<String, Map<String, Integer>> cardStats) {
             this.index = index;
             this.human = human;
             this.name = name;
             this.person = person;
             this.deckName = deckName;
+            this.cardStats = cardStats;
             this.ticket = human ? HexFormat.of().formatHex(bytes(16)) : null;
         }
 
@@ -175,7 +177,7 @@ public final class MatchHost {
     private static JsonArray caps() {
         JsonArray caps = new JsonArray();
         for (String c : new String[] {"log.append", "selectables.players", "match.commander", "card.basePT", "card.keywordLabels", "card.counts",
-                "player.colorIdentity", "player.commander", "game.turnOrder", "timer.respond", "autopass"}) {
+                "card.stats", "player.colorIdentity", "player.commander", "game.turnOrder", "timer.respond", "autopass"}) {
             caps.add(c);
         }
         Assists.standard().caps().forEach(caps::add);
@@ -520,7 +522,7 @@ public final class MatchHost {
             }
             players.add(rp);
             String deckName = gameState != null ? stateName : curated != null ? curated.precon() : Decks.shortName(deck);
-            newSeats.add(new Seat(i, human, name, str(s, "person", null), deckName));
+            newSeats.add(new Seat(i, human, name, str(s, "person", null), deckName, CardStats.parseLifetime(s.get("cardStats"))));
             String avatar = str(s, "avatar", null);
             Matcher discord = DISCORD_PERSON.matcher(str(s, "person", ""));
             faces.put(name, new String[] {avatar != null && AVATAR.matcher(avatar).matches() ? avatar : null,
@@ -601,9 +603,19 @@ public final class MatchHost {
             }
         }
         CardStatLog log = new CardStatLog();
+        Map<Integer, Map<String, Map<String, Integer>>> life = new HashMap<>();
+        for (Seat s : newSeats) {
+            if (!s.cardStats.isEmpty()) {
+                life.put(s.index, s.cardStats);
+            }
+        }
+        log.lifetime(life);
+        CardStatLog previous;
         synchronized (lock) {
+            previous = cardStats;
             cardStats = log;
         }
+        previous.detach();
         GameState board = gameState;
         match.setStartGameHook(() -> {
             Game g = match.getGame();

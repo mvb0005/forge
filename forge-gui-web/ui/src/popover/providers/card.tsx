@@ -1,6 +1,7 @@
 import type { PeekProvider, PeekSection } from '../../table/peek'
 import { countLabel, countedLines } from '../counts'
 import { keywordsByTier } from '../keywords'
+import { statLine } from '../stats'
 
 /** A number the engine counted for the ability beside it, as it stands now. */
 const Chip = ({ children }: { children: string }) => (
@@ -37,6 +38,8 @@ export const cardPeek: PeekProvider = {
         ),
       },
     ]
+    const line = statLine(c.stats)
+    if (line) out.push({ key: 'stats', body: <div className="text-xs text-ink-dim">{line}</div> })
     if (kws.length)
       out.push({
         key: 'keywords',
