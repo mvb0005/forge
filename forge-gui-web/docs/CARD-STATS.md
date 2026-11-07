@@ -89,7 +89,9 @@ names); `CardDto.stats?: Partial<Record<Stat, number>>` (lifetime + this game); 
 3. Tracker: migration (`play_games.events`, `card_stats (person TEXT, card_name, damage, life, kills, casts, games,
    wins)`), the fold in the same transaction as the `status = 'playing'` update (idempotent on retries, and on the
    reconcile path), `mtg rebuild-card-stats`, results without `events` accepted (old tables). The migration means
-   asking Matt before deploying.
+   asking Matt before deploying. `play_games.events` is `{"seats":[{"index","person"}],"events":[...]}` rather than
+   the event list alone: a rebuild has to know which person sat in which seat, and the events only carry the seat
+   index. Seats with no person are not stored.
 4. Spec round trip and `CardDto.stats` in the peek; the shared fixture tested on both sides.
 5. Milestones.
 6. Tracker pages: top cards per stat, and a card's stats on its page.
