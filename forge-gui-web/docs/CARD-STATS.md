@@ -9,13 +9,15 @@ Shown on the card in game, as milestone banners when a total crosses a tier, and
 - **CS-1 A structured event log, folded by the tracker.** The game server doesn't keep stats. It writes what
   happened as events (`Result.events`, PROTOCOL.md) and the tracker folds them into `card_stats`. The tracker keeps
   each game's events, so a new stat, or a fix to how one is counted, can be rebuilt over every logged game. The
-  text log can't do this: it says "life changed 20 → 23" without the source, a death without its cause, and names
-  cards by name, not id. Stats start with the first logged game: there is nothing to backfill from.
+  text log is a weaker second source for games played before that, and only for the lines that name a card
+  (below). It is never written back into `play_games.events`.
 - **CS-2 One engine hook.** `TriggerHandler` takes an observer that sees the run parameters of the trigger modes it
   asks for (`DamageDone`, `LifeGained`, `ChangesZone`, `SpellCast`), after the suppression check. Only the real
   game's handler gets one: the AI's simulated copies never do.
 - **CS-3 Credited to the controller.** A stat goes to whoever controlled the card when it happened: a stolen Soul
-  Warden gains life for the thief. Only seats with a `person` (tracker or Discord people) collect stats.
+  Warden gains life for the thief. Only seats with a `person` collect stats. A bot commander deck's person is
+  `deck:` plus the deck's name, so each of those decks has its own totals, separate from the people at the table
+  and from every other bot deck. A person playing that same precon uses their own person.
 - **CS-4 Named by the physical card.** The key is the card's paper name (a double-faced card's front face), so a
   Clone copying Serra Angel is still a Clone and a face-down morph is still its card. A token's stats go to the
   card that made it (Goblin Rabblemaster for its Goblins).
@@ -39,10 +41,22 @@ Shown on the card in game, as milestone banners when a total crosses a tier, and
 ## Not counted (yet)
 
 Cards drawn, counters placed, mana made, damage prevented; kills by -X/-X or "loses all abilities and dies"
-effects; games played before the event log. A damage kill whose death is replaced, so the battlefield leave is
+effects. A damage kill whose death is replaced, so the battlefield leave is
 an exile with a cause or not a graveyard leave at all (Rest in Peace), is not a damage kill either: the fold
 credits a cause when there is one, and a damage kill only with no cause and `to: "graveyard"`. A token with no
 maker is not credited.
+
+## Older games (the text log)
+
+`play_games.log` is the English log, one `GameLogEntry.toString()` per line, not events. `rebuild-card-stats`
+folds it only for a game that has no events. It counts casts (`Add To Stack: {player} cast {card}`), damage
+(a `Damage` line), and a kill when that card id goes from the battlefield to the graveyard on the same turn
+an opponent's card last damaged it. Damage and kills are credited only when exactly one player in the game
+cast that card's name. A name two players both cast, and a card that was never cast (a token), are left out.
+Life is not counted: the life line names no card. Games and wins are not counted: the log has no deck list
+and no ending battlefield. An exile is not a damage kill. The controller isn't on the line, so a stolen
+creature stays with the player who cast it. A bot seat counts on its deck when the log names that deck's
+commander. A friend under their own name does not, and a game still in progress is left until it ends.
 
 ## Clarifications from the engine
 
@@ -54,9 +68,9 @@ maker is not credited.
   result drops it, because the events name every card in the deck. The wire format below is in PROTOCOL.md.
 - `CardDto.stats` is the owner's lifetime totals for the credited name plus that seat's totals this game.
   It is read at decision points, like the other board facts, so it can lag an AI turn. A face the viewer
-  can't see (a face-down card, a hidden card) carries no stats. A curated precon seat sends no lifetime
-  totals: the tracker doesn't have that deck's list, so it can't name the cards without sending every card
-  that person has ever played. This game's totals still show.
+  can't see (a face-down card, a hidden card) carries no stats. A bot deck's seat sends that deck's totals:
+  every row under its `deck:` key belongs to that deck, so the whole map is that deck and not one person's
+  collection. This game's totals still show on either kind of seat.
 - A stolen card's this-game totals stay with the seat that controlled it. The card shows its owner's.
 - A milestone names a card the table can already see (battlefield, stack, graveyard, exile, or command, and not
   face down). One still in hand or in the library waits. `value` is the tier crossed, and a jump that skips
@@ -103,7 +117,8 @@ names); `CardDto.stats?: Partial<Record<Stat, number>>` (lifetime + this game); 
    index. Seats with no person are not stored.
 4. Spec round trip and `CardDto.stats` in the peek; the shared fixture tested on both sides.
 5. Milestones.
-6. Tracker pages: `/play/stats` lists the top cards for each stat, for the signed-in person only.
+6. Tracker pages: `/play/stats` lists the top cards for each stat, for the signed-in person, then each bot
+   commander deck on its own.
    A card's totals show on its hover panel ("Played") on that person's own collection and their own
    deck pages. A friend's view of the same deck or collection leaves them off, so the panel JSON
    isn't a list of what that person has killed.

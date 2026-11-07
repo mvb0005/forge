@@ -66,15 +66,18 @@ type StatName = "damage" | "life" | "kills" | "casts" | "games" | "wins";
 type Seat =
   | { kind: "human"; name?: string; person?: string; deck: Deck;
       cardStats?: Record<string, Partial<Record<StatName, number>>> } // that person's lifetime totals, this deck's names only
-  | { kind: "ai"; opponent: string }                                   // a curated opponent id
-  | { kind: "ai"; name?: string; deck: Deck; profile?: string };
+  | { kind: "ai"; opponent: string; person?: string;                   // a curated opponent id
+      cardStats?: Record<string, Partial<Record<StatName, number>>> }
+  | { kind: "ai"; name?: string; deck: Deck; profile?: string; person?: string;
+      cardStats?: Record<string, Partial<Record<StatName, number>>> };
 type Deck =
   | { name: string; list: string }   // a decklist export: "Commander"/"Deck" sections, `1 Name (SET) 123 *F*`
   | { id: string };                  // development: "random:RG", "precon:<name>", "cmdr:random", "cmdr:randomprecon", "cmdr:precon:<file>"
 ```
 
-Names are made unique within a match ("Matt", "Matt 2"). `person` is opaque here (the tracker's person id)
-and comes back in status and results. `cardStats` is that person's lifetime totals for names in this deck.
+Names are made unique within a match ("Matt", "Matt 2"). `person` is opaque here (the tracker's person id, or
+`deck:` plus a deck name for a bot's own totals) and comes back in status and results. `cardStats` is that
+person's lifetime totals for names in this deck. A bot's map is every total for its deck.
 The server adds this game and puts the sum on `CardDto.stats` for a card whose face that viewer can see.
 The map itself is never sent to a client. A `list` deck with a card Forge doesn't know, or no commander, is
 refused with 400 naming the problem.
