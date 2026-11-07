@@ -163,6 +163,8 @@ export type ServerMessage =
   | { t: 'playable'; cardIds: number[] }
   // stackId: a stack item the notice is about (a pass ahead cancelled by it), to point at.
   | { t: 'notice'; level: 'info' | 'error' | 'flash'; title: string; message: string; stackId?: number }
+  // A public card's total crossed a tier. `value` is the tier (the highest, if the jump skipped some).
+  | { t: 'milestone'; seat: number; cardId: number; card: string; stat: CardStatName; value: number }
   | { t: 'reveal'; title: string; cardIds: number[] }
   | Ask
   | { t: 'gameOver'; winner: string | null; summary: string }

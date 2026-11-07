@@ -177,7 +177,7 @@ public final class MatchHost {
     private static JsonArray caps() {
         JsonArray caps = new JsonArray();
         for (String c : new String[] {"log.append", "selectables.players", "match.commander", "card.basePT", "card.keywordLabels", "card.counts",
-                "card.stats", "player.colorIdentity", "player.commander", "game.turnOrder", "timer.respond", "autopass"}) {
+                "card.stats", "milestone", "player.colorIdentity", "player.commander", "game.turnOrder", "timer.respond", "autopass"}) {
             caps.add(c);
         }
         Assists.standard().caps().forEach(caps::add);
@@ -629,9 +629,11 @@ public final class MatchHost {
         GameRules rules = new GameRules(commander ? GameType.Commander : GameType.Constructed);
         rules.setGamesPerMatch(1);
         rules.setFromSavedBoard(savedBoard);
+        CardStatLog.setAnnouncer(this::milestones);
         try {
             match.startMatch(rules, variants, players, guis, null);
         } catch (RuntimeException e) {
+            CardStatLog.setAnnouncer(null);
             synchronized (lock) {
                 state = State.IDLE;
                 seats = List.of();
@@ -836,6 +838,24 @@ public final class MatchHost {
         }
     }
 
+    /** A milestone for every seat and the spectator. The card is one the table can already see. */
+    private void milestones(JsonObject m) {
+        List<WebGuiGame> to = new ArrayList<>();
+        synchronized (lock) {
+            for (Seat s : seats) {
+                if (s.session != null) {
+                    to.add(s.session);
+                }
+            }
+            if (spectator != null) {
+                to.add(spectator);
+            }
+        }
+        for (WebGuiGame g : to) {
+            g.deliver(m);
+        }
+    }
+
     /** The match is over: keep its result for GET /match, send it to resultsUrl and each seat's replay to
      * replayUrl, and free the sessions. */
     private void finished(String id) {
@@ -845,6 +865,7 @@ public final class MatchHost {
         String url;
         String replays;
         JsonObject r;
+        CardStatLog.setAnnouncer(null);
         synchronized (lock) {
             if (!id.equals(matchId)) {
                 return;

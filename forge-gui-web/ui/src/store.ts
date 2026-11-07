@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { CombatMemo } from './board/combatStory'
 import { isCombat } from './look/phase'
-import type { AssistMessage, Ask, BlockersAssist, CardDto, CombatAssist, CombatDto, EntityRef, GameDto, GameWire, LogEntry, ManaAssist, PlayerDto, ServerMessage, StackItemDto, YieldDto } from './protocol'
+import type { AssistMessage, Ask, BlockersAssist, CardDto, CardStatName, CombatAssist, CombatDto, EntityRef, GameDto, GameWire, LogEntry, ManaAssist, PlayerDto, ServerMessage, StackItemDto, YieldDto } from './protocol'
 
 // Shared client state. net.ts feeds server messages into apply(); components only read.
 export type ForgeState = {
@@ -29,6 +29,7 @@ export type ForgeState = {
   reveals: Reveal[] // this game's reveals, for the Timeline (after the log entry that came before each)
   revealOpen: number | null // the reveal key someone reopened from the Timeline
   notices: { id: number; level: 'info' | 'error' | 'flash'; title: string; message: string; stackId?: number }[]
+  milestone: { id: number; seat: number; cardId: number; card: string; stat: CardStatName; value: number } | null
   gameOver: { winner: string | null; summary: string } | null
   respondBy: number | null // Date.now() ms when the server passes priority for you, if it's timing you
   ahead: { round: number; open: boolean; passed: boolean } | null // passing ahead while you wait (PassAhead)
@@ -38,6 +39,7 @@ export type ForgeState = {
   combatMemo: CombatMemo | null // this turn's combat: life when it began and who fought (combatStory's recap)
   setConnected: (c: boolean) => void
   dismissNotice: (id: number) => void
+  clearMilestone: (id: number) => void
   clearReveal: () => void
   openReveal: (key: number | null) => void
   clearAsk: () => void
@@ -151,6 +153,7 @@ export const useForge = create<ForgeState>()((set) => ({
   reveals: [],
   revealOpen: null,
   notices: [],
+  milestone: null,
   gameOver: null,
   respondBy: null,
   ahead: null,
@@ -160,6 +163,7 @@ export const useForge = create<ForgeState>()((set) => ({
   combatMemo: null,
   setConnected: (connected) => set({ connected }),
   dismissNotice: (id) => set((s) => ({ notices: s.notices.filter((n) => n.id !== id) })),
+  clearMilestone: (id) => set((s) => (s.milestone?.id === id ? { milestone: null } : {})),
   clearReveal: () => set({ reveal: null }),
   openReveal: (key) => set({ revealOpen: key }),
   clearAsk: () => set({ ask: null }),
@@ -168,7 +172,7 @@ export const useForge = create<ForgeState>()((set) => ({
     set((s): Partial<ForgeState> => {
       switch (m.t) {
         case 'hello':
-          return { inMatch: m.inMatch, caps: m.caps ?? [], who: m.who ?? null, returnUrl: m.returnUrl ?? null, ended: null, respondBy: null, ahead: null, autopass: { yield: null, hold: false, stopped: null, stackId: null } }
+          return { inMatch: m.inMatch, caps: m.caps ?? [], who: m.who ?? null, returnUrl: m.returnUrl ?? null, ended: null, milestone: null, respondBy: null, ahead: null, autopass: { yield: null, hold: false, stopped: null, stackId: null } }
         case 'ended':
           return { inMatch: false, ended: { summary: m.summary ?? null } }
         case 'state': {
@@ -213,6 +217,8 @@ export const useForge = create<ForgeState>()((set) => ({
           return { playable: new Set(m.cardIds) }
         case 'notice':
           return { notices: [...s.notices, { id: ++noticeSeq, level: m.level, title: m.title, message: m.message, stackId: m.stackId }] }
+        case 'milestone':
+          return { milestone: { id: ++noticeSeq, seat: m.seat, cardId: m.cardId, card: m.card, stat: m.stat, value: m.value } }
         case 'reveal': {
           if (!m.cardIds.length) return { reveal: null }
           const last = s.reveals[s.reveals.length - 1]

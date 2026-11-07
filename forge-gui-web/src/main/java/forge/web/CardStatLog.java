@@ -18,6 +18,7 @@ import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
 import forge.item.PaperCard;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.WeakHashMap;
+import java.util.function.Consumer;
 
 /**
  * One match's stat events (docs/CARD-STATS.md). Attached to the real game only: an AI simulation is a new
@@ -38,11 +40,15 @@ final class CardStatLog {
             ZoneType.Graveyard, ZoneType.Exile, ZoneType.Command, ZoneType.Stack);
     /** The real game's log, so a decision point can read it without MatchHost. An AI copy is a different Game. */
     private static final Map<Game, CardStatLog> LOGS = new WeakHashMap<>();
+    /** Sends a milestone to every seat. Set for the match, cleared when it ends. */
+    private static volatile Consumer<JsonObject> announcer;
 
     private final Object lock = new Object();
     private final JsonArray events = new JsonArray();
     private final Map<Integer, Integer> seatOf = new HashMap<>();
     private Map<Integer, Map<String, Map<String, Integer>>> lifetime = Map.of();
+    /** Last total seen for a public card, so a tier is announced once. Seeded from lifetime, which is already reached. */
+    private final Map<String, Integer> seen = new HashMap<>();
     private final Object outcomes = new Object() {
         @Subscribe
         public void outcome(GameEventGameOutcome event) {
@@ -101,10 +107,36 @@ final class CardStatLog {
         }
     }
 
-    /** Lifetime totals from the match spec, by seat. Set before the game starts. */
+    static void setAnnouncer(Consumer<JsonObject> next) {
+        announcer = next;
+    }
+
+    /** Lifetime totals from the match spec, by seat. Set before the game starts. Totals already past a tier are not announced. */
     void lifetime(Map<Integer, Map<String, Map<String, Integer>>> stats) {
         synchronized (lock) {
             lifetime = stats == null ? Map.of() : stats;
+            seen.clear();
+            for (Map.Entry<Integer, Map<String, Map<String, Integer>>> seat : lifetime.entrySet()) {
+                for (Map.Entry<String, Map<String, Integer>> card : seat.getValue().entrySet()) {
+                    for (Map.Entry<String, Integer> stat : card.getValue().entrySet()) {
+                        seen.put(key(seat.getKey(), card.getKey(), stat.getKey()), stat.getValue());
+                    }
+                }
+            }
+        }
+    }
+
+    /** Tiers this game just crossed, for cards the table can already see. Called on the game thread. */
+    static void note(Game game) {
+        if (game == null) {
+            return;
+        }
+        CardStatLog log;
+        synchronized (LOGS) {
+            log = LOGS.get(game);
+        }
+        if (log != null) {
+            log.noteMilestones();
         }
     }
 
@@ -153,6 +185,85 @@ final class CardStatLog {
             }
         }
         return out;
+    }
+
+    private void noteMilestones() {
+        Map<Integer, Map<String, Map<String, Integer>>> soFar;
+        Map<Integer, Map<String, Map<String, Integer>>> life;
+        Game g;
+        synchronized (lock) {
+            if (game == null) {
+                return;
+            }
+            soFar = CardStats.bySeat(events);
+            life = lifetime;
+            g = game;
+        }
+        Map<String, int[]> face = new HashMap<>();
+        for (Card c : g.getCardsIn(SHOWN)) {
+            if (!publicFace(c)) {
+                continue;
+            }
+            String name = creditedName(c);
+            Integer seat = c.getOwner() == null ? null : seatOf.get(c.getOwner().getId());
+            if (name == null || seat == null) {
+                continue;
+            }
+            String id = seat + "\0" + name;
+            int token = c.isToken() ? 1 : 0;
+            int[] cur = face.get(id);
+            if (cur == null || token < cur[1] || (token == cur[1] && c.getId() < cur[0])) {
+                face.put(id, new int[] {c.getId(), token, seat});
+            }
+        }
+        List<JsonObject> fresh = new ArrayList<>();
+        synchronized (lock) {
+            for (Map.Entry<String, int[]> e : face.entrySet()) {
+                int split = e.getKey().indexOf('\0');
+                int seat = e.getValue()[2];
+                String name = e.getKey().substring(split + 1);
+                Map<String, Integer> stats = CardStats.plus(
+                        life.getOrDefault(seat, Map.of()).get(name),
+                        soFar.getOrDefault(seat, Map.of()).get(name));
+                for (Map.Entry<String, Integer> stat : stats.entrySet()) {
+                    String k = key(seat, name, stat.getKey());
+                    int before = seen.getOrDefault(k, 0);
+                    int now = stat.getValue();
+                    seen.put(k, now);
+                    int tier = CardStats.crossed(before, now);
+                    if (tier > 0) {
+                        JsonObject m = new JsonObject();
+                        m.addProperty("t", "milestone");
+                        m.addProperty("seat", seat);
+                        m.addProperty("cardId", e.getValue()[0]);
+                        m.addProperty("card", name);
+                        m.addProperty("stat", stat.getKey());
+                        m.addProperty("value", tier);
+                        fresh.add(m);
+                    }
+                }
+            }
+        }
+        Consumer<JsonObject> send = announcer;
+        if (send != null) {
+            for (JsonObject m : fresh) {
+                send.accept(m);
+            }
+        }
+    }
+
+    /** A face the whole table can see. A hand, a library, or a face-down card would name a card nobody has seen. */
+    private static boolean publicFace(Card c) {
+        if (c.isFaceDown() || c.getZone() == null) {
+            return false;
+        }
+        ZoneType z = c.getZone().getZoneType();
+        return z == ZoneType.Battlefield || z == ZoneType.Stack || z == ZoneType.Graveyard
+                || z == ZoneType.Exile || z == ZoneType.Command;
+    }
+
+    private static String key(int seat, String card, String stat) {
+        return seat + "\0" + card + "\0" + stat;
     }
 
     private void onTrigger(TriggerType mode, Map<AbilityKey, Object> params) {

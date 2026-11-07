@@ -555,6 +555,11 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         }
     }
 
+    /** A message for this seat's clients (a milestone, sent to every seat from the match). */
+    void deliver(JsonObject m) {
+        sendUi(m);
+    }
+
     /** This seat's game's pass-ahead coordinator, with this seat on it; null before the game or for a spectator. */
     private PassAhead passAhead() {
         Game g = match.getGame();

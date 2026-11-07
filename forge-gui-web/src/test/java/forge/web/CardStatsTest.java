@@ -101,6 +101,88 @@ public class CardStatsTest {
     }
 
     @Test
+    public void crossedTierIsTheHighestOneAJumpReaches() {
+        assertEquals(CardStats.crossed(0, 9), 0);
+        assertEquals(CardStats.crossed(9, 12), 10);
+        assertEquals(CardStats.crossed(9, 100), 100);
+        assertEquals(CardStats.crossed(10, 24), 0);
+        assertEquals(CardStats.crossed(24, 50), 50);
+    }
+
+    @Test
+    public void aMilestoneFiresOnceWhenThisGameCrossesATier() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        log.lifetime(Map.of(0, Map.of("Lightning Bolt", Map.of("damage", 9))));
+        List<JsonObject> got = new ArrayList<>();
+        CardStatLog.setAnnouncer(got::add);
+        try {
+            Player me = g.getPlayers().get(0);
+            Player ann = g.getPlayers().get(1);
+            cast(g, me, "Lightning Bolt", add("Grizzly Bears", ann, ZoneType.Battlefield));
+            CardStatLog.note(g);
+            assertEquals(got.size(), 1, got.toString());
+            assertEquals(got.get(0).get("card").getAsString(), "Lightning Bolt");
+            assertEquals(got.get(0).get("stat").getAsString(), "damage");
+            assertEquals(got.get(0).get("value").getAsInt(), 10);
+            assertEquals(got.get(0).get("seat").getAsInt(), 0);
+            got.clear();
+            CardStatLog.note(g);
+            assertEquals(got.size(), 0);
+        } finally {
+            CardStatLog.setAnnouncer(null);
+        }
+    }
+
+    @Test
+    public void lifetimeAlreadyPastATierIsNotAnnounced() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        log.lifetime(Map.of(0, Map.of("Lightning Bolt", Map.of("damage", 12))));
+        List<JsonObject> got = new ArrayList<>();
+        CardStatLog.setAnnouncer(got::add);
+        try {
+            Player me = g.getPlayers().get(0);
+            Player ann = g.getPlayers().get(1);
+            cast(g, me, "Lightning Bolt", add("Grizzly Bears", ann, ZoneType.Battlefield));
+            CardStatLog.note(g);
+            assertEquals(got.size(), 0, got.toString());
+        } finally {
+            CardStatLog.setAnnouncer(null);
+        }
+    }
+
+    @Test
+    public void aCardStillInTheLibraryDoesNotAnnounce() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        log.lifetime(Map.of(0, Map.of("Lightning Bolt", Map.of("damage", 9))));
+        List<JsonObject> got = new ArrayList<>();
+        CardStatLog.setAnnouncer(got::add);
+        try {
+            Player me = g.getPlayers().get(0);
+            Player ann = g.getPlayers().get(1);
+            cast(g, me, "Lightning Bolt", add("Grizzly Bears", ann, ZoneType.Battlefield));
+            Card bolt = null;
+            for (Card c : g.getCardsIn(ZoneType.Graveyard)) {
+                if ("Lightning Bolt".equals(c.getName())) {
+                    bolt = c;
+                }
+            }
+            assertNotNull(bolt);
+            me.getZone(ZoneType.Library).add(bolt);
+            CardStatLog.note(g);
+            assertEquals(got.size(), 0, got.toString());
+            me.getZone(ZoneType.Graveyard).add(bolt);
+            CardStatLog.note(g);
+            assertEquals(got.size(), 1, got.toString());
+            assertEquals(got.get(0).get("value").getAsInt(), 10);
+        } finally {
+            CardStatLog.setAnnouncer(null);
+        }
+    }
+
+    @Test
     public void lightningBoltKill() {
         Game g = game();
         CardStatLog log = attached(g);

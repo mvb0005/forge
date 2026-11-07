@@ -85,6 +85,11 @@ final class BoardFacts {
         counts = cc;
         cardStats = CardStatLog.snapshot(game);
         turnOrder = List.copyOf(order);
+        try {
+            CardStatLog.note(game);
+        } catch (RuntimeException e) {
+            System.err.println("Card milestones failed: " + e);
+        }
         synchronized (times) {
             times.add(System.nanoTime() - t0);
         }

@@ -17,6 +17,8 @@ import java.util.Set;
  */
 final class CardStats {
     static final String[] KEYS = {"damage", "life", "kills", "casts", "games", "wins"};
+    /** A total crossing one of these is a milestone. A jump that skips some announces only the highest. */
+    static final int[] TIERS = {10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000};
     private static final int DAMAGE = 0, LIFE = 1, KILLS = 2, CASTS = 3, GAMES = 4, WINS = 5;
 
     private CardStats() {}
@@ -43,6 +45,19 @@ final class CardStats {
             }
         }
         return out.isEmpty() ? Map.of() : Map.copyOf(out);
+    }
+
+    /** The highest tier above {@code before} that {@code now} has reached, or 0 when none. */
+    static int crossed(int before, int now) {
+        int tier = 0;
+        for (int t : TIERS) {
+            if (t > before && t <= now) {
+                tier = t;
+            } else if (t > now) {
+                break;
+            }
+        }
+        return tier;
     }
 
     /** Lifetime plus this game, dropping anything that isn't above zero. */

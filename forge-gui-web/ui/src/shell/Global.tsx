@@ -1,5 +1,6 @@
 import { goBack, inLobby } from '../discord'
 import { useEffect, useState } from 'react'
+import { milestoneLine } from '../popover/stats'
 import { useForge } from '../store'
 import { Btn, IconBtn } from './ui'
 
@@ -21,6 +22,25 @@ function Toast({ n }: { n: { id: number; level: 'info' | 'error' | 'flash'; titl
         {n.message && <div className="whitespace-pre-line text-sm text-ink-dim">{n.message}</div>}
       </div>
       <IconBtn title="Dismiss" onClick={() => dismiss(n.id)}>×</IconBtn>
+    </div>
+  )
+}
+
+export function MilestoneBanner() {
+  const m = useForge((s) => s.milestone)
+  const clear = useForge((s) => s.clearMilestone)
+  useEffect(() => {
+    if (!m) return
+    const t = setTimeout(() => clear(m.id), 6500)
+    return () => clearTimeout(t)
+  }, [m, clear])
+  if (!m) return null
+  return (
+    <div className="pointer-events-none fixed left-1/2 top-14 z-40 -translate-x-1/2">
+      <div className="shell-in rounded-xl border border-accent/50 bg-panel/95 px-5 py-3 text-center shadow-xl shadow-black/40">
+        <div className="font-title text-lg font-semibold">{m.card}</div>
+        <div className="text-sm text-ink-dim">{milestoneLine(m.stat, m.value)}</div>
+      </div>
     </div>
   )
 }

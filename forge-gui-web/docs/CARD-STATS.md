@@ -58,6 +58,9 @@ maker is not credited.
   totals: the tracker doesn't have that deck's list, so it can't name the cards without sending every card
   that person has ever played. This game's totals still show.
 - A stolen card's this-game totals stay with the seat that controlled it. The card shows its owner's.
+- A milestone names a card the table can already see (battlefield, stack, graveyard, exile, or command, and not
+  face down). One still in hand or in the library waits. `value` is the tier crossed, and a jump that skips
+  tiers announces only the highest. Lifetime totals already past a tier are not announced again.
 
 ## Wire format (PROTOCOL.md "Results")
 

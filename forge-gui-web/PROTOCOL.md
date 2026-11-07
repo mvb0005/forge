@@ -181,6 +181,7 @@ A client ignores caps it doesn't know and must not rely on a feature whose cap i
 | `card.keywordLabels` | `CardDto.keywordLabels`, and the keyword keys `shroud`, `protection`, `can't be blocked` |
 | `card.counts` | `CardDto.counts` |
 | `card.stats` | `CardDto.stats` (lifetime plus this game; omitted when that viewer can't see the face) |
+| `milestone` | a `milestone` message when a public card's total crosses a tier |
 | `player.colorIdentity` | `PlayerDto.colorIdentity` |
 | `player.commander` | `PlayerDto.commanders` / `commanderDamage` |
 | `game.turnOrder` | `GameDto.turnOrder` |
@@ -380,6 +381,12 @@ the engine wants emphasised. `on:false` removes those entities from the highligh
 `flash` = the player clicked something invalid. `stackId`: the stack item the notice is about; the client points
 at it (as hovering it would). A cancelled pass ahead is `title:"Pass cancelled"`, `message:"Your pass was cancelled:
 Ann cast Shock. Respond again?"` with the new item's `stackId` (or "Ann played Mountain", no `stackId`).
+
+### `milestone`
+`{ t:"milestone", seat:number, cardId:number, card:string, stat:StatName, value:number }`: a card the table can
+already see crossed a tier (10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000). `value` is that tier, the highest
+one if the total jumped past several. `card` is the credited name (a token's maker). A card still in hand or in
+the library, or face down, waits until a face is public. Lifetime totals already past a tier are not announced again.
 
 ### `reveal`
 `{ t:"reveal", title:string, cardIds:number[] }`: non-blocking. Show these cards (revealed

@@ -3,7 +3,7 @@ import { goBack, inLobby, listenForVoice } from '../discord'
 import { setSocket } from '../net'
 import type { ServerMessage } from '../protocol'
 import { useForge } from '../store'
-import { GameOverModal, Toasts } from './Global'
+import { GameOverModal, MilestoneBanner, Toasts } from './Global'
 import '@fontsource/spectral/latin-700.css'
 import './landing.css'
 
@@ -149,6 +149,7 @@ export function Shell({ match }: { match: ReactNode }) {
         : ended || link === 'over' ? <Ended summary={ended?.summary ?? null} />
         : <Splash link={link} />}
       {link !== 'open' && link !== 'over' && !closed && inMatch && <LinkBadge link={link} retryIn={retryIn} />}
+      <MilestoneBanner />
       <Toasts />
       <GameOverModal />
     </>
