@@ -18,6 +18,7 @@
 package forge.game.trigger;
 
 import java.util.*;
+import java.util.function.BiConsumer;
 
 import com.google.common.collect.*;
 
@@ -50,9 +51,25 @@ public class TriggerHandler {
     private final ListMultimap<Player, Trigger> playerDefinedDelayedTriggers = ArrayListMultimap.create();
     private final List<TriggerWaiting> waitingTriggers = new ArrayList<>();
     private final Game game;
+    /** The real game only. A copied game builds a new handler, so this stays empty there. */
+    private BiConsumer<TriggerType, Map<AbilityKey, Object>> observer;
 
     public TriggerHandler(final Game gameState) {
         game = gameState;
+    }
+
+    /** See {@code runTrigger} for the modes in {@code modes}, after a suppressed mode is dropped. */
+    public final void setObserver(final Set<TriggerType> modes, final BiConsumer<TriggerType, Map<AbilityKey, Object>> consumer) {
+        if (consumer == null || modes == null || modes.isEmpty()) {
+            observer = null;
+            return;
+        }
+        final Set<TriggerType> watched = EnumSet.copyOf(modes);
+        observer = (mode, params) -> {
+            if (watched.contains(mode)) {
+                consumer.accept(mode, params);
+            }
+        };
     }
 
     public final void registerDelayedTrigger(final Trigger trig) {
@@ -259,6 +276,9 @@ public class TriggerHandler {
     public final void runTrigger(final TriggerType mode, final Map<AbilityKey, Object> runParams, boolean holdTrigger) {
         if (isTriggerSuppressed(mode)) {
             return;
+        }
+        if (observer != null) {
+            observer.accept(mode, runParams);
         }
 
         // too many waiting triggers might cause OutOfMemory exception

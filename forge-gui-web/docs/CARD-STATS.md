@@ -23,7 +23,7 @@ Shown on the card in game, as milestone banners when a total crosses a tier, and
   | Stat | Counts |
   |---|---|
   | `damage` | damage it dealt, to players, creatures, planeswalkers and battles, combat or not |
-  | `life` | life its abilities gained its controller (lifelink included) |
+  | `life` | life its abilities gained its controller (lifelink included). Life it gains for someone else (Swords to Plowshares on an opponent's creature) is not this stat |
   | `kills` | opposing creatures it killed: one that left the battlefield for a graveyard, exile or the command zone because of its ability (destroy, exile, an edict), or that died from damage with it the last opponent's source to damage it that turn. -X/-X with no damage is credited to no one |
   | `casts` | times its controller cast it |
   | `games` | games it was in its deck (each name once a game) |
@@ -39,9 +39,21 @@ Shown on the card in game, as milestone banners when a total crosses a tier, and
 ## Not counted (yet)
 
 Cards drawn, counters placed, mana made, damage prevented; kills by -X/-X or "loses all abilities and dies"
-effects; games played before the event log.
+effects; games played before the event log. A damage kill whose death is replaced, so the battlefield leave is
+an exile with a cause or not a graveyard leave at all (Rest in Peace), is not a damage kill either: the fold
+credits a cause when there is one, and a damage kill only with no cause and `to: "graveyard"`. A token with no
+maker is not credited.
 
-## Wire format (to add to PROTOCOL.md when built)
+## Clarifications from the engine
+
+- A commander that dies goes to the graveyard, and state-based actions may then move it to the command zone.
+  The `leave` is the graveyard one (that is the kill, from the damage). `to: "command"` is a leave whose
+  destination is already the command zone.
+- The deck event is the main deck plus the commander, each name once. The sideboard isn't in the game.
+- `Result.events` is on the result posted to the tracker and kept for `GET /match`. The replay's copy of the
+  result drops it, because the events name every card in the deck. The wire format below is in PROTOCOL.md.
+
+## Wire format (PROTOCOL.md "Results")
 
 `Result.events` (game server → tracker only, never to clients), oldest first. `seat` is the credited
 controller's seat index; `card` the credited name (CS-4); `id` the game card id.

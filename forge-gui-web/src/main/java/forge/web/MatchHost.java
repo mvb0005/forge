@@ -108,6 +108,8 @@ public final class MatchHost {
     private Instant startedAt;
     private List<Seat> seats = List.of();
     private JsonObject result;
+    /** This match's stat events. The end event is written on the game thread when the outcome is set. */
+    private CardStatLog cardStats = new CardStatLog();
     private boolean ending;
     private boolean abandoning;
     /** When a human was last at the table, or the match started. */
@@ -598,9 +600,19 @@ public final class MatchHost {
                 table = tableSession;
             }
         }
-        if (gameState != null) {
-            match.setStartGameHook(() -> gameState.applyToGameNow(match.getGame()));
+        CardStatLog log = new CardStatLog();
+        synchronized (lock) {
+            cardStats = log;
         }
+        GameState board = gameState;
+        match.setStartGameHook(() -> {
+            Game g = match.getGame();
+            if (board != null) {
+                board.applyToGameNow(g);
+            }
+            log.attach(g);
+        });
+        match.setEndGameHook(log::finish);
         match.setOnMatchOver(() -> finished(started));
         GameRules rules = new GameRules(commander ? GameType.Commander : GameType.Constructed);
         rules.setGamesPerMatch(1);
@@ -836,6 +848,8 @@ public final class MatchHost {
             r.remove("gameOver");
             r.addProperty("startedAt", startedAt.toString());
             r.addProperty("endedAt", Instant.now().toString());
+            // The tracker folds these. A replay's copy of the result drops them: they name every card in the deck.
+            r.add("events", cardStats.events());
             result = r;
             state = State.FINISHED;
             currentMatch = null;
@@ -844,7 +858,9 @@ public final class MatchHost {
             replays = replayUrl;
         }
         if (recording != null) {
-            byte[] file = recording.recorder().finish(recording.snapshot(), r);
+            JsonObject replayResult = r.deepCopy();
+            replayResult.remove("events");
+            byte[] file = recording.recorder().finish(recording.snapshot(), replayResult);
             System.out.println("Replay of match " + id + ": " + recording.recorder().lines() + " lines, " + file.length + " B");
             results.send(replays + "/" + id, file, "application/gzip");
             recording.dispose();
