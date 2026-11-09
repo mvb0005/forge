@@ -1,0 +1,12 @@
+turn=3
+activeplayer=p1
+activephase=MAIN1
+p0life=20
+p0hand=Giant Growth;Swords to Plowshares
+p0library=Forest;Forest;Forest
+p0battlefield=Grizzly Bears;Llanowar Elves;Darksteel Myr;Forest;Plains
+p1life=20
+p1hand=
+p1library=Plains;Plains;Plains
+p1battlefield=Plains;Plains;Plains;Plains;Serra Angel
+p1putonstack=Wrath of God
