@@ -170,6 +170,9 @@ export type ServerMessage =
   | { t: 'gameOver'; winner: string | null; summary: string }
   // The server passes priority for you in `seconds` unless you act (null: no timer). Cap timer.respond.
   | { t: 'timer'; seconds: number | null }
+  // Someone else's spell or ability on top of the stack (stackId) would take these permanents of yours (a wipe,
+  // removal), or targets you or yours ("you", "your X"). No stackId: nothing threatens you now. Never timed.
+  | { t: 'threat'; stackId?: number; cardIds?: number[]; targeting?: string | null }
   // Passing ahead: while someone else has priority, whether you may pass now for `round` (open) and have (passed).
   | { t: 'ahead'; round: number; open: boolean; passed: boolean }
   // This seat's "pass until …" (cap autopass): what it waits for, whether you hold priority after your own spells,

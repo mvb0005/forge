@@ -116,6 +116,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     private PassAhead passAhead; // set once this seat has seen its game
     private String aheadKey; // what the last `ahead` said, so an unchanged one isn't sent again (io held)
     private JsonObject lastAhead; // resent on reconnect (io held)
+    private JsonObject lastThreat; // what the top of the stack does to this seat, resent on reconnect (io held)
     private long respondDeadline; // System.currentTimeMillis() when the timer passes
     private Runnable respondPass;
     private volatile InputPassPriority skipping; // the priority prompt passNow is passing, whose buttons aren't sent
@@ -298,6 +299,9 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
             }
             if (lastAhead != null) {
                 ch.send(lastAhead);
+            }
+            if (lastThreat != null) {
+                ch.send(lastThreat);
             }
         }
     }
@@ -2041,6 +2045,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     /**
      * Every prompt ends the last timer; one that is priority while responding starts a new one. When it runs
      * out and that same prompt is still open, priority passes as if OK were clicked (on WebEdt, where clicks run).
+     * Never when someone else's spell or ability is about to wipe or targets this seat's things: take your time.
      */
     private void armRespondTimer() {
         int seconds = respondSeconds;
@@ -2048,14 +2053,17 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         InputPassPriority priority = null;
         Game game = match.getGame();
         Player seat = disposed ? null : seat(game);
+        Threats.Threat threat = seat == null ? null : Threats.of(game, seat); // the game waits on this seat's prompt
         if (seat != null && seat.getController() instanceof PlayerControllerHuman h
                 && h.getInputQueue().getInput() instanceof InputPassPriority pp && pp != skipping) {
             boolean responding = !game.getStack().isEmpty() || game.getPhaseHandler().getPlayerTurn() != seat;
-            if (seconds > 0 && responding && !UNTIMED.contains(game.getPhaseHandler().getPhase())) {
+            if (seconds > 0 && responding && !UNTIMED.contains(game.getPhaseHandler().getPhase())
+                    && (threat == null || !threat.any())) {
                 human = h;
                 priority = pp;
             }
         }
+        sendThreat(threat);
         synchronized (io) {
             boolean wasArmed = respondTimer != null;
             if (respondTimer != null) {
@@ -2078,6 +2086,27 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                 }
             });
             scheduleRespondLocked(seconds * 1000L);
+        }
+    }
+
+    /** The `threat` message: the permanents of this seat's the top item would take, when it changes. */
+    private void sendThreat(Threats.Threat threat) {
+        JsonObject t = msg("threat");
+        if (threat != null && threat.any()) {
+            t.addProperty("stackId", threat.stackId());
+            JsonArray ids = new JsonArray();
+            threat.cards().forEach(c -> ids.add(c.getId()));
+            t.add("cardIds", ids);
+            t.addProperty("targeting", threat.targeting());
+        } else if (lastThreat == null) {
+            return;
+        }
+        synchronized (io) {
+            if (lastThreat != null && lastThreat.equals(t)) {
+                return;
+            }
+            lastThreat = t.has("stackId") ? t : null;
+            sendLocked(t);
         }
     }
 

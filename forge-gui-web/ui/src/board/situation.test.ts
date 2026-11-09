@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { promptText } from './situation'
+import { promptText, threatLine } from './situation'
 
 const ALL = { land: true, spell: true, ability: true }
 
@@ -20,5 +20,17 @@ describe('promptText', () => {
 
   it('leaves a real instruction alone', () => {
     expect(promptText('Choose target creature', 'Go for the Throat', ALL)).toBe('Choose target creature')
+  })
+})
+
+describe('threatLine', () => {
+  it('counts the permanents a wipe would take', () => {
+    expect(threatLine('Wrath of God', 6, null)).toBe('Wrath of God would take 6 of your permanents')
+    expect(threatLine('Swords to Plowshares', 1, 'your Llanowar Elves')).toBe('Swords to Plowshares would take one of your permanents')
+  })
+
+  it('names what it targets when it takes nothing', () => {
+    expect(threatLine('Duress', 0, 'you')).toBe('Duress targets you')
+    expect(threatLine('Giant Growth', 0, null)).toBeNull()
   })
 })

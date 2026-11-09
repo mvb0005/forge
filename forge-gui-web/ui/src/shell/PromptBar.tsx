@@ -6,7 +6,7 @@ import { stepWords } from '../look/phase'
 import { MoreTime } from '../board/Callouts'
 import { PassAhead } from './PassAhead'
 import { PassMenu } from './PassMenu'
-import { usePrompt, useRespondCountdown } from '../board/situation'
+import { usePrompt, useRespondCountdown, useThreatLine } from '../board/situation'
 import { useForge } from '../store'
 
 function isTyping(t: EventTarget | null) {
@@ -18,6 +18,7 @@ export function PromptHeadline() {
   const { text, waiting, passing, stopped } = usePrompt()
   const phase = useForge((s) => s.game?.phase ?? null)
   const left = useRespondCountdown()
+  const threat = useThreatLine()
   if (!text) return null
   const step = stepWords(phase)
   return (
@@ -48,9 +49,20 @@ export function PromptHeadline() {
       >
         {text}
       </div>
+      {threat && <ThreatNote text={threat} size={13.5} />}
       {stopped && (
         <div className="lk-text" style={{ marginTop: 4, fontSize: 12.5, color: 'var(--lk-ember-text, #e8a15c)' }}>Stopped passing: {stopped}</div>
       )}
+    </div>
+  )
+}
+
+/** The threat to your board, in ember, with why there's no timer. */
+export function ThreatNote({ text, size }: { text: string; size: number }) {
+  return (
+    <div className="lk-text" style={{ marginTop: 6, padding: '5px 8px', borderRadius: 4, background: 'rgb(255 106 61 / .14)', boxShadow: '0 0 0 1px var(--lk-ember-line)', fontSize: size, lineHeight: 1.3 }}>
+      <span style={{ fontWeight: 700, color: 'var(--lk-ember-light)' }}>{text}</span>
+      <span style={{ color: 'var(--lk-parchment-dim)' }}> · no timer, take your time</span>
     </div>
   )
 }

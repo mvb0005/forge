@@ -113,7 +113,7 @@ final class Yields {
     }
 
     /** "you" or "your X" when the ability (or one of its sub-abilities) targets the seat or something it controls. */
-    private static String targeting(SpellAbility sa, Player seat) {
+    static String targeting(SpellAbility sa, Player seat) {
         for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
             TargetChoices tc = s.getTargets();
             if (tc == null) {

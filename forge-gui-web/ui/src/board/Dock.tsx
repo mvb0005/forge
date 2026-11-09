@@ -5,7 +5,8 @@ import { Icon, MARK_GLYPH } from '../look/glyphs'
 import { usePeek } from '../popover/usePeek'
 import { useBoardUi } from './uiStore'
 import { MoreTime } from './Callouts'
-import { abilityText, usePhaseLine, usePrompt, useRespondCountdown } from './situation'
+import { abilityText, usePhaseLine, usePrompt, useRespondCountdown, useThreatLine } from './situation'
+import { ThreatNote } from '../shell/PromptBar'
 import { combatStory } from './combatStory'
 import { Face } from './Face'
 import { useSeatColors } from './Seat'
@@ -18,6 +19,7 @@ export function Dock() {
   const { who, step } = usePhaseLine()
   const { text, waiting, passing, stopped } = usePrompt()
   const left = useRespondCountdown()
+  const threat = useThreatLine()
   return (
     <div className="lk-text" style={{ flex: 'none', maxHeight: '64%', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 10, borderTop: '1px solid var(--lk-metal-line)' }}>
       <div className="lk-title" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'baseline' }}>
@@ -42,6 +44,7 @@ export function Dock() {
         <div className="lk-title" style={{ marginTop: 3, fontWeight: 700, fontSize: waiting ? 14.5 : 16.5, lineHeight: 1.25, color: waiting ? 'var(--lk-parchment-dim)' : 'var(--lk-parchment)' }}>
           {text || 'The table is quiet'}
         </div>
+        {threat && <ThreatNote text={threat} size={12.5} />}
         {stopped && <div style={{ marginTop: 3, fontSize: 12, color: 'var(--lk-ember-light)' }}>Stopped passing: {stopped}</div>}
       </div>
       <StackList />

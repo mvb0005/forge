@@ -45,7 +45,7 @@ function usePlayerMark(id: number): PlayerMark {
 
 const MARK_SHADOW: Record<Exclude<PlayerMark, null>, string> = {
   choose: 'drop-shadow(0 0 6px var(--lk-gold)) drop-shadow(0 0 14px var(--lk-gold-soft))',
-  chosen: 'drop-shadow(0 0 3px var(--lk-brass)) drop-shadow(0 0 12px var(--lk-brass-soft))',
+  chosen: 'drop-shadow(0 0 4px var(--lk-chosen)) drop-shadow(0 0 14px var(--lk-chosen-soft))',
   targeted: 'drop-shadow(0 0 5px var(--lk-ember)) drop-shadow(0 0 16px var(--lk-ember-soft))',
 }
 
@@ -227,7 +227,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
   const declaring = phase === 'COMBAT_DECLARE_ATTACKERS'
   const attackPick = mark === 'choose' && declaring
   const underAttack = attacked || (mark === 'chosen' && declaring)
-  const edge = attackPick ? 'var(--lk-gold)' : underAttack ? 'var(--lk-ember)' : mark === 'chosen' ? 'var(--lk-gold)' : active ? 'var(--lk-parchment)' : 'var(--lk-metal-line)'
+  const edge = attackPick ? 'var(--lk-gold)' : underAttack ? 'var(--lk-ember)' : mark === 'chosen' ? 'var(--lk-chosen)' : active ? 'var(--lk-parchment)' : 'var(--lk-metal-line)'
   const lifeColor = underAttack || (preview != null && preview < p.life)
     ? 'var(--lk-ember)'
     : mark === 'choose' || mark === 'chosen'
@@ -246,7 +246,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
       style={{
         position: 'absolute', left: region.x + 4, top: region.y + 3, width: region.w - 8, height: region.h - 6, zIndex: viewing ? 40 : 8, boxSizing: 'border-box',
         borderRadius: 6, background: underAttack ? 'linear-gradient(180deg, rgb(52 24 18 / .95), rgb(18 11 9 / .95))' : 'linear-gradient(180deg, rgb(28 22 16 / .94), rgb(14 11 8 / .94))',
-        boxShadow: `inset 0 0 0 ${attackPick || underAttack || mark === 'chosen' ? 2 : 1.5}px ${edge}, 0 2px 10px rgb(0 0 0 / .45)${underAttack ? ', 0 0 18px var(--lk-ember-soft)' : active ? ', 0 0 18px rgb(242 234 214 / .12)' : ''}`,
+        boxShadow: `inset 0 0 0 ${attackPick || underAttack || mark === 'chosen' ? 2 : 1.5}px ${edge}, 0 2px 10px rgb(0 0 0 / .45)${underAttack ? ', 0 0 18px var(--lk-ember-soft)' : mark === 'chosen' ? ', 0 0 18px var(--lk-chosen-soft)' : active ? ', 0 0 18px rgb(242 234 214 / .12)' : ''}`,
         opacity: p.hasLost ? 0.5 : 1, cursor: 'pointer', overflow: 'visible',
       }}>
       <div style={{ position: 'absolute', left: 10, top: 6, right: cmdW + 6, ...(bodyH != null ? { height: Math.max(48, bodyH - 16) } : { bottom: 6 }), display: 'flex', flexDirection: 'column', gap: tall ? 4 : 2, minWidth: 0 }}>

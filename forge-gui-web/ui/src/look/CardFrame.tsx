@@ -19,7 +19,7 @@ export type Highlight = 'playable' | 'choose' | 'chosen' | 'attacking' | 'blocki
 export const RING: Record<Highlight, string> = {
   playable: '0 0 0 2.5px var(--lk-frost), 0 0 22px 4px var(--lk-frost-soft)',
   choose: '0 0 0 2.5px var(--lk-gold)',
-  chosen: '0 0 0 2px var(--lk-ink), 0 0 0 5.5px var(--lk-brass), 0 0 16px 3px var(--lk-brass-soft)',
+  chosen: '0 0 0 2px var(--lk-ink), 0 0 0 7px var(--lk-chosen), 0 0 26px 8px var(--lk-chosen-soft)',
   attacking: '0 0 0 2.5px var(--lk-ember), 0 0 28px 6px var(--lk-ember-soft)',
   blocking: '0 0 0 2.5px var(--lk-steel), 0 0 24px 4px var(--lk-steel-soft)',
   targeted: '0 0 0 3px var(--lk-ember), 0 0 30px 8px var(--lk-ember-soft)',
@@ -65,7 +65,7 @@ export const CardFrame = memo(function CardFrame({ card, width, art, highlight =
   const tapped = card.tapped && !rotate && highlight !== 'attacking'
   const upright: CSSProperties | undefined = rotate ? { transform: card.tapped ? 'rotate(-90deg)' : undefined } : undefined
   return (
-    <div className="lk-card" style={{ width, height: width * k0 }} title={dim ?? undefined}>
+    <div className="lk-card" style={{ width, height: width * k0, transform: highlight === 'chosen' ? `translateY(${-8 * k}px)` : undefined, transition: 'transform .15s' }} title={dim ?? undefined}>
       <div className="lk-card-in" style={{ width: DESIGN_W, height: DESIGN_H, transform: `translate(${(width - DESIGN_W) / 2}px, ${(width * k0 - DESIGN_H) / 2}px) scale(${k})` }}>
        <div className="lk-tap" style={{ position: 'absolute', inset: 0, transform: rotate && card.tapped ? 'rotate(90deg)' : undefined }}>
         <div style={{ ...fill, overflow: 'hidden', background: 'var(--lk-ink-2)', boxShadow: `0 0 0 1px rgb(0 0 0 / .85), 0 6px 14px rgb(0 0 0 / .55)${highlight && highlight !== 'choose' ? ', ' + RING[highlight] : ''}` }}>
@@ -81,6 +81,12 @@ export const CardFrame = memo(function CardFrame({ card, width, art, highlight =
             <span style={{ ...fill, boxShadow: RING.choose }} />
             <span className="lk-breathe" style={{ ...fill, boxShadow: '0 0 0 3px var(--lk-gold), 0 0 30px 8px var(--lk-gold-soft)' }} />
           </>
+        )}
+        {highlight === 'targeted' && <span className="lk-breathe" style={{ ...fill, boxShadow: '0 0 0 5px var(--lk-ember), 0 0 44px 14px var(--lk-ember-soft)' }} />}
+        {highlight === 'chosen' && (
+          <span title="Chosen" style={{ position: 'absolute', left: '50%', top: -16, transform: 'translateX(-50%)', width: 34, height: 34, borderRadius: 999, background: 'var(--lk-chosen)', display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2.5px var(--lk-ink), 0 4px 10px rgb(0 0 0 / .7)' }}>
+            <Icon g={MARK_GLYPH.survives} size={22} color="var(--lk-ink)" sw={3.4} />
+          </span>
         )}
 
         <span style={{ position: 'absolute', left: -9, top: 26 }}>

@@ -5,7 +5,7 @@ import { Icon, MARK_GLYPH } from '../look/glyphs'
 import type { BasePT } from '../look/PTPlate'
 import { send } from '../net'
 import type { CardDto } from '../protocol'
-import { useForge, type ForgeState } from '../store'
+import { liveThreat, useForge, type ForgeState } from '../store'
 import { combatRoles, pickFromGroup } from './layout'
 import { useBoardUi } from './uiStore'
 
@@ -24,6 +24,7 @@ function highlightOf(s: ForgeState, ids: number[], hoverStackId: number | null):
   const top = s.stack[0]
   const aimed = (item: typeof top | undefined) => !!item && some((id) => item.targets.some((t) => t.kind === 'card' && t.id === id))
   if (aimed(hovered) || aimed(top) || (hovered && some((id) => hovered.sourceCardId === id))) return 'targeted'
+  if (some((id) => !!liveThreat(s)?.cardIds.has(id))) return 'targeted'
   if (some((id) => s.highlighted.has(`card:${id}`))) return 'chosen'
   if (some((id) => s.selectable.cardIds.has(id))) return 'choose'
   const role = combatRoles(s.combat).get(ids[0])?.role
@@ -55,7 +56,14 @@ function cantBlock(s: ForgeState, id: number): string | null {
   return null
 }
 
+/** While you pick cards, the ones you can't pick step back. */
+function notAChoice(s: ForgeState, ids: number[]): string | null {
+  if (!s.selectable.cardIds.size) return null
+  return ids.some((id) => s.selectable.cardIds.has(id) || s.highlighted.has(`card:${id}`)) ? null : "Can't be chosen now"
+}
+
 function verdictOf(s: ForgeState, id: number): 'dies' | 'survives' | null {
+  if (liveThreat(s)?.cardIds.has(id)) return 'dies'
   const a = s.combatAssist
   if (!a) return null
   const role = combatRoles(s.combat).get(id)
@@ -72,7 +80,7 @@ type MaybeBase = { basePower?: number | null; baseToughness?: number | null }
 export function useCardLook(ids: number[], card: CardDto | undefined) {
   const hs = useBoardUi((s) => s.hoverStackId)
   const highlight = useForge((s) => highlightOf(s, ids, hs))
-  const dim = useForge((s) => cantBlock(s, ids[0]))
+  const dim = useForge((s) => cantBlock(s, ids[0]) ?? notAChoice(s, ids))
   const verdict = useForge((s) => verdictOf(s, ids[0]))
   const choosingTargets = useForge((s) => s.selectable.cardIds.size > 0)
   const bp = (card as MaybeBase | undefined)?.basePower

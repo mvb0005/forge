@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { stepWords } from '../look/phase'
-import { useForge } from '../store'
+import { liveThreat, useForge } from '../store'
 
 // Forge's pass-priority prompt is a status dump ("Priority: You / Turn: 8 / ... / Stack: Empty"); say what it means instead.
 // The engine asks the commander question (CR 903.9a) in the rule's own words; say it as a question.
@@ -50,6 +50,22 @@ export function usePrompt() {
   if (passing) return { text: passing, waiting: true, passing, stopped: null }
   // Not your move unless something is yours to press or pick; the engine can hold your priority while an AI acts.
   return { text: asked || (waiting ? `Waiting for ${waiting}…` : ''), waiting: !yours, passing: null, stopped }
+}
+
+/** What the top of the stack does to you, in a line ("Wrath of God would take 6 of your permanents"); null if nothing. */
+export function threatLine(source: string, cards: number, targeting: string | null) {
+  if (cards > 0) return `${source} would take ${cards === 1 ? 'one of your permanents' : `${cards} of your permanents`}`
+  return targeting ? `${source} targets ${targeting}` : null
+}
+
+export function useThreatLine() {
+  return useForge((s) => {
+    const t = liveThreat(s)
+    if (!t) return null
+    const top = s.stack[0]
+    const source = (top.sourceCardId != null ? s.cards[top.sourceCardId]?.name : undefined) ?? 'It'
+    return threatLine(source, t.cardIds.size, t.targeting)
+  })
 }
 
 /** Whole seconds until the server passes priority for you, ticking; null when it isn't timing you. */

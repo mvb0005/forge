@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CombatDto, GameWire, PhaseName, PlayerDto, ServerMessage } from './protocol'
-import { useForge } from './store'
+import { liveThreat, useForge } from './store'
 
 const game = (turn: number, phase: PhaseName, activePlayerId = 2) =>
   ({ turn, phase, activePlayerId, priorityPlayerId: null, localPlayerIds: [1], gameOver: false, winner: null }) as GameWire
@@ -52,5 +52,16 @@ describe('reveals', () => {
     expect(useForge.getState().reveal!.ownerId).toBe(1) // a player named in the title wins
     apply({ t: 'reveal', title: '', cardIds: [] }) // hidden again
     expect(useForge.getState().reveal).toBeNull()
+  })
+})
+
+describe('threat', () => {
+  it('holds while its stack item is on top, and clears', () => {
+    const { apply } = useForge.getState()
+    apply({ t: 'threat', stackId: 5, cardIds: [7, 8], targeting: null })
+    expect(liveThreat({ threat: useForge.getState().threat, stack: [{ id: 5 } as never] })?.cardIds.has(7)).toBe(true)
+    expect(liveThreat({ threat: useForge.getState().threat, stack: [{ id: 6 } as never] })).toBeNull() // something else on top
+    apply({ t: 'threat' })
+    expect(useForge.getState().threat).toBeNull()
   })
 })

@@ -67,7 +67,7 @@ export function CardTile({ card, width, state, onClick, onDoubleClick, children 
 }) {
   const peek = usePeek({ kind: 'card', id: card.id })
   const ring =
-    state === 'selected' ? 'ring-4 ring-accent -translate-y-1'
+    state === 'selected' ? 'ring-4 ring-[#fff4dc] shadow-[0_0_22px_6px_rgb(255_244_220/.55)] -translate-y-2'
     : state === 'choice' ? 'ring-2 ring-target/60 hover:ring-target hover:-translate-y-0.5'
     : state === 'disabled' ? 'opacity-40 grayscale'
     : ''
@@ -80,6 +80,11 @@ export function CardTile({ card, width, state, onClick, onDoubleClick, children 
       {...peek}
     >
       <CardImage card={card} width={width} />
+      {state === 'selected' && (
+        <span title="Chosen" className="absolute left-1/2 -top-3 grid h-7 w-7 -translate-x-1/2 place-items-center rounded-full bg-[#fff4dc] shadow-[0_0_0_2px_#0a0806,0_3px_8px_rgb(0_0_0/.7)]">
+          <svg aria-hidden width="18" height="18" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" fill="none" stroke="#0a0806" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </span>
+      )}
       {children}
     </div>
   )

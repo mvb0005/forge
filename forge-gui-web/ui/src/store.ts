@@ -32,6 +32,7 @@ export type ForgeState = {
   milestone: { id: number; seat: number; cardId: number; card: string; stat: CardStatName; value: number } | null
   gameOver: { winner: string | null; summary: string } | null
   respondBy: number | null // Date.now() ms when the server passes priority for you, if it's timing you
+  threat: { stackId: number; cardIds: Set<number>; targeting: string | null } | null // what the top of the stack does to you
   ahead: { round: number; open: boolean; passed: boolean } | null // passing ahead while you wait (PassAhead)
   autopass: { yield: YieldDto | null; hold: boolean; stopped: string | null; stackId: number | null } // pass until … (PassMenu)
   speaking: Set<string> // Discord user ids talking in the Activity's voice channel now (discord.ts)
@@ -67,6 +68,9 @@ let revealSeq = 0
 export const NO_IDS: number[] = []
 
 export const entityKey = (e: EntityRef) => `${e.kind}:${e.id}`
+
+/** The server's threat while its stack item is still on top (it's cleared on the next prompt, this is sooner). */
+export const liveThreat = (s: Pick<ForgeState, 'threat' | 'stack'>) => (s.threat && s.stack[0]?.id === s.threat.stackId ? s.threat : null)
 
 const LOG_LIMIT = 200
 
@@ -156,6 +160,7 @@ export const useForge = create<ForgeState>()((set) => ({
   milestone: null,
   gameOver: null,
   respondBy: null,
+  threat: null,
   ahead: null,
   autopass: { yield: null, hold: false, stopped: null, stackId: null },
   speaking: new Set(),
@@ -172,7 +177,7 @@ export const useForge = create<ForgeState>()((set) => ({
     set((s): Partial<ForgeState> => {
       switch (m.t) {
         case 'hello':
-          return { inMatch: m.inMatch, caps: m.caps ?? [], who: m.who ?? null, returnUrl: m.returnUrl ?? null, ended: null, milestone: null, respondBy: null, ahead: null, autopass: { yield: null, hold: false, stopped: null, stackId: null } }
+          return { inMatch: m.inMatch, caps: m.caps ?? [], who: m.who ?? null, returnUrl: m.returnUrl ?? null, ended: null, milestone: null, respondBy: null, threat: null, ahead: null, autopass: { yield: null, hold: false, stopped: null, stackId: null } }
         case 'ended':
           return { inMatch: false, ended: { summary: m.summary ?? null } }
         case 'state': {
@@ -236,9 +241,11 @@ export const useForge = create<ForgeState>()((set) => ({
         case 'assist':
           return applyAssist(m)
         case 'gameOver':
-          return { gameOver: { winner: m.winner, summary: m.summary }, respondBy: null, ahead: null }
+          return { gameOver: { winner: m.winner, summary: m.summary }, respondBy: null, threat: null, ahead: null }
         case 'timer':
           return { respondBy: m.seconds == null ? null : Date.now() + m.seconds * 1000 }
+        case 'threat':
+          return { threat: m.stackId == null ? null : { stackId: m.stackId, cardIds: new Set(m.cardIds ?? []), targeting: m.targeting ?? null } }
         case 'ahead':
           return { ahead: { round: m.round, open: m.open, passed: m.passed } }
         case 'autopass':

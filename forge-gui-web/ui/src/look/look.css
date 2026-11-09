@@ -44,6 +44,8 @@
   --lk-gold-soft: rgb(245 213 138 / 0.55);
   --lk-brass: #c99a3e;           /* chosen */
   --lk-brass-soft: rgb(201 154 62 / 0.45);
+  --lk-chosen: #fff4dc;          /* chosen by you, picked: bright, with a check (gold says "pick", this says "picked") */
+  --lk-chosen-soft: rgb(255 244 220 / 0.6);
   --lk-ember: #ff6a3d;           /* attacking, threat, damage */
   --lk-ember-text: #ff8a66;
   --lk-ember-light: #ffb199;
