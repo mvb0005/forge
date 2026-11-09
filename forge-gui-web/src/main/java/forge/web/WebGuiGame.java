@@ -40,6 +40,8 @@ import forge.gamemodes.match.AbstractGuiGame;
 import forge.gamemodes.match.Selection;
 import forge.trackable.TrackableObject;
 import forge.gamemodes.match.HostedMatch;
+import forge.gamemodes.match.YieldController;
+import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.gamemodes.match.YieldUpdate;
 import forge.gamemodes.match.NextGameDecision;
 import forge.gamemodes.match.input.InputAttack;
@@ -2086,6 +2088,30 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                 }
             });
             scheduleRespondLocked(seconds * 1000L);
+        }
+    }
+
+    /**
+     * Something new is on top of the stack (game thread, before anyone passes). If it threatens this seat, say so now,
+     * and make the seat's next priority a prompt even when it has nothing to cast: OK is the acknowledgement, so a wipe
+     * or removal never resolves unseen. Upstream's "auto-pass respects interrupts", for this one interrupt.
+     */
+    void stackGrew() {
+        Game game = match.getGame();
+        Player seat = disposed ? null : seat(game);
+        if (seat == null) {
+            return;
+        }
+        Threats.Threat threat = Threats.of(game, seat);
+        sendThreat(threat);
+        if (threat != null && threat.any() && seat.getController() instanceof PlayerControllerHuman h) {
+            YieldController yc = h.getYieldController();
+            yc.setPref(FPref.YIELD_AUTO_PASS_RESPECTS_INTERRUPTS, "true");
+            try {
+                yc.applyInterrupt();
+            } finally {
+                yc.setPref(FPref.YIELD_AUTO_PASS_RESPECTS_INTERRUPTS, Yields.SEAT_DEFAULTS.get(FPref.YIELD_AUTO_PASS_RESPECTS_INTERRUPTS));
+            }
         }
     }
 

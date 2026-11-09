@@ -9,6 +9,11 @@ describe('promptText', () => {
       .toBe('Respond to Counterspell, or pass to let it resolve')
   })
 
+  it('asks for an OK when there is nothing to respond with', () => {
+    expect(promptText('Priority: You / Turn: 8 / Stack: 1', 'Wrath of God', { land: false, spell: false, ability: false }))
+      .toBe('Nothing to respond to Wrath of God with: OK to let it resolve')
+  })
+
   it('rewrites an empty stack to what you could play, or pass', () => {
     const empty = 'Priority: You / Turn: 4 / Phase: Main1 / Stack: Empty'
     expect(promptText(empty, undefined, { land: true, spell: true, ability: false })).toBe('Play a land, cast a spell, or pass')

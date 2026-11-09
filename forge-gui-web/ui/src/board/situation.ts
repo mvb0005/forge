@@ -13,8 +13,9 @@ export function promptText(message: string | undefined, stackTop: string | undef
   const cmd = message?.match(COMMAND_ZONE)
   if (cmd) return `Move ${cmd[1]} to the command zone?`
   if (!message?.startsWith('Priority:')) return message
-  if (stackTop) return `Respond to ${stackTop}, or pass to let it resolve`
   const options = [can.land && 'play a land', can.spell && 'cast a spell', can.ability && 'use an ability'].filter((o): o is string => !!o)
+  // asked anyway (it threatens your board): OK says you saw it
+  if (stackTop) return options.length ? `Respond to ${stackTop}, or pass to let it resolve` : `Nothing to respond to ${stackTop} with: OK to let it resolve`
   if (!options.length) return 'Nothing to play: pass'
   const said = options.length === 1 ? `${options[0]} or pass` : `${options.join(', ')}, or pass`
   return said[0].toUpperCase() + said.slice(1)

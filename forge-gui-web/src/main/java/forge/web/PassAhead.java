@@ -93,10 +93,11 @@ final class PassAhead {
         game.getStack().forEach(items::add);
         List<Integer> now = items.stream().map(SpellAbilityStackInstance::getId).toList();
         List<WebGuiGame> told;
+        boolean grew = false;
         synchronized (this) {
             if (!now.equals(stack)) {
                 // Something new on top (a spell, an ability, a trigger) cancels; a resolve doesn't, everyone passed.
-                boolean grew = now.size() > stack.size() && now.subList(now.size() - stack.size(), now.size()).equals(stack);
+                grew = now.size() > stack.size() && now.subList(now.size() - stack.size(), now.size()).equals(stack);
                 endRound(grew ? what(items.get(0)) : null, grew ? items.get(0).getId() : null);
             } else if (p != null && p == holder) {
                 // Asked again with nothing new on the stack: a land, a special action, or a cast they backed out of
@@ -114,6 +115,9 @@ final class PassAhead {
             }
             holder = p;
             told = new ArrayList<>(seats.values());
+        }
+        if (grew) {
+            told.forEach(WebGuiGame::stackGrew);
         }
         told.forEach(WebGuiGame::sendAhead);
     }
