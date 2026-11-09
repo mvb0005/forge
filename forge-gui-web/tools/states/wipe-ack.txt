@@ -1,0 +1,11 @@
+turn=3
+activeplayer=p1
+activephase=UPKEEP
+p0life=20
+p0hand=
+p0library=Forest;Forest;Forest
+p0battlefield=Grizzly Bears;Llanowar Elves;Craw Wurm;Forest
+p1life=6
+p1hand=Wrath of God
+p1library=Plains;Plains;Plains
+p1battlefield=Plains;Plains;Plains;Plains
