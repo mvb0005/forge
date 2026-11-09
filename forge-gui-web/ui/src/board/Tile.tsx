@@ -24,9 +24,9 @@ function highlightOf(s: ForgeState, ids: number[], hoverStackId: number | null):
   const top = s.stack[0]
   const aimed = (item: typeof top | undefined) => !!item && some((id) => item.targets.some((t) => t.kind === 'card' && t.id === id))
   if (aimed(hovered) || aimed(top) || (hovered && some((id) => hovered.sourceCardId === id))) return 'targeted'
-  if (some((id) => !!liveThreat(s)?.cardIds.has(id))) return 'targeted'
   if (some((id) => s.highlighted.has(`card:${id}`))) return 'chosen'
-  if (some((id) => s.selectable.cardIds.has(id))) return 'choose'
+  if (some((id) => s.selectable.cardIds.has(id))) return 'choose' // a threatened card you can pick keeps its dies badge
+  if (some((id) => !!liveThreat(s)?.cardIds.has(id))) return 'targeted'
   const role = combatRoles(s.combat).get(ids[0])?.role
   if (role) return role === 'attacker' ? 'attacking' : 'blocking'
   if (canBlockNow(s, ids[0])) return 'choose'
