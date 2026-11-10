@@ -1,3 +1,4 @@
 * text=auto
 *.sh text eol=lf
 forge-gui-web/deploy/dev/post-commit text eol=lf
+forge-gui-web/deploy/k8s/** text eol=lf
