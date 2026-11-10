@@ -58,7 +58,7 @@ done
 [[ $n == 0 ]] || { echo "Still IDE-broken classes in the jar: turn off the IDE's Java auto-build and ship again." >&2; exit 1; }
 (cd ui && npx tsc -p tsconfig.app.json --noEmit && npx vitest run && npm run build)
 prev=$(template)
-out=$(in_wsl "bash deploy/minikube.sh up" | tee /dev/stderr)
+out=$(in_wsl "FORGE_SHA=$(git rev-parse --short HEAD) bash deploy/minikube.sh up" | tee /dev/stderr)
 tag=$(grep -o 'New tables run forge-web:[^ ]*' <<<"$out" | awk '{print $4}' | tr -d '\r')
 [[ -n $tag ]] || { echo "deploy/minikube.sh up didn't report the new tag" >&2; exit 1; }
 wait_spare "$tag" || { echo "Roll back: deploy/ship.sh --rollback $prev" >&2; exit 1; }

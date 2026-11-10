@@ -46,8 +46,9 @@ cmd_up() {
   # A tag per build: minikube keeps the old image under a reused tag while a pod holds it, so loading
   # forge-web:dev again silently left the old code running. A new tag also makes the rollout itself.
   local tag
-  tag="forge-web:$(git rev-parse --short HEAD)-$(date +%Y%m%d%H%M%S)"
-  [[ -z $(git status --porcelain -- .) ]] || tag+="-dirty"
+  # ship.sh passes the commit in FORGE_SHA: from a worktree, WSL's git can't follow the .git file's C:/ path
+  tag="forge-web:${FORGE_SHA:-$(git rev-parse --short HEAD)}-$(date +%Y%m%d%H%M%S)"
+  [[ -n $FORGE_SHA || -z $(git status --porcelain -- .) ]] || tag+="-dirty"
   # Build with Windows' own docker.exe when the checkout is on the Windows drive: it reads forge-gui/res
   # (tens of thousands of small files) natively, seconds instead of minutes over /mnt/c. Same Docker
   # Desktop engine, so minikube loads the image either way.
