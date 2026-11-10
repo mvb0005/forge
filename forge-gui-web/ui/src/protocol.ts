@@ -190,7 +190,7 @@ export type ClientMessage =
   | { t: 'selectCard'; cardId: number; others?: number[]; shift: boolean; button: number }
   | { t: 'selectPlayer'; playerId: number; shift: boolean; button: number }
   | { t: 'ok' }
-  | { t: 'moreTime' } // "In response": 20 more seconds on the respond timer
+  | { t: 'moreTime' } // "In response": stop the respond timer
   | { t: 'passAhead'; round: number } // pass now for the round you were shown; refused once it's over
   | { t: 'unpassAhead' }
   | { t: 'yield'; kind: YieldKind; playerId?: number } // pass until …; endStep names an opponent

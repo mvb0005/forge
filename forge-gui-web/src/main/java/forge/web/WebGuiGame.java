@@ -111,15 +111,12 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         t.setDaemon(true);
         return t;
     });
-    /** Seconds "In response" adds to a running respond timer (the client's moreTime). */
-    static final int MORE_SECONDS = 20;
     // guarded by io
     private ScheduledFuture<?> respondTimer;
     private PassAhead passAhead; // set once this seat has seen its game
     private String aheadKey; // what the last `ahead` said, so an unchanged one isn't sent again (io held)
     private JsonObject lastAhead; // resent on reconnect (io held)
     private JsonObject lastThreat; // what the top of the stack does to this seat, resent on reconnect (io held)
-    private long respondDeadline; // System.currentTimeMillis() when the timer passes
     private Runnable respondPass;
     private volatile InputPassPriority skipping; // the priority prompt passNow is passing, whose buttons aren't sent
     private volatile boolean holdPriority; // ask after this seat's own spells and abilities too
@@ -2138,21 +2135,22 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
 
     // io held
     private void scheduleRespondLocked(long ms) {
-        respondDeadline = System.currentTimeMillis() + ms;
         respondTimer = RESPOND.schedule(respondPass, ms, TimeUnit.MILLISECONDS);
         JsonObject t = msg("timer");
         t.addProperty("seconds", (ms + 999) / 1000);
         sendLocked(t);
     }
 
-    /** "In response": the player is answering and wants longer. Adds MORE_SECONDS to the running timer, if any. */
+    /** "In response": the player is answering. Stops the running timer, if any; OK still passes. */
     private void moreTime() {
         synchronized (io) {
             if (respondTimer == null || !respondTimer.cancel(false)) {
                 return;
             }
-            long left = Math.max(0, respondDeadline - System.currentTimeMillis());
-            scheduleRespondLocked(left + MORE_SECONDS * 1000L);
+            respondTimer = null;
+            JsonObject t = msg("timer");
+            t.add("seconds", JsonNull.INSTANCE);
+            sendLocked(t);
         }
     }
 
