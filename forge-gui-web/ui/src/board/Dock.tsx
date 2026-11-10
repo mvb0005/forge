@@ -8,7 +8,7 @@ import { Icon, MARK_GLYPH } from '../look/glyphs'
 import { usePeek } from '../popover/usePeek'
 import { useBoardUi } from './uiStore'
 import { MoreTime } from './Callouts'
-import { abilityText, usePrompt, useRespondCountdown, useThreatLine } from './situation'
+import { abilityText, useHolder, usePrompt, useRespondCountdown, useThreatLine } from './situation'
 import { ThreatNote } from '../shell/PromptBar'
 import { combatStory } from './combatStory'
 import { Face } from './Face'
@@ -31,7 +31,7 @@ export function Status() {
   const threat = useThreatLine()
   const game = useForge((s) => s.game)
   const activeId = game?.activePlayerId ?? null
-  const prioId = game?.priorityPlayerId ?? activeId
+  const prioId = useHolder()
   const activeName = useForge((s) => (activeId == null ? '' : s.players[activeId]?.name ?? ''))
   const prio = useForge((s) => (prioId == null ? undefined : s.players[prioId]))
   const local = game?.localPlayerIds ?? []
@@ -73,7 +73,7 @@ export function Status() {
             className={yours ? 'lk-breathe' : undefined}
             style={{ width: 9, height: 9, borderRadius: 99, flex: 'none', background: yours ? 'var(--lk-gold)' : 'var(--lk-parchment-mute)', boxShadow: yours ? '0 0 9px var(--lk-gold)' : undefined }}
           />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{passing ? 'Passing' : yours ? 'Your priority' : prio && !local.includes(prio.id) ? `${prio.name} has priority` : activeName && !yourTurn ? `Waiting on ${activeName}` : 'Waiting'}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{passing ? 'Passing' : yours ? (game?.priorityPlayerId != null && local.includes(game.priorityPlayerId) ? 'Your priority' : 'Your move') : prio && !local.includes(prio.id) ? `${prio.name} has priority` : activeName && !yourTurn ? `Waiting on ${activeName}` : 'Waiting'}</span>
           {left != null && !waiting && <span style={{ marginLeft: 'auto', color: left <= 3 ? 'var(--lk-ember-light)' : 'var(--lk-parchment-dim)', fontVariantNumeric: 'tabular-nums' }}>{left}s</span>}
           {left != null && !waiting && <MoreTime />}
         </div>

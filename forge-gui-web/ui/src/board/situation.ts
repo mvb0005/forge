@@ -2,6 +2,31 @@ import { useEffect, useState } from 'react'
 import { stepWords } from '../look/phase'
 import { liveThreat, useForge } from '../store'
 
+/** How long priority has to stay with a player before it shows as theirs: passes go around faster than this. */
+export const PRIORITY_SETTLE_MS = 500
+
+/**
+ * Who is holding priority now, for display: a player once priority has stayed with them PRIORITY_SETTLE_MS,
+ * so a round of passes (or your own pass-until skipping steps) doesn't flicker from seat to seat. Nobody
+ * while you're answering something else (a discard, a choice): the engine still names a player then.
+ */
+export function useHolder(): number | null {
+  const prio = useForge((s) => s.game?.priorityPlayerId ?? null)
+  const elsewhere = useForge((s) => {
+    const id = s.game?.priorityPlayerId
+    const asked = !!(s.buttons?.ok.enabled || s.buttons?.cancel.enabled || s.selectable.cardIds.size || s.selectable.playerIds?.size || s.ask)
+    return asked && (id == null || !s.game?.localPlayerIds.includes(id))
+  })
+  const [settled, setSettled] = useState<number | null>(null)
+  useEffect(() => {
+    setSettled(null)
+    if (prio == null) return
+    const t = setTimeout(() => setSettled(prio), PRIORITY_SETTLE_MS)
+    return () => clearTimeout(t)
+  }, [prio])
+  return elsewhere || settled !== prio ? null : prio
+}
+
 // Forge's pass-priority prompt is a status dump ("Priority: You / Turn: 8 / ... / Stack: Empty"); say what it means instead.
 // The engine asks the commander question (CR 903.9a) in the rule's own words; say it as a question.
 const COMMAND_ZONE = /^(.+?): If a commander is in a graveyard or in exile .* its owner may put it into the command zone\.?$/s

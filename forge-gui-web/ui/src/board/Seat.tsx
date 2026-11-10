@@ -18,6 +18,7 @@ import { CardImage } from './CardImage'
 import { pickFromGroup } from './layout'
 import { clickCards, useCardLook } from './Tile'
 import { useBoardUi } from './uiStore'
+import { useHolder } from './situation'
 
 // Seat chrome in the look: the life shield and name (clickable as a player), floating mana, the land
 // shelf, your piles, and multiplayer seat strips. Everything here only displays the store.
@@ -208,7 +209,7 @@ const NO_HITS: CommanderHit[] = []
 export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { player: PlayerDto; isMe: boolean; region: Region; cmdW: number; turn: number; bodyH?: number }) {
   const mark = usePlayerMark(p.id)
   const active = useForge((s) => s.game?.activePlayerId === p.id)
-  const priority = useForge((s) => s.game?.priorityPlayerId === p.id)
+  const priority = useHolder() === p.id
   const phase = useForge((s) => s.game?.phase ?? null)
   const local = useForge((s) => !!s.game?.localPlayerIds.includes(p.id))
   const spectating = useForge((s) => !!s.game && s.game.localPlayerIds.length === 0)
