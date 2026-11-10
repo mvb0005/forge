@@ -89,18 +89,17 @@ export function Status() {
   )
 }
 
-/** The bottom half of the right-hand column: combat's steps while there is combat, then the whole stack, each item's card and its targets, the top one's card whole. */
+/** The bottom half of the right-hand column: the whole stack, each item's card and its targets, the top one's card whole. */
 export function Dock() {
   return (
     <div className="lk-text" style={{ flex: '1 1 0', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 10, borderTop: '1px solid var(--lk-metal-line)' }}>
-      <CombatStrip />
       <StackList />
     </div>
   )
 }
 
 /** Combat step by step: Attack, Block, Damage, and a few lines on what's happening or what just happened. */
-function CombatStrip() {
+export function CombatStrip() {
   const game = useForge((s) => s.game)
   const players = useForge((s) => s.players)
   const cards = useForge((s) => s.cards)
