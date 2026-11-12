@@ -99,6 +99,8 @@ public final class WebMain {
             // The engine passes priority for a player who has nothing they could do (its own check of
             // available actions), so nobody waits on a click that can only be OK.
             prefs.setPref(FPref.YIELD_AUTO_PASS_NO_ACTIONS, true);
+            // Undo is the game's history (Rewinds, docs/UNDO.md), not upstream's quick undo within a phase
+            prefs.setPref(FPref.UI_UNDO_MODE, ForgeConstants.UNDO_MODE_OFF);
             return null;
         });
 
