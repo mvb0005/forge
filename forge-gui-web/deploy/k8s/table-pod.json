@@ -15,7 +15,7 @@
         "image": "forge-web:dev",
         "imagePullPolicy": "Never",
         "env": [
-          {"name": "JAVA_OPTS", "value": "-Xmx768m -XX:+UseG1GC"},
+          {"name": "JAVA_OPTS", "value": "-Xmx1g -XX:+UseG1GC"},
           {"name": "FORGE_ARGS", "value": "--one-match"},
           {"name": "FORGE_CONTROL_SECRET", "valueFrom": {"secretKeyRef": {"name": "forge-control", "key": "secret"}}}
         ],
