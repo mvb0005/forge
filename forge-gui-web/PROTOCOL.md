@@ -450,6 +450,18 @@ round; `{ t:"unpassAhead" }` takes it back. Offered only where priority would as
 step is one of your stops, see `autopass`), and never while you have a yield running; waiting never runs your clock, the `timer` starts when priority reaches you. Sent only to
 your own seat, when it changes; nothing about other seats' passes is ever sent.
 
+### `undoPoints` and `undo`
+Undo (docs/UNDO.md). `{ t:"undoPoints", points:UndoPoint[] }` answers the client's `undoPoints`: the game's history,
+newest first. `UndoPoint = { id, turn, phase, active, priority, after: LogEntry[] }` is the moment before an action:
+whose turn (`active`, a player id), who was about to act (`priority`), and what happened up to the next point (step
+and turn lines left out). The newest point has `after: []`: that is where the game is now.
+
+`{ t:"undo", request?:UndoRequest }`: the open request, to every seat; without `request` there is none (it was
+answered, withdrawn, or done). `UndoRequest = { id, by, turn, phase, active, priority, waiting:number[],
+approved:boolean, waitingOn?:number }`: `waiting` are the human seats yet to accept (bots always do, seats away from
+the table aren't asked); once `approved`, the game rewinds at its next priority, after `waitingOn` (a seat making a
+choice other than priority) finishes. A rewind sends a full `state` with `logReset`, and a "Rewound" `notice`.
+
 ### `autopass`
 `{ t:"autopass", yield:{ kind:"turn"|"nextTurn"|"endStep"|"stack", label:string, playerId?:number }|null, hold:boolean,
 stopped?:string, stackId?:number }` (cap `autopass`, docs/AUTOPASS.md): this seat's "pass until …", sent when it starts
@@ -551,7 +563,10 @@ permanents changed), so during most of an AI turn it shows the board at your las
 | `{t:"unyield"}` / `{t:"holdPriority", on:boolean}` | stop passing now / ask after your own spells too (`autopass.hold`) |
 | `{t:"answer", id:number, value:any}` | reply to `ask` |
 | `{t:"useMana", color:"W"\|"U"\|"B"\|"R"\|"G"\|"C"}` | spend floating mana |
-| `{t:"undo"}` / `{t:"concede"}` / `{t:"alphaStrike"}` | |
+| `{t:"undoPoints"}` | ask for the history (`undoPoints`) |
+| `{t:"undoTo", id:number}` / `{t:"undoWithdraw"}` | ask to rewind to point `id` (the other human seats are asked), or withdraw before they all accepted |
+| `{t:"undoAnswer", id:number, accept:boolean}` | answer another seat's request |
+| `{t:"concede"}` / `{t:"alphaStrike"}` | |
 | `{t:"reorderHand", cardId:number, index:number}` | |
 | `{t:"takeOver", playerId:number}` | spectator only: takes over a living AI seat (`playerId`), receives a new `hello` (with `seat`, `who`, `ticket`) and full `state` for that seat |
 

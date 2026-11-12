@@ -30,7 +30,7 @@ conditions and shows what the server says (PLAN.md principle 1, D-03).
   declare attackers, declare blockers, first strike damage, main 2) and `THEIR_STOPS` (beginning of combat, declare
   attackers, declare blockers, first strike damage, end step). The same for every seat, whether or not the combat
   involves you. A non-empty stack always asks (when you have an action).
-- **End Turn.** With nothing to undo, Cancel at a priority prompt is Forge's End Turn: upstream's
+- **End Turn.** Cancel at a priority prompt is Forge's End Turn: upstream's
   "auto-pass until end of turn" yield (`YieldController.setAutoPassUntilEndOfTurn`), interrupted by upstream's
   interrupt preferences, which on the web are FModel's defaults, shared by all seats.
 - **Respond timer** (10 s while responding, never on your own empty-stack turn or the combat steps) and **pass ahead**
@@ -168,9 +168,9 @@ activated ability (not a trigger), with "Hold priority" as a toggle in the pass 
 yourself (Q-A3). Your own triggers still ask (Matt's "triggers I control"). It passes only the first time: when your
 item is back on top after someone's response resolved, you're asked, since that response may need an answer.
 
-Cost: in this fork that prompt is also where Cancel is "Undo" (an undo checkpoint is taken at every priority prompt,
-verified: Ann's Cancel there reads "Undo" in `tools/autopass.mjs`). Passing it means a cast on your own turn can't be
-taken back from that prompt any more (Q-A8).
+This used to cost the take-back: Cancel at that prompt was upstream's quick "Undo". Since 2026-11-11 undo is the
+game's history (docs/UNDO.md: Z or the menu, at any time), and Cancel there is End Turn (`tools/autopass.mjs` prints
+it), so passing it costs nothing (Q-A8).
 
 ### Yields and how long they last
 
@@ -255,7 +255,7 @@ suggestions stay off (APINA already covers them).
 | Q-A5 | Do standing settings (stops, interrupts, mutes, hold) outlive a game? | Kept by the client (localStorage) and sent at connect; the tracker doesn't need them | per game only |
 | Q-A6 | Muting abilities (M14.2): a hook in upstream's `AvailableActions` or our own copy of its walk? | Our own copy in forge-gui-web: no upstream edits, and it can say which ability made you stop | not built |
 | Q-A7 | Should reaching a yield's target always ask, even with nothing to do? | No: the target ends the yield and your stops decide (so "my next turn" doesn't ask in upkeep) | assumed no |
-| Q-A8 | Passing after your own spell skips the prompt where Cancel is Undo. Keep the pass (and lose that take-back), keep asking when Undo is available (and lose most of the gain on your own turn), or move Undo off that prompt (e.g. a Z / undo button that works while waiting)? | Keep the pass, and make Undo reachable without that prompt (Z already sends `undo`; check what the engine allows once priority has moved on) | pass kept; undo not checked |
+| Q-A8 | Passing after your own spell skips the prompt where Cancel is Undo. Keep the pass (and lose that take-back), keep asking when Undo is available (and lose most of the gain on your own turn), or move Undo off that prompt (e.g. a Z / undo button that works while waiting)? | Keep the pass, and make Undo reachable without that prompt (Z already sends `undo`; check what the engine allows once priority has moved on) | pass kept; undo moved off that prompt (docs/UNDO.md, 2026-11-11) |
 
 ## The M14.1 prototype
 
