@@ -1056,6 +1056,7 @@ public class PhaseHandler implements java.io.Serializable, IHasForgeLog {
 
             int loopCount = 0;
             do {
+                game.getUndoManager().history().atPriority(game);
                 if (checkStateBasedEffects()) {
                     // state-based effects check could lead to game over
                     return;

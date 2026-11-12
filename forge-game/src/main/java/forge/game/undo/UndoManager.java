@@ -12,6 +12,10 @@ import java.util.Deque;
 
 public final class UndoManager {
     private final GameMemento.Recorder recorder = new GameMemento.Recorder();
+    private final GameHistory history = new GameHistory();
+
+    /** The rewindable history across turns (off unless the host enables it). */
+    public GameHistory history() { return history; }
     /** Safety cap on how many steps are kept (memory); effectively unlimited for normal play. */
     private static final int MAX = 100;
     /** Tunable: false = unlimited undos; true = limited to UNDOS_PER_PHASE each phase. */
@@ -226,7 +230,7 @@ public final class UndoManager {
         return true;
     }
 
-    private static void refreshViews(Game g) {
+    public static void refreshViews(Game g) {
         g.getTriggerHandler().resetActiveTriggers();
         for (Player p : g.getPlayers()) { p.updateAllZonesForView(); p.updateManaForView(); }
         g.updateStackForView(); g.updatePhaseForView(); g.updatePlayerTurnForView();
