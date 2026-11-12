@@ -24,7 +24,7 @@ public final class GameMemento {
             "forge.game.GameRules", "forge.game.GameLog", "forge.game.player.PlayerController",
             "forge.game.player.RegisteredPlayer" };
 
-    private enum Kind { LEAF, OBJECT, ARRAY, COLLECTION, MAP, MULTIMAP, TABLE }
+    private enum Kind { LEAF, OBJECT, ARRAY, COLLECTION, MAP, MULTIMAP, TABLE, SUPPLIER }
 
     private static final int P_REF = 0, P_INT = 1, P_LONG = 2, P_BOOL = 3, P_DOUBLE = 4, P_FLOAT = 5,
             P_BYTE = 6, P_SHORT = 7, P_CHAR = 8;
@@ -101,6 +101,82 @@ public final class GameMemento {
 
     /** Number of objects held by this memento (for logging / tuning). */
     public int objectCount() { return targets.length; }
+
+    /** Rough heap bytes of the snapshots this memento holds, counting shared ones too (an upper bound). */
+    public long estimatedBytes() {
+        long b = 32L + 8L * targets.length;
+        for (Snap s : snaps) {
+            if (s instanceof ObjSnap o) { b += 48 + 4L * o.refs.length + 8L * o.prims.length; }
+            else if (s instanceof SeqSnap q) { b += 32 + 4L * q.items.length; }
+            else if (s instanceof PrimArrSnap a) { b += 32 + 8L * Array.getLength(a.copy); }
+        }
+        return b;
+    }
+
+    /**
+     * Like {@link #compose}, keeping only what {@code root} reached in that state: objects that were gone by then (dead
+     * cards' layer tables, old copies) are dropped, so a folded history doesn't keep everything the game ever made.
+     * An object reached again later is in a later delta anyway (the recorder snapshots it afresh).
+     */
+    public static GameMemento composeReachable(List<GameMemento> parts, Object root) {
+        final GameMemento all = compose(parts);
+        final IdentityHashMap<Object, Snap> snapOf = new IdentityHashMap<>(all.targets.length * 2);
+        for (int i = 0; i < all.targets.length; i++) { snapOf.put(all.targets[i], all.snaps[i]); }
+        final IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+        final ArrayDeque<Object> queue = new ArrayDeque<>();
+        queue.add(root);
+        seen.put(root, Boolean.TRUE);
+        while (!queue.isEmpty()) {
+            final Object o = queue.poll();
+            final Snap s = snapOf.get(o);
+            if (s instanceof ObjSnap os) {
+                for (Object r : os.refs) { reach(r, snapOf, seen, queue); }
+                // final fields aren't stored (they never change): follow them on the live object
+                final ClassInfo ci = os.ci;
+                for (int f = 0; f < ci.fields.length; f++) {
+                    if (ci.stored[f] || ci.pk[f] != P_REF) { continue; }
+                    try { reach(ci.fields[f].get(o), snapOf, seen, queue); } catch (IllegalAccessException ignored) { }
+                }
+            } else if (s instanceof SeqSnap q) {
+                for (Object r : q.items) { reach(r, snapOf, seen, queue); }
+            }
+        }
+        final GameMemento out = new GameMemento();
+        out.targets = new Object[seen.size()];
+        out.snaps = new Snap[seen.size()];
+        int n = 0;
+        for (Object o : seen.keySet()) {
+            final Snap s = snapOf.get(o);
+            if (s != null) { out.targets[n] = o; out.snaps[n++] = s; }
+        }
+        out.targets = Arrays.copyOf(out.targets, n);
+        out.snaps = Arrays.copyOf(out.snaps, n);
+        return out;
+    }
+
+    private static void reach(Object r, IdentityHashMap<Object, Snap> snapOf, IdentityHashMap<Object, Boolean> seen, ArrayDeque<Object> queue) {
+        if (r != null && snapOf.containsKey(r) && seen.put(r, Boolean.TRUE) == null) { queue.add(r); }
+    }
+
+    /**
+     * One memento holding, for every object, its snapshot in the last of {@code parts} that has it: a full capture
+     * followed by {@link Recorder#captureChanges} deltas composes into the state at the last delta.
+     */
+    public static GameMemento compose(List<GameMemento> parts) {
+        final IdentityHashMap<Object, Snap> all = new IdentityHashMap<>();
+        for (GameMemento m : parts) {
+            for (int i = 0; i < m.targets.length; i++) { all.put(m.targets[i], m.snaps[i]); }
+        }
+        final GameMemento out = new GameMemento();
+        out.targets = new Object[all.size()];
+        out.snaps = new Snap[all.size()];
+        int i = 0;
+        for (Map.Entry<Object, Snap> e : all.entrySet()) {
+            out.targets[i] = e.getKey();
+            out.snaps[i++] = e.getValue();
+        }
+        return out;
+    }
 
     /** Object count per class, biggest first (to see what dominates the graph). */
     public List<Map.Entry<String, Integer>> histogram() {
@@ -277,6 +353,8 @@ public final class GameMemento {
         }
         if (c.isArray()) { return Kind.ARRAY; }
         final String n = c.getName();
+        // Suppliers.memoize(...) holds a mutable container (Combat's bands): walk into the value it memoizes
+        if (n.startsWith("com.google.common.base.Suppliers$") && n.contains("Memoizing")) { return Kind.SUPPLIER; }
         final boolean isMap = Map.class.isAssignableFrom(c), isMulti = Multimap.class.isAssignableFrom(c),
                 isTable = Table.class.isAssignableFrom(c), isCol = Collection.class.isAssignableFrom(c);
         if (isMap || isMulti || isTable || isCol) {
@@ -385,7 +463,35 @@ public final class GameMemento {
             current = null;
         }
 
+        /** Objects reached by the last capture. */
+        public int lastReached;
+
+        /**
+         * Makes the next capture compare against {@code m} (a composed full state that was just restored), so that
+         * {@link #captureChanges} after a rewind holds what changed since the restored state.
+         */
+        public void seed(GameMemento m) {
+            reset();
+            for (int i = 0; i < m.targets.length; i++) {
+                final Node n = new Node(m.targets[i]);
+                n.snap = m.snaps[i];
+                registry.put(m.targets[i], n);
+            }
+        }
+
         public GameMemento capture(Object root) {
+            return capture(root, false);
+        }
+
+        /**
+         * Like {@link #capture}, but the memento holds only the objects whose snapshot changed since the previous
+         * capture (or {@link #seed}). Restore it only composed with what came before ({@link GameMemento#compose}).
+         */
+        public GameMemento captureChanges(Object root) {
+            return capture(root, true);
+        }
+
+        private GameMemento capture(Object root, boolean changesOnly) {
             final int g = ++gen;
             final GameMemento m = new GameMemento();
             current = m;
@@ -396,10 +502,14 @@ public final class GameMemento {
             try {
                 enqueue(root);
                 Node n;
+                int reached = 0;
                 while ((n = queue.poll()) != null) {
-                    order.add(n);
+                    final Snap before = n.snap;
                     n.snap = snapshot(n);
+                    reached++;
+                    if (!changesOnly || n.snap != before) { order.add(n); }
                 }
+                lastReached = reached;
                 registry.values().removeIf(x -> x.gen != g);   // objects no longer reachable
                 final int size = order.size();
                 m.targets = new Object[size];
@@ -464,6 +574,9 @@ public final class GameMemento {
                     for (Table.Cell<?, ?, ?> c : ((Table<?, ?, ?>) o).cellSet()) {
                         putSeq(c.getRowKey()); putSeq(c.getColumnKey()); putSeq(c.getValue());
                     }
+                    break;
+                case SUPPLIER:   // the value never changes once memoized; get() memoizes it now so it is captured
+                    putSeq(((com.google.common.base.Supplier<?>) o).get());
                     break;
                 default: // COLLECTION
                     for (Object x : (Collection<?>) o) { putSeq(x); }
