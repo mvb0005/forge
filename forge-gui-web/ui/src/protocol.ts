@@ -175,6 +175,8 @@ export type ServerMessage =
   | { t: 'threat'; stackId?: number; cardIds?: number[]; targeting?: string | null }
   // Passing ahead: while someone else has priority, whether you may pass now for `round` (open) and have (passed).
   | { t: 'ahead'; round: number; open: boolean; passed: boolean }
+  | { t: 'undoPoints'; points: UndoPoint[] } // the game's history, newest first, for the undo dialog
+  | { t: 'undo'; request?: UndoRequest } // the open undo request, if any (none: closed or done)
   // This seat's "pass until …" (cap autopass): what it waits for, whether you hold priority after your own spells,
   // and why the last one ended early (with the stack item to point at).
   | { t: 'autopass'; yield: YieldDto | null; hold: boolean; stopped?: string; stackId?: number }
@@ -182,6 +184,12 @@ export type ServerMessage =
   | { t: 'error'; message: string }
 
 export type YieldKind = 'turn' | 'nextTurn' | 'endStep' | 'stack'
+// A point of the game's history (docs/UNDO.md): who was about to act, when, and what happened after it.
+export type UndoPoint = { id: number; turn: number; phase: PhaseName | ''; active: number; priority: number; after: LogEntry[] }
+// waiting: the human seats yet to accept; approved: everyone did, it happens at the next priority (waitingOn: a seat
+// making another choice first)
+export type UndoRequest = { id: number; by: number; turn?: number; phase?: PhaseName | ''; active?: number; priority?: number; waiting: number[]; approved: boolean; waitingOn?: number }
+
 export type YieldDto = { kind: YieldKind; label: string; playerId?: number }
 
 export type ManaColor = keyof ManaPool
@@ -199,7 +207,10 @@ export type ClientMessage =
   | { t: 'cancel' }
   | { t: 'answer'; id: number; value: unknown }
   | { t: 'useMana'; color: ManaColor }
-  | { t: 'undo' }
+  | { t: 'undoPoints' } // the history, for the undo dialog
+  | { t: 'undoTo'; id: number } // ask to rewind there; the other human seats must accept
+  | { t: 'undoAnswer'; id: number; accept: boolean }
+  | { t: 'undoWithdraw' }
   | { t: 'concede' }
   | { t: 'alphaStrike' }
   | { t: 'reorderHand'; cardId: number; index: number }

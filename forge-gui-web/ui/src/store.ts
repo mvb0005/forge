@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { CombatMemo } from './board/combatStory'
 import { isCombat } from './look/phase'
-import type { AssistMessage, Ask, BlockersAssist, CardDto, CardStatName, CombatAssist, CombatDto, EntityRef, GameDto, GameWire, LogEntry, ManaAssist, PlayerDto, ServerMessage, StackItemDto, YieldDto } from './protocol'
+import type { AssistMessage, Ask, UndoPoint, UndoRequest, BlockersAssist, CardDto, CardStatName, CombatAssist, CombatDto, EntityRef, GameDto, GameWire, LogEntry, ManaAssist, PlayerDto, ServerMessage, StackItemDto, YieldDto } from './protocol'
 
 // Shared client state. net.ts feeds server messages into apply(); components only read.
 export type ForgeState = {
@@ -34,6 +34,10 @@ export type ForgeState = {
   respondBy: number | null // Date.now() ms when the server passes priority for you, if it's timing you
   threat: { stackId: number; cardIds: Set<number>; targeting: string | null } | null // what the top of the stack does to you
   ahead: { round: number; open: boolean; passed: boolean } | null // passing ahead while you wait (PassAhead)
+  undoOpen: boolean // the undo dialog is up
+  undoPoints: UndoPoint[] | null // the history it shows, newest first (null until the server sends it)
+  undoRequest: UndoRequest | null
+  setUndoOpen: (open: boolean) => void
   autopass: { yield: YieldDto | null; hold: boolean; stopped: string | null; stackId: number | null } // pass until … (PassMenu)
   speaking: Set<string> // Discord user ids talking in the Activity's voice channel now (discord.ts)
   pip: boolean // Discord Activity is minimized into Picture-in-Picture
@@ -162,6 +166,10 @@ export const useForge = create<ForgeState>()((set) => ({
   respondBy: null,
   threat: null,
   ahead: null,
+  undoOpen: false,
+  undoPoints: null,
+  undoRequest: null,
+  setUndoOpen: (open) => set(open ? { undoOpen: true, undoPoints: null } : { undoOpen: false }),
   autopass: { yield: null, hold: false, stopped: null, stackId: null },
   speaking: new Set(),
   pip: false,
@@ -177,7 +185,7 @@ export const useForge = create<ForgeState>()((set) => ({
     set((s): Partial<ForgeState> => {
       switch (m.t) {
         case 'hello':
-          return { inMatch: m.inMatch, caps: m.caps ?? [], who: m.who ?? null, returnUrl: m.returnUrl ?? null, ended: null, milestone: null, respondBy: null, threat: null, ahead: null, autopass: { yield: null, hold: false, stopped: null, stackId: null } }
+          return { inMatch: m.inMatch, caps: m.caps ?? [], who: m.who ?? null, returnUrl: m.returnUrl ?? null, ended: null, milestone: null, respondBy: null, threat: null, ahead: null, undoOpen: false, undoPoints: null, undoRequest: null, autopass: { yield: null, hold: false, stopped: null, stackId: null } }
         case 'ended':
           return { inMatch: false, ended: { summary: m.summary ?? null } }
         case 'state': {
@@ -241,13 +249,17 @@ export const useForge = create<ForgeState>()((set) => ({
         case 'assist':
           return applyAssist(m)
         case 'gameOver':
-          return { gameOver: { winner: m.winner, summary: m.summary }, respondBy: null, threat: null, ahead: null }
+          return { gameOver: { winner: m.winner, summary: m.summary }, respondBy: null, threat: null, ahead: null, undoOpen: false, undoRequest: null }
         case 'timer':
           return { respondBy: m.seconds == null ? null : Date.now() + m.seconds * 1000 }
         case 'threat':
           return { threat: m.stackId == null ? null : { stackId: m.stackId, cardIds: new Set(m.cardIds ?? []), targeting: m.targeting ?? null } }
         case 'ahead':
           return { ahead: { round: m.round, open: m.open, passed: m.passed } }
+        case 'undoPoints':
+          return { undoPoints: m.points }
+        case 'undo':
+          return { undoRequest: m.request ?? null }
         case 'autopass':
           return { autopass: { yield: m.yield, hold: m.hold, stopped: m.stopped ?? null, stackId: m.stackId ?? null } }
         case 'error':
