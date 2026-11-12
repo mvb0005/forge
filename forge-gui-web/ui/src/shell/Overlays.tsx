@@ -7,6 +7,7 @@ import { ChooseAsk, OrderAsk } from './AskChoose'
 import { AmountAsk, DamageAsk } from './AskCombat'
 import { AbilityAsk, ConfirmAsk, InputAsk } from './AskSimple'
 import { MinimizeCtx } from './Frame'
+import { openUndo, undoHasKeys, UndoHost } from './Undo'
 import { Btn, Kbd } from './ui'
 
 // Everything drawn over the table during a match: ask dialogs, menu. (Reveals show at the revealer's seat.) (The log is the table's side column.)
@@ -15,6 +16,7 @@ export function Overlays() {
     <>
       <TopMenu />
       <AskHost />
+      <UndoHost />
     </>
   )
 }
@@ -27,8 +29,10 @@ export function AskHost() {
 
 function AskWithMinimize({ ask }: { ask: Ask }) {
   const [minimized, setMinimized] = useState(false)
+  // an undo dialog or request has the keys: the ask waits minimised (keeping what was picked so far), and comes back
+  const undo = useForge(undoHasKeys)
   return (
-    <MinimizeCtx.Provider value={{ minimized, setMinimized }}>
+    <MinimizeCtx.Provider value={{ minimized: minimized || undo, setMinimized }}>
       <AskBody ask={ask} />
     </MinimizeCtx.Provider>
   )
@@ -92,7 +96,7 @@ function TopMenu() {
           <div className="shell-in absolute right-0 mt-1.5 w-56 rounded-xl lk-plate p-1.5">
             {!confirming ? (
               <>
-                <MenuItem onClick={() => { send({ t: 'undo' }); setOpen(false) }} kbd="Z">Undo</MenuItem>
+                <MenuItem onClick={() => { openUndo(); setOpen(false) }} kbd="Z">Undo…</MenuItem>
                 <MenuItem danger onClick={() => setConfirming(true)}>Concede…</MenuItem>
               </>
             ) : (

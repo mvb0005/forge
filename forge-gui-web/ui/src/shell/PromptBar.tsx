@@ -6,6 +6,7 @@ import { stepWords } from '../look/phase'
 import { MoreTime } from '../board/Callouts'
 import { PassAhead } from './PassAhead'
 import { PassMenu } from './PassMenu'
+import { openUndo, undoHasKeys } from './Undo'
 import { usePrompt, useRespondCountdown, useThreatLine } from '../board/situation'
 import { useForge } from '../store'
 
@@ -122,7 +123,7 @@ export function PromptBar() {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const s = useForge.getState()
-      if (s.ask || s.gameOver || isTyping(e.target) || e.altKey || e.metaKey) return
+      if (s.ask || undoHasKeys(s) || s.gameOver || isTyping(e.target) || e.altKey || e.metaKey) return
       const b = s.buttons
       if ((e.key === ' ' || e.key === 'Enter' || e.key === 'Escape') && !settled()) {
         e.preventDefault() // the buttons just changed: this key was meant for the old ones
@@ -141,7 +142,7 @@ export function PromptBar() {
         }
       } else if (e.key === 'z' || e.key === 'Z') {
         e.preventDefault()
-        send({ t: 'undo' })
+        openUndo()
       }
     }
     window.addEventListener('keydown', h)
