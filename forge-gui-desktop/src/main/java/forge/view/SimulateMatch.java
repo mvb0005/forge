@@ -379,6 +379,8 @@ public class SimulateMatch {
         simulateSingleMatch(mc, iGame, outputGamelog, SimOptions.NONE);
     }
 
+    private static final long[] QUICK_UNDO_NANOS = new long[2];
+
     private static void simulateSingleMatch(final Match mc, int iGame, boolean outputGamelog, final SimOptions opts) {
         final StopWatch sw = new StopWatch();
         sw.start();
@@ -390,6 +392,46 @@ public class SimulateMatch {
         }
         if (opts.dumpTurn() > 0) {
             dumpStateAt(g1, iGame, opts);
+        }
+        // -Dforge.history=true: keep the web table's undo history (GameHistory) as if the first seat were a person,
+        // to measure what it costs
+        if (Boolean.getBoolean("forge.history")) {
+            final java.util.Map<Integer, String> dumps = new java.util.HashMap<>();
+            final boolean verify = Boolean.getBoolean("forge.history.verify");
+            final forge.game.undo.GameHistory h = g1.getUndoManager().history();
+            final int[] rewinds = {0, 0};   // done, next turn
+            h.enable(p -> {
+                // verify: once points have been folded, every few turns go back to the oldest (folded) point and check the board
+                if (verify && rewinds[0] < 5 && g1.getPhaseHandler().getTurn() >= rewinds[1] && h.points().size() > 2
+                        && h.folded() > 0) {   // the oldest point is a folded one
+                    final forge.game.undo.GameHistory.Point to = h.points().get(0);
+                    h.rewind(g1, to.id());
+                    final GameState now = new GameState();
+                    now.initFromGame(g1);
+                    System.out.println("Rewind " + (++rewinds[0]) + " to turn " + to.turn() + " " + to.phase() + ": "
+                            + (now.toString().equals(dumps.get(to.id())) ? "same board" : "DIFFERENT board"));
+                    rewinds[1] = g1.getPhaseHandler().getTurn() + 6;
+                }
+                return p == g1.getRegisteredPlayers().get(0);
+            }, p -> {
+                if (verify) {
+                    final GameState st = new GameState();
+                    st.initFromGame(g1);
+                    dumps.put(p.id(), st.toString());
+                }
+            }, p -> { });
+        }
+        // -Dforge.quickundo=true: what the web paid before, upstream's quick-undo checkpoint at every priority of a person
+        if (Boolean.getBoolean("forge.quickundo")) {
+            g1.getUndoManager().history().enable(p -> {
+                if (p == g1.getRegisteredPlayers().get(0)) {
+                    final long t = System.nanoTime();
+                    g1.getUndoManager().checkpoint(g1, p);
+                    QUICK_UNDO_NANOS[0] += System.nanoTime() - t;
+                    QUICK_UNDO_NANOS[1]++;
+                }
+                return false;
+            }, p -> { }, p -> { });
         }
         Runnable startGameHook = null;
         if (opts.state() != null) {
@@ -457,6 +499,14 @@ public class SimulateMatch {
             System.out.printf("\nGame Result: Game %d ended in a Draw! Took %d ms.%n", 1 + iGame, sw.getTime());
         } else {
             System.out.printf("\nGame Result: Game %d ended in %d ms. %s has won!\n%n", 1 + iGame, sw.getTime(), g1.getOutcome().getWinningLobbyPlayer().getName());
+        }
+        if (Boolean.getBoolean("forge.quickundo")) {
+            System.out.println("Quick undo: " + QUICK_UNDO_NANOS[1] + " checkpoints, " + QUICK_UNDO_NANOS[0] / 1_000_000 + " ms in all");
+        }
+        if (Boolean.getBoolean("forge.history")) {
+            System.gc();
+            final Runtime rt = Runtime.getRuntime();
+            System.out.println("History: " + g1.getUndoManager().history().stats() + ", heap used " + (rt.totalMemory() - rt.freeMemory()) / 1_000_000 + " MB");
         }
     }
 
