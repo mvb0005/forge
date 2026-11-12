@@ -32,6 +32,7 @@ import forge.game.phase.PhaseType;
 import forge.game.player.DelayedReveal;
 import forge.game.player.IHasIcon;
 import forge.game.player.Player;
+import forge.game.undo.GameHistory;
 import forge.game.zone.ZoneType;
 import forge.game.player.PlayerView;
 import forge.game.spellability.SpellAbility;
@@ -303,11 +304,21 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                 ch.send(lastThreat);
             }
         }
+        Rewinds r = disposed ? null : rewinds();
+        if (r != null) {
+            ch.send(r.state());
+        }
     }
 
     void onDisconnect(ClientChannel ch) {
+        boolean gone;
         synchronized (io) {
             channels.remove(ch);
+            gone = channels.isEmpty();
+        }
+        Rewinds r = gone && !disposed ? rewinds() : null;
+        if (r != null) {
+            r.left(seat(match.getGame()));
         }
     }
 
@@ -1068,7 +1079,19 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                     ctrl.useMana(b);
                 }
             }
-            case "undo" -> ctrl.undoLastAction();
+            case "undoPoints", "undoTo", "undoAnswer", "undoWithdraw" -> {
+                Rewinds r = rewinds();
+                Player s = seat(match.getGame());
+                if (r == null) {
+                    return;
+                }
+                switch (t) {
+                    case "undoPoints" -> sendUi(r.points());
+                    case "undoTo" -> r.ask(s, m.get("id").getAsInt());
+                    case "undoAnswer" -> r.answer(s, m.get("id").getAsInt(), m.has("accept") && m.get("accept").getAsBoolean());
+                    default -> r.withdraw(s);
+                }
+            }
             case "alphaStrike" -> ctrl.alphaStrike();
             case "concede" -> concedeNow();
             case "reorderHand" -> {
@@ -1184,6 +1207,10 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         }
         for (IGameController c : getOriginalGameControllers()) {
             c.concede();
+        }
+        Game conceded = gv.getGame();
+        if (conceded != null && !conceded.isGameOver()) {
+            Rewinds.of(conceded).conceded();
         }
         // With only AIs left the game would play on without anyone watching; end it the way AbstractGuiGame.concede
         // does. Another human still in the game keeps playing.
@@ -1859,7 +1886,55 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
 
     @Override
     public void openView(TrackableCollection<PlayerView> myPlayers) {
+        rewinds(); // the game's history starts with its first priority
         dirty();
+    }
+
+    /** This seat's game's undo coordinator, with this seat on it; null before the game or for a spectator. */
+    private Rewinds rewinds() {
+        Game g = match.getGame();
+        Player s = seat(g);
+        if (s == null) {
+            return null;
+        }
+        Rewinds r = Rewinds.of(g);
+        r.seat(s, this);
+        return r;
+    }
+
+    /** Someone is at this seat's table (a rewind asks only seats that can answer). */
+    boolean atTable() {
+        return !channels.isEmpty();
+    }
+
+    /** The game was rewound to {@code p} (null: the point was gone): drop what this seat knew of the state it left. */
+    void rewound(GameHistory.Point p) {
+        synchronized (io) {
+            if (respondTimer != null) {
+                respondTimer.cancel(false);
+                respondTimer = null;
+                JsonObject t = msg("timer");
+                t.add("seconds", JsonNull.INSTANCE);
+                sendLocked(t);
+            }
+            yielding = null;
+            stopped = null;
+            stoppedPrompt = null;
+            lastThreat = null;
+            forceFull = true;
+        }
+        Player s = seat(match.getGame());
+        if (p != null && s != null && s.getController() instanceof PlayerControllerHuman h) {
+            h.getYieldController().clearActiveYieldAndDispatch();
+        }
+        if (p == null) {
+            notice("info", "Undo", "That point is no longer in the game's history.");
+        } else {
+            // a prompt bounced for the rewind is over without a next one (restartPrompt skips this): show waiting,
+            // unless this seat is asked again first
+            awaitNextInput();
+            notice("info", "Rewound", "The game went back to turn " + p.turn() + ".");
+        }
     }
 
     @Override
@@ -1868,6 +1943,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         Game g = match.getGame();
         if (g != null) {
             PassAhead.forget(g);
+            Rewinds.forget(g);
         }
         OpenAsk a = open;
         if (a != null) {

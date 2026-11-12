@@ -140,6 +140,36 @@ final class CardStatLog {
         }
     }
 
+    /** How many stat events the game has so far (-1: no log), to cut back to on a rewind. */
+    static int mark(Game game) {
+        CardStatLog log;
+        synchronized (LOGS) {
+            log = LOGS.get(game);
+        }
+        if (log == null) {
+            return -1;
+        }
+        synchronized (log.lock) {
+            return log.events.size();
+        }
+    }
+
+    /** The game was rewound: what happened after {@code mark} was taken back and isn't counted. */
+    static void rewound(Game game, int mark) {
+        CardStatLog log;
+        synchronized (LOGS) {
+            log = LOGS.get(game);
+        }
+        if (log == null || mark < 0) {
+            return;
+        }
+        synchronized (log.lock) {
+            while (log.events.size() > mark) {
+                log.events.remove(log.events.size() - 1);
+            }
+        }
+    }
+
     JsonArray events() {
         synchronized (lock) {
             return events.deepCopy();

@@ -65,6 +65,16 @@ final class PassAhead {
         seats.put(p, session);
     }
 
+    /** The game was rewound: passes given for the state it left no longer count. */
+    void rewound() {
+        List<WebGuiGame> told;
+        synchronized (this) {
+            endRound(null, null);
+            told = new ArrayList<>(seats.values());
+        }
+        told.forEach(WebGuiGame::sendAhead);
+    }
+
     synchronized long round() {
         return round;
     }
