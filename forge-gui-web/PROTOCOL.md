@@ -252,6 +252,7 @@ type PlayerDto = {
   mana: { W: number; U: number; B: number; R: number; G: number; C: number }; // floating pool
   handCount: number;
   libraryCount: number;
+  libraryTop?: number;   // the top card of the library when this seat may see it (Courser of Kruphix: everyone; Vizier of the Menagerie: its controller). The engine decides; absent otherwise, so a hidden top's id is never sent. Spectators get it when every player may see it. Click it to play it (Future Sight).
   zones: {                            // card ids, in Forge's order
     hand: number[];                   // ids also for opponents; their CardDto is hidden
     battlefield: number[];
