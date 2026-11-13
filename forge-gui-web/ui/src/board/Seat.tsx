@@ -183,6 +183,7 @@ export function SeatPlate({ player: p, isMe, compact = false }: { player: Player
         <div style={{ display: 'flex', gap: 8, fontSize: compact ? 11 : 12, color: 'var(--lk-parchment-dim)', whiteSpace: 'nowrap' }}>
           <HandCount player={p} />
           <span>Library <b className="lk-title" style={{ color: 'var(--lk-parchment)' }}>{p.libraryCount}</b></span>
+          <LibraryTopChip player={p} />
         </div>
         {facts.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -481,7 +482,7 @@ function ZoneLink({ player: p, zone, zero = false }: { player: PlayerDto; zone: 
 export function Piles({ player: p }: { player: PlayerDto }) {
   return (
     <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-      <Pile n={p.libraryCount} label="Library" back />
+      <LibraryPile player={p} />
       <Pile n={p.zones.graveyard.length} label="Graveyard" player={p} zone="graveyard" />
       {p.zones.exile.length > 0 && <Pile n={p.zones.exile.length} label="Exile" player={p} zone="exile" />}
       {zoneIds(p, 'command').length > 0 && <Pile n={zoneIds(p, 'command').length} label="Command" player={p} zone="command" />}
@@ -498,7 +499,7 @@ function SeatZones({ player: p, isMe, piles }: { player: PlayerDto; isMe: boolea
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 'auto' }}>
         <HandCount player={p} style={{ fontSize: 12, color: 'var(--lk-parchment-dim)' }} />
         <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
-          <Pile n={p.libraryCount} label="Library" back mini />
+          <LibraryPile player={p} mini />
           <Pile n={p.zones.graveyard.length} label="Graveyard" player={p} zone="graveyard" mini />
           <Pile n={p.zones.exile.length} label="Exile" player={p} zone="exile" mini />
         </div>
@@ -509,9 +510,72 @@ function SeatZones({ player: p, isMe, piles }: { player: PlayerDto; isMe: boolea
     <div style={{ display: 'flex', gap: isMe ? 8 : 6, fontSize: isMe ? 12 : 10.5, color: 'var(--lk-parchment-dim)', whiteSpace: 'nowrap' }}>
       <HandCount player={p} />
       <span>Lib <b className="lk-title" style={{ color: 'var(--lk-parchment)' }}>{p.libraryCount}</b></span>
+      <LibraryTopChip player={p} />
       <ZoneLink player={p} zone="graveyard" zero />
       <ZoneLink player={p} zone="exile" zero />
     </div>
+  )
+}
+
+/** The library pile; face up while its top card is revealed to you. Hover peeks it, click plays it (Future Sight). */
+function LibraryPile({ player: p, mini = false }: { player: PlayerDto; mini?: boolean }) {
+  const top = useForge((s) => (p.libraryTop != null ? s.cards[p.libraryTop] : undefined))
+  if (!top) return <Pile n={p.libraryCount} label="Library" back mini={mini} />
+  return <RevealedTop card={top} n={p.libraryCount} mini={mini} />
+}
+
+function RevealedTop({ card, n, mini }: { card: CardDto; n: number; mini: boolean }) {
+  const mark = useZoneMark([card.id])
+  const peek = usePeek({ kind: 'card', id: card.id })
+  const ring = mark === 'choose' ? RING.choose : mark === 'playable' ? RING.playable : null
+  const w = mini ? 46 : 70
+  const h = mini ? 64 : 98
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: mini ? 2 : 6 }} title={`Library: ${n}, top card revealed: ${card.name}`}>
+      <button
+        type="button"
+        data-zone-card={card.id}
+        {...peek}
+        onClick={(e) => clickCards(e, [card.id])}
+        onContextMenu={(e) => clickCards(e, [card.id])}
+        className="lk-title"
+        style={{
+          position: 'relative', width: w, height: h, borderRadius: 6, border: 0, padding: 0, overflow: 'hidden', cursor: 'pointer', color: 'var(--lk-parchment)', background: 'none',
+          boxShadow: ['0 0 0 1.5px var(--lk-ink), 0 0 0 3px var(--lk-metal-dark)', ring].filter(Boolean).join(', '),
+        }}
+      >
+        <span style={{ position: 'absolute', inset: 0 }}><CardImage card={card} width={w} bare /></span>
+        <span style={{ position: 'absolute', left: 0, right: 0, bottom: mini ? 2 : 4, fontWeight: 700, fontSize: mini ? 14 : 18, textShadow: '0 2px 0 rgb(0 0 0 / .8)' }}>{n}</span>
+      </button>
+      <span className="lk-label" style={{ fontSize: mini ? 10 : 13, color: 'var(--lk-parchment-dim)' }}>{mini ? 'Top' : 'Library top'}</span>
+    </div>
+  )
+}
+
+/** Where a library is only a count: its revealed top card by name. Hover peeks it, click plays it. */
+function LibraryTopChip({ player: p }: { player: PlayerDto }) {
+  const top = useForge((s) => (p.libraryTop != null ? s.cards[p.libraryTop] : undefined))
+  return top ? <TopChip card={top} /> : null
+}
+
+function TopChip({ card }: { card: CardDto }) {
+  const mark = useZoneMark([card.id])
+  const peek = usePeek({ kind: 'card', id: card.id })
+  return (
+    <button
+      type="button"
+      data-zone-card={card.id}
+      title={`Top of library, revealed: ${card.name}`}
+      {...peek}
+      onClick={(e) => clickCards(e, [card.id])}
+      onContextMenu={(e) => clickCards(e, [card.id])}
+      style={{
+        border: 0, padding: '0 5px', borderRadius: 4, background: 'var(--lk-chip)', cursor: 'pointer', font: 'inherit', color: 'var(--lk-parchment)', maxWidth: 120,
+        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', boxShadow: mark === 'choose' ? RING.choose : mark === 'playable' ? RING.playable : '0 0 0 1px var(--lk-metal-line)',
+      }}
+    >
+      Top: {card.name.split(',')[0]}
+    </button>
   )
 }
 

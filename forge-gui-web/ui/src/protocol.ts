@@ -35,6 +35,7 @@ export type PlayerDto = {
   mana: ManaPool
   handCount: number
   libraryCount: number
+  libraryTop?: number // the top card of the library, when you may see it (Courser of Kruphix, Future Sight)
   zones: { hand: number[]; battlefield: number[]; graveyard: number[]; exile: number[]; command: number[] }
   avatarImg: string | null
   discordId?: string // the Discord user at this seat (a Discord Activity game); avatarImg is then their picture
