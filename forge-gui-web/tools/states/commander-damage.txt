@@ -1,0 +1,24 @@
+turn=6
+activeplayer=p1
+activephase=MAIN1
+p0life=22
+p0hand=Lightning Bolt;Mountain
+p0library=Mountain;Mountain;Mountain;Mountain;Mountain
+p0battlefield=Mountain;Mountain;Krenko, Mob Boss|IsCommander|Id:1
+p0commanderdamage=2:9,3:14,4:6
+p0counters=EXPERIENCE=2
+p1life=31
+p1counters=POISON=3
+p1hand=
+p1library=Forest;Forest;Forest;Forest;Forest
+p1battlefield=Forest;Llanowar Elves;Omnath, Locus of Mana|IsCommander|Id:2
+p1commanderdamage=1:7,3:12,4:19
+p2life=40
+p2hand=
+p2library=Island;Island;Island;Island;Island
+p2battlefield=Island;Talrand, Sky Summoner|IsCommander|Id:3
+p2commanderdamage=1:4
+p3life=40
+p3hand=
+p3library=Plains;Plains;Plains;Plains;Plains
+p3battlefield=Plains;Kenrith, the Returned King|IsCommander|Id:4
