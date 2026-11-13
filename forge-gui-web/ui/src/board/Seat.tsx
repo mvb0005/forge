@@ -398,7 +398,7 @@ function zoneIds(p: PlayerDto, zone: Zone) {
 
 /** Commander damage this player took, per commander (server: PlayerDto.commanderDamage). */
 function useCommanderHits(p: PlayerDto): CommanderHit[] {
-  const names = useForge(useShallow((s) => (p.commanderDamage ?? []).map((d) => s.cards[d.cardId]?.name.split(',')[0] ?? 'Commander')))
+  const names = useForge(useShallow((s) => (p.commanderDamage ?? []).map((d) => (s.cards[d.cardId]?.name || d.name || 'Commander').split(',')[0])))
   return useMemo(() => (p.commanderDamage?.length ? p.commanderDamage.map((d, i) => ({ name: names[i], amount: d.damage })) : NO_HITS), [p.commanderDamage, names])
 }
 

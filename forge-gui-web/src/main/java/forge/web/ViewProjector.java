@@ -254,6 +254,7 @@ final class ViewProjector {
                 if (d > 0) {
                     JsonObject e = new JsonObject();
                     e.addProperty("cardId", c.getId());
+                    e.addProperty("name", c.getName());
                     e.addProperty("damage", d);
                     dealt.add(e);
                 }

@@ -263,7 +263,7 @@ type PlayerDto = {
   hasLost: boolean;
   colorIdentity?: string[];          // e.g. ["W","U"], WUBRG order, [] = colourless; board fact, fixed for the match
   commanders?: { cardId: number; casts: number; tax: number }[]; // this player's commanders (Commander games only)
-  commanderDamage?: { cardId: number; damage: number }[];        // combat damage this player took from each commander, > 0 only
+  commanderDamage?: { cardId: number; name: string; damage: number }[]; // combat damage this player took from each commander, > 0 only; name even once the commander has left the game
 };
 
 type ZoneName = "hand"|"library"|"battlefield"|"graveyard"|"exile"|"command"|"stack"|"other";

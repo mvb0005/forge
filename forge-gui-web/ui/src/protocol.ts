@@ -41,7 +41,7 @@ export type PlayerDto = {
   hasLost: boolean
   colorIdentity?: string[]
   commanders?: { cardId: number; casts: number; tax: number }[]
-  commanderDamage?: { cardId: number; damage: number }[]
+  commanderDamage?: { cardId: number; name?: string; damage: number }[]
 }
 
 export type ZoneName = 'hand' | 'library' | 'battlefield' | 'graveyard' | 'exile' | 'command' | 'stack' | 'other'

@@ -7,7 +7,7 @@ p0library=Mountain;Mountain;Mountain;Mountain;Mountain
 p0battlefield=Mountain;Mountain;Krenko, Mob Boss|IsCommander|Id:1
 p0commanderdamage=2:9,3:14,4:6
 p0counters=EXPERIENCE=2
-p1life=31
+p1life=3
 p1counters=POISON=3
 p1hand=
 p1library=Forest;Forest;Forest;Forest;Forest
