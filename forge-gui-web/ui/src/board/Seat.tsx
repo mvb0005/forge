@@ -295,7 +295,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
         </div>
         <SeatZones player={p} isMe={isMe} piles={isMe && tall} />
         {facts.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, overflow: 'hidden', maxHeight: tall ? undefined : 22 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, flex: 'none', overflow: 'hidden', maxHeight: tall ? undefined : 22 }}>
             {facts.map((f) => (
               <span key={f.key} style={{ ...chip, fontSize: 11.5, lineHeight: '19px', padding: '0 6px', color: f.danger ? 'var(--lk-ember-light)' : undefined }}>{f.text}</span>
             ))}
