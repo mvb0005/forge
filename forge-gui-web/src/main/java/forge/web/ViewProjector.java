@@ -208,6 +208,10 @@ final class ViewProjector {
         o.add("mana", mana);
         o.addProperty("handCount", p.getZoneSize(ZoneType.Hand));
         o.addProperty("libraryCount", p.getZoneSize(ZoneType.Library));
+        CardView top = gui.libraryTop(p);
+        if (top != null) {
+            o.addProperty("libraryTop", top.getId());
+        }
         JsonObject zones = new JsonObject();
         zones.add("hand", ids(p.getCards(ZoneType.Hand)));
         zones.add("battlefield", ids(p.getCards(ZoneType.Battlefield)));

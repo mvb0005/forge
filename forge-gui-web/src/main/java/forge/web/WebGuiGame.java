@@ -236,6 +236,38 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         spectator = s;
     }
 
+    /**
+     * The top card of p's library, when this session may see it: Courser of Kruphix reveals it to everyone,
+     * Vizier of the Menagerie to its controller. Spectators see it when every player may; the table session (the
+     * replay) when any seat may, and each seat's version of the card says what that seat saw. Null otherwise, so a
+     * hidden top's id is never sent.
+     */
+    CardView libraryTop(PlayerView p) {
+        CardView top = null;
+        for (CardView c : p.getCards(forge.game.zone.ZoneType.Library)) {
+            top = c;
+            break;
+        }
+        if (top == null) {
+            return null;
+        }
+        if (hasLocalPlayers()) {
+            return mayView(top) ? top : null;
+        }
+        GameView gv = getGameView();
+        if (gv == null) {
+            return null;
+        }
+        boolean any = false;
+        boolean every = true;
+        for (PlayerView q : gv.getPlayers()) {
+            boolean v = top.canBeShownTo(q);
+            any |= v;
+            every &= v;
+        }
+        return (tableView != null ? any : every) ? top : null;
+    }
+
     @Override
     public boolean mayView(CardView c) {
         if (c == null) {
@@ -700,6 +732,10 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                             cards.add(c);
                         }
                     }
+                }
+                CardView top = libraryTop(p);
+                if (top != null) {
+                    cards.add(top);
                 }
             }
             for (PlayerView p : gv.getPlayers()) {
