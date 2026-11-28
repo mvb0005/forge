@@ -26,7 +26,7 @@ const web = join(here, "..");
 const devDir = join(web, "deploy", "dev");
 const NS = "forge-dev";
 // The minikube profile (and kubectl context), named on every call so the current context never decides.
-const PROFILE = process.env.MTG_MINIKUBE_PROFILE || "minikube";
+const PROFILE = process.env.MTG_MINIKUBE_PROFILE || "mtg";
 const REMOTE_URL = `ext::wsl.exe -d Ubuntu -- kubectl --context ${PROFILE} -n ${NS} exec -i deploy/forge-git -c git -- %S /git`;
 
 const args = process.argv.slice(2);

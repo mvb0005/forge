@@ -18,7 +18,7 @@ cd "$(dirname "$0")/.."
 NS=forge
 # The minikube profile (and kubectl context) the cluster runs as; named on every call, so the current
 # kubectl context never decides where this goes. Shared with mtg-tracker's deploy.
-PROFILE=${MTG_MINIKUBE_PROFILE:-minikube}
+PROFILE=${MTG_MINIKUBE_PROFILE:-mtg}
 IMAGE=forge-web:dev
 PICS_DEFAULT=/mnt/c/Users/admin/AppData/Local/Forge/Cache/pics
 KUBECTL=(kubectl --context "$PROFILE" --namespace "$NS")

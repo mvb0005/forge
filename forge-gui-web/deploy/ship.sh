@@ -17,7 +17,7 @@ export JAVA_HOME=${FORGE_JAVA_HOME:-"/c/Program Files/Eclipse Adoptium/jdk-17.0.
 win=$(pwd -W)                                   # C:/code/forge/forge-gui-web
 here="/mnt/${win:0:1}"; here="${here,,}${win:2}" # /mnt/c/code/forge/forge-gui-web
 # The minikube profile (and kubectl context): named on every call, and passed on to deploy/minikube.sh.
-PROFILE=${MTG_MINIKUBE_PROFILE:-minikube}
+PROFILE=${MTG_MINIKUBE_PROFILE:-mtg}
 in_wsl() { MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu -- bash -lc "export MTG_MINIKUBE_PROFILE='$PROFILE'; cd '$here' && $1"; }
 template() {
   in_wsl "kubectl --context '$PROFILE' -n forge get configmap forge-table -o jsonpath='{.data.pod\.json}'" | grep -o 'forge-web:[^"]*' | head -1
