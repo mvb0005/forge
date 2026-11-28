@@ -16,16 +16,18 @@ export JAVA_HOME=${FORGE_JAVA_HOME:-"/c/Program Files/Eclipse Adoptium/jdk-17.0.
 
 win=$(pwd -W)                                   # C:/code/forge/forge-gui-web
 here="/mnt/${win:0:1}"; here="${here,,}${win:2}" # /mnt/c/code/forge/forge-gui-web
-in_wsl() { MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu -- bash -lc "cd '$here' && $1"; }
+# The minikube profile (and kubectl context): named on every call, and passed on to deploy/minikube.sh.
+PROFILE=${MTG_MINIKUBE_PROFILE:-minikube}
+in_wsl() { MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu -- bash -lc "export MTG_MINIKUBE_PROFILE='$PROFILE'; cd '$here' && $1"; }
 template() {
-  in_wsl "kubectl -n forge get configmap forge-table -o jsonpath='{.data.pod\.json}'" | grep -o 'forge-web:[^"]*' | head -1
+  in_wsl "kubectl --context '$PROFILE' -n forge get configmap forge-table -o jsonpath='{.data.pod\.json}'" | grep -o 'forge-web:[^"]*' | head -1
 }
 
 # The tracker replaces the spare table with one on the new template; wait for it (up to 3 minutes).
 wait_spare() {
   local tag=$1 out
   for _ in $(seq 36); do
-    out=$(in_wsl "kubectl -n forge get pods -l forge/state=spare -o jsonpath='{range .items[*]}{.status.phase} {.spec.containers[0].image}{\"\n\"}{end}'" | tr -d '\r')
+    out=$(in_wsl "kubectl --context '$PROFILE' -n forge get pods -l forge/state=spare -o jsonpath='{range .items[*]}{.status.phase} {.spec.containers[0].image}{\"\n\"}{end}'" | tr -d '\r')
     grep -qx "Running $tag" <<<"$out" && { echo "spare table running $tag"; return 0; }
     sleep 5
   done
@@ -35,9 +37,9 @@ wait_spare() {
 
 if [[ ${1:-} == --rollback ]]; then
   tag=${2:?usage: deploy/ship.sh --rollback forge-web:<tag>  (deploy/ship.sh prints the previous tag)}
-  in_wsl "minikube image ls | grep -q 'library/$tag\$'" || { echo "$tag is not in minikube (minikube image ls | grep forge-web)" >&2; exit 1; }
+  in_wsl "minikube -p '$PROFILE' image ls | grep -q 'library/$tag\$'" || { echo "$tag is not in minikube (minikube -p '$PROFILE' image ls | grep forge-web)" >&2; exit 1; }
   from=$(template)
-  in_wsl "kubectl kustomize deploy/k8s | sed 's#\"forge-web:dev\"#\"$tag\"#' | kubectl apply -f - >/dev/null"
+  in_wsl "kubectl --context '$PROFILE' kustomize deploy/k8s | sed 's#\"forge-web:dev\"#\"$tag\"#' | kubectl --context '$PROFILE' apply -f - >/dev/null"
   echo "Table template: $from -> $tag"
   wait_spare "$tag"
   exit

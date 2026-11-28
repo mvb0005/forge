@@ -25,7 +25,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const web = join(here, "..");
 const devDir = join(web, "deploy", "dev");
 const NS = "forge-dev";
-const REMOTE_URL = `ext::wsl.exe -d Ubuntu -- kubectl -n ${NS} exec -i deploy/forge-git -c git -- %S /git`;
+// The minikube profile (and kubectl context), named on every call so the current context never decides.
+const PROFILE = process.env.MTG_MINIKUBE_PROFILE || "minikube";
+const REMOTE_URL = `ext::wsl.exe -d Ubuntu -- kubectl --context ${PROFILE} -n ${NS} exec -i deploy/forge-git -c git -- %S /git`;
 
 const args = process.argv.slice(2);
 const cmd = args[0];
@@ -47,7 +49,7 @@ function run(bin, argv, { input, check = true, quiet = false } = {}) {
   return r;
 }
 const wsl = (argv, o) => run("wsl.exe", ["-d", "Ubuntu", "--", ...argv], o);
-const kubectl = (argv, o) => wsl(["kubectl", "-n", NS, ...argv], o);
+const kubectl = (argv, o) => wsl(["kubectl", "--context", PROFILE, "-n", NS, ...argv], o);
 const git = (argv, o) => run("git", argv, o).stdout.trim();
 
 const slug = (branch) => branch.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
@@ -70,18 +72,18 @@ function devImage() {
 }
 
 function ensureImage(tag) {
-  const have = wsl(["minikube", "image", "ls"]).stdout;
+  const have = wsl(["minikube", "-p", PROFILE, "image", "ls"]).stdout;
   if (have.includes(`docker.io/library/${tag}`)) return;
   console.log(`building ${tag}`);
   run("docker", ["build", "-q", "-t", tag, devDir]);
-  wsl(["minikube", "image", "load", tag]);
+  wsl(["minikube", "-p", PROFILE, "image", "load", tag]);
 }
 
 function setup() {
   const tag = devImage();
   ensureImage(tag);
   const yaml = readFileSync(join(devDir, "k8s.yaml"), "utf8").replaceAll("forge-dev:latest", tag);
-  wsl(["kubectl", "apply", "-f", "-"], { input: yaml });
+  wsl(["kubectl", "--context", PROFILE, "apply", "-f", "-"], { input: yaml });
   kubectl(["rollout", "status", "deployment/forge-git", "--timeout=180s"]);
   const remotes = git(["remote"]).split("\n");
   if (!remotes.includes("dev")) git(["remote", "add", "dev", REMOTE_URL]);
@@ -103,7 +105,7 @@ function push(branch) {
 
 // The deployed table image: its jar is what a dev pod compiles against, and its commit what it diffs from.
 function tableImage() {
-  const cm = JSON.parse(wsl(["kubectl", "-n", "forge", "get", "configmap", "forge-table", "-o", "json"]).stdout);
+  const cm = JSON.parse(wsl(["kubectl", "--context", PROFILE, "-n", "forge", "get", "configmap", "forge-table", "-o", "json"]).stdout);
   const pod = JSON.parse(cm.data["pod.json"]);
   const image = pod.spec.containers[0].image;
   const sha = /^forge-web:([0-9a-f]+)-/.exec(image)?.[1];
@@ -141,9 +143,9 @@ function forward(pod) {
   const [ui, http, control] = ports(pod);
   const left = Math.max(60, Math.floor((Date.parse(pod.metadata.annotations["forge-dev/expires"]) - Date.now()) / 1000));
   unforward(name);
-  const script = `kubectl -n ${NS} port-forward pod/${name} ${ui}:5173 ${http}:7777 ${control}:7790 >/dev/null 2>&1 & pf=$!
+  const script = `kubectl --context ${PROFILE} -n ${NS} port-forward pod/${name} ${ui}:5173 ${http}:7777 ${control}:7790 >/dev/null 2>&1 & pf=$!
 trap 'kill $pf 2>/dev/null' EXIT
-while kill -0 $pf 2>/dev/null && [ "$(kubectl -n ${NS} get pod ${name} -o jsonpath='{.status.phase}' 2>/dev/null)" = Running ]; do sleep 15; done`;
+while kill -0 $pf 2>/dev/null && [ "$(kubectl --context ${PROFILE} -n ${NS} get pod ${name} -o jsonpath='{.status.phase}' 2>/dev/null)" = Running ]; do sleep 15; done`;
   background(null, "wsl.exe", ["-d", "Ubuntu", "-e", "timeout", String(left), "bash", "-c", script]);
 }
 

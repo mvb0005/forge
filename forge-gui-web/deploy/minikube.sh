@@ -16,9 +16,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 NS=forge
+# The minikube profile (and kubectl context) the cluster runs as; named on every call, so the current
+# kubectl context never decides where this goes. Shared with mtg-tracker's deploy.
+PROFILE=${MTG_MINIKUBE_PROFILE:-minikube}
 IMAGE=forge-web:dev
 PICS_DEFAULT=/mnt/c/Users/admin/AppData/Local/Forge/Cache/pics
-KUBECTL=(kubectl --namespace "$NS")
+KUBECTL=(kubectl --context "$PROFILE" --namespace "$NS")
 
 # The control API's shared secret, as the forge-control Secret in both namespaces: the game server (forge)
 # and mtg-tracker (mtgtracker), which reads it as FORGE_CONTROL_SECRET.
@@ -31,10 +34,10 @@ cmd_secret() {
     secret=$(cat)
   fi
   [[ -n $secret ]] || secret=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
-  kubectl apply -f deploy/k8s/namespace.yaml >/dev/null
+  kubectl --context "$PROFILE" apply -f deploy/k8s/namespace.yaml >/dev/null
   for ns in forge mtgtracker; do
-    printf '%s' "$secret" | kubectl --namespace "$ns" create secret generic forge-control --from-file=secret=/dev/stdin \
-      --dry-run=client -o yaml | kubectl --namespace "$ns" apply -f -
+    printf '%s' "$secret" | kubectl --context "$PROFILE" --namespace "$ns" create secret generic forge-control --from-file=secret=/dev/stdin \
+      --dry-run=client -o yaml | kubectl --context "$PROFILE" --namespace "$ns" apply -f -
   done
   echo "Secret forge-control set in forge and mtgtracker. Restart mtg-tracker to pick it up."
 }
@@ -62,10 +65,10 @@ cmd_up() {
     --build-context jar="$here/target" \
     --build-context ui="$here/ui/dist" \
     "$here/docker"
-  minikube image load "$tag"
+  minikube -p "$PROFILE" image load "$tag"
   # The new build only goes into the table template: mtg-tracker swaps the spare for one on it, and running
   # tables keep theirs until their game ends.
-  kubectl kustomize deploy/k8s | sed "s#\"$IMAGE\"#\"$tag\"#" | kubectl apply -f -
+  kubectl --context "$PROFILE" kustomize deploy/k8s | sed "s#\"$IMAGE\"#\"$tag\"#" | kubectl --context "$PROFILE" apply -f -
   "${KUBECTL[@]}" rollout status deployment/forge-router --timeout=120s
   echo "New tables run $tag"
 }
@@ -103,7 +106,7 @@ EOF
 cmd_load_pics() {
   local src=${1:-$PICS_DEFAULT}
   [[ -d $src ]] || { echo "no image cache at $src" >&2; exit 1; }
-  kubectl apply -k deploy/k8s >/dev/null
+  kubectl --context "$PROFILE" apply -k deploy/k8s >/dev/null
   with_loader forge-pics /pics
   tar -C "$src" -cf - . | "${KUBECTL[@]}" exec -i forge-loader -- tar -C /pics -xf -
   "${KUBECTL[@]}" exec forge-loader -- du -sh /pics
@@ -112,7 +115,7 @@ cmd_load_pics() {
 cmd_load_data() {
   local src=${1:?usage: load-data DIR (the directory holding play/)}
   [[ -d $src/play ]] || { echo "no play/ in $src" >&2; exit 1; }
-  kubectl apply -k deploy/k8s >/dev/null
+  kubectl --context "$PROFILE" apply -k deploy/k8s >/dev/null
   with_loader forge-data /data
   tar -C "$src" -cf - play | "${KUBECTL[@]}" exec -i forge-loader -- tar -C /data -xf -
   "${KUBECTL[@]}" exec forge-loader -- ls /data/play

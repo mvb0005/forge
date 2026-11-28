@@ -95,6 +95,10 @@ deploy/minikube.sh forward            # the router at http://127.0.0.1:7781/play
 deploy/minikube.sh logs [ID]          # a table's log, or the router's
 ```
 
+Every `kubectl` and `minikube` call names the cluster's minikube profile (and kubectl context),
+`MTG_MINIKUBE_PROFILE`, default `minikube`, so whichever context kubectl has selected never decides
+where a deploy goes. `deploy/ship.sh` and `tools/dev.mjs` use it too; mtg-tracker's deploy shares it.
+
 The server uses the normal Forge user profile (preferences, logs). To keep a development server
 away from your real profile, start it with `APPDATA` and `LOCALAPPDATA` pointing at a scratch
 folder.
