@@ -120,12 +120,13 @@ export async function table(state, seats, look) {
 /** Casts a card from hand, at a player if it asks for a target, paying automatically, until it's on the stack. */
 export async function cast(c, card, at) {
   const before = c.stack().length;
+  const from = c.msgs.length;
   const target = at && c.id(at);
   c.send({ t: "selectCard", cardId: c.held(card).id, shift: false, button: 1 });
   let aimed = false; // the only possible target is chosen without asking
   return until(`${card} on the stack`, () => {
     if (at && !aimed && c.selPlayers.includes(target)) { aimed = true; c.send({ t: "selectPlayer", playerId: target, shift: false, button: 1 }); }
     if (/Pay Mana Cost/.test(c.prompt) && c.buttons?.ok.enabled) c.send({ t: "ok" });
-    return c.stack().length > before;
+    return c.msgs.slice(from).some((m) => m.t === "state" && m.stack?.length > before); // it may have resolved by now
   });
 }

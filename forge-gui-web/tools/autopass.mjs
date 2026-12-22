@@ -113,6 +113,7 @@ async function castShock(at, c = ann) {
   const shock = [...c.cards.values()].find((x) => x.zone === "hand" && x.name === "Shock" && x.controllerId === me);
   const target = idOf(c, at);
   const before = c.stack.length;
+  const from = c.msgs.length;
   c.send({ t: "selectCard", cardId: shock.id, shift: false, button: 1 });
   await until(`${c.name} to be asked for a target`, () => c.selPlayers.includes(target) || c.stack.length > before, 5000);
   if (c.selPlayers.includes(target)) c.send({ t: "selectPlayer", playerId: target, shift: false, button: 1 });
@@ -122,7 +123,8 @@ async function castShock(at, c = ann) {
     const land = [...c.cards.values()].find((x) => x.zone === "battlefield" && x.name === "Mountain" && !x.tapped && x.controllerId === me);
     if (land) c.send({ t: "selectCard", cardId: land.id, shift: false, button: 1 });
   }
-  return until("the Shock on the stack", () => c.stack.length === before + 1);
+  // it was there, even if everyone else passed and it has resolved by now
+  return until("the Shock on the stack", () => c.msgs.slice(from).some((m) => m.t === "state" && m.stack?.length === before + 1));
 }
 
 // 1. Your own spell on top passes.
