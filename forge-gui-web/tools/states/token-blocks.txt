@@ -1,0 +1,11 @@
+turn=4
+activeplayer=p1
+activephase=COMBAT_DECLARE_BLOCKERS
+p0life=20
+p0hand=Forest
+p0library=Forest;Forest;Forest;Forest;Forest
+p0battlefield=T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;Plains;Plains
+p1life=20
+p1hand=
+p1library=Forest;Forest;Forest;Forest;Forest
+p1battlefield=T:g_3_3_beast|Attacking;T:g_3_3_beast|Attacking;T:g_3_3_beast|Attacking;T:g_3_3_beast|Attacking;Forest;Forest
