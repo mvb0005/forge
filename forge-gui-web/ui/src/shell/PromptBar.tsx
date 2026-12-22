@@ -83,9 +83,9 @@ const SETTLE_MS = 450
 let settledAt = 0
 const settled = () => Date.now() >= settledAt
 
-// The engine puts other actions in Cancel's slot too (Alpha Strike, End Turn, Mulligan, Auto, a choice's second
-// option). Esc presses it only when it takes back or declines.
-const escCancels = (label: string) => /^(|Cancel|Call Back|Undo( \(\d+\))?|No|Decline)$/.test(label)
+// The engine puts other actions in Cancel's slot too (Alpha Strike, Mulligan, Auto, a choice's second option).
+// Esc presses it only when it takes back or declines, or is End Turn, its shortcut at your own priority.
+const escCancels = (label: string) => /^(|Cancel|Call Back|Undo( \(\d+\))?|No|Decline|End Turn)$/.test(label)
 
 /** The control panel: the engine's OK and Cancel, held in two fixed slots. Space/Enter, Esc, Z. */
 export function PromptBar() {

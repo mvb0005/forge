@@ -70,7 +70,7 @@ const pressFocused = (key: string) => {
 describe('the control panel', () => {
   it('shows the engine’s own labels, each with its key, Cancel above OK', () => {
     buttons('OK', 'End Turn')
-    expect(labels()).toEqual(['Pass until… ▲', 'End Turn', 'OKSpace', 'In response'])
+    expect(labels()).toEqual(['Pass until… ▲', 'End TurnEsc', 'OKSpace', 'In response'])
     buttons('', '', true, true)
     expect(labels().slice(1, 3)).toEqual(['CancelEsc', 'OKSpace'])
   })
@@ -80,8 +80,8 @@ describe('the control panel', () => {
     expect(labels()).toEqual(['Pass until… ▲', 'OK', 'In response'])
   })
 
-  it('Space and Enter press OK, Esc presses Cancel', () => {
-    buttons('OK', 'Cancel')
+  it('Space and Enter press OK, Esc presses Cancel (End Turn too)', () => {
+    buttons('OK', 'End Turn')
     settle()
     press(' ')
     press('Enter')
@@ -89,7 +89,7 @@ describe('the control panel', () => {
     expect(sent.map((m) => m.t)).toEqual(['ok', 'ok', 'cancel'])
   })
 
-  it.each(['', 'Cancel', 'Call Back', 'Undo', 'Undo (2)', 'No', 'Decline'])('Esc presses "%s", which takes back or declines', (label) => {
+  it.each(['', 'Cancel', 'Call Back', 'Undo', 'Undo (2)', 'No', 'Decline', 'End Turn'])('Esc presses "%s" and the button says so', (label) => {
     buttons('OK', label)
     settle()
     expect(labels()[1]).toBe(`${label || 'Cancel'}Esc`)
@@ -97,7 +97,7 @@ describe('the control panel', () => {
     expect(sent).toEqual([{ t: 'cancel' }])
   })
 
-  it.each(['Alpha Strike', 'End Turn', 'Mulligan', 'Auto', 'Graveyard', 'Draw'])('Esc leaves "%s" alone: it does something, so it has no key', (label) => {
+  it.each(['Alpha Strike', 'Mulligan', 'Auto', 'Accept Hand', 'Graveyard', 'Draw'])('Esc leaves "%s" alone: it does something, so it has no key', (label) => {
     buttons('OK', label)
     settle()
     expect(labels()[1]).toBe(label)
@@ -136,14 +136,14 @@ describe('the control panel', () => {
   })
 
   it('takes neither clicks nor keys for 450 ms after the question changes', () => {
-    buttons('OK', 'Cancel')
+    buttons('OK', 'End Turn')
     click('OK')
     press(' ')
     press('Escape')
     expect(sent).toEqual([])
     settle()
     click('OK')
-    click('Cancel')
+    click('End Turn')
     expect(sent.map((m) => m.t)).toEqual(['ok', 'cancel'])
   })
 
@@ -180,7 +180,7 @@ describe('the control panel', () => {
 
 describe('pass until…', () => {
   it('sends the choice and closes; Esc closes it without pressing Cancel', () => {
-    buttons('OK', 'Cancel')
+    buttons('OK', 'End Turn')
     settle()
     click('Pass until')
     expect([...host.querySelectorAll('[role=menuitem]')].map((b) => b.textContent)).toEqual(['Until end of turn', 'Until Ann’s end step', 'Until my next turn'])
