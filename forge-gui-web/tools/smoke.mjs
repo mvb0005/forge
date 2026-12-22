@@ -204,6 +204,8 @@ function checkPlayer(p) {
     for (const e of p.commanderDamage) if (!(e.damage > 0) || !cards.has(e.cardId)) extraProblem(`${p.name}: bad commanderDamage ${JSON.stringify(e)}`);
   }
 }
+// At our first question once the board is up: its decision point has read the board facts and flushed them. (An assist
+// alone doesn't say so: since f308d652f7d combat events send assists too, without reading the facts.)
 function checkFieldExpect() {
   const expect = stateFile && FIELD_EXPECT[stateFile];
   if (!expect || fieldsChecked) return;
@@ -217,6 +219,11 @@ function checkFieldExpect() {
       if (JSON.stringify(got) !== JSON.stringify(exp)) extraProblem(`fixture: ${name}.${k} ${JSON.stringify(got)} != ${JSON.stringify(exp)}`);
     }
   }
+  for (const [who, want] of Object.entries(expect.colorIdentity || {})) {
+    const id = who === "me" ? game.localPlayerIds[0] : Number(who);
+    const got = players.get(id) && players.get(id).colorIdentity;
+    if (JSON.stringify(got) !== JSON.stringify(want)) extraProblem(`fixture: colorIdentity of ${id} ${JSON.stringify(got)} != ${JSON.stringify(want)}`);
+  }
 }
 function checkMana(mana) {
   manaAssists++;
@@ -226,12 +233,6 @@ function checkMana(mana) {
   const boardUp = expect && [...cards.values()].some((c) => c.name in expect.cards);
   if (boardUp && !manaChecked && game) {
     manaChecked = true;
-    checkFieldExpect(); // board facts are read at the decision point that sent this assist, and flushed before it
-    for (const [who, want] of Object.entries(expect.colorIdentity || {})) {
-      const id = who === "me" ? game.localPlayerIds[0] : Number(who);
-      const got = players.get(id) && players.get(id).colorIdentity;
-      if (JSON.stringify(got) !== JSON.stringify(want)) extraProblem(`fixture: colorIdentity of ${id} ${JSON.stringify(got)} != ${JSON.stringify(want)}`);
-    }
     for (const [who, want] of Object.entries(expect.mana || {})) {
       const id = who === "me" ? game.localPlayerIds[0] : Number(who);
       const e = mana.players.find((x) => x.id === id);
@@ -629,6 +630,7 @@ ws.onmessage = (ev) => {
       inputDirty = true;
       break;
     case "buttons":
+      if (manaChecked && (m.ok.enabled || m.cancel.enabled)) checkFieldExpect();
       buttons = m;
       inputDirty = true;
       break;
