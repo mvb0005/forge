@@ -4,14 +4,13 @@
 //   (FORGE_CONTROL_SECRET is sent when set)
 // --ui: the page is served there (a dev pod's Vite: its game server has no built UI). Without it, a server with no UI
 // at all skips the page check.
-import { endMatch, exit, onCrash } from "./finish.mjs";
+import { controlHeaders, endMatch, exit, onCrash } from "./finish.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); return i >= 0 && i + 1 < args.length ? args[i + 1] : dflt; };
-const secret = process.env.FORGE_CONTROL_SECRET;
 const C = `http://127.0.0.1:${opt("control-port", 7790)}`, T = `127.0.0.1:${opt("port", 7777)}/play/table/`;
 const ctl = async (m, p, b) => {
-  const r = await fetch(C + p, { method: m, body: b && JSON.stringify(b), headers: secret ? { Authorization: `Bearer ${secret}` } : {} });
+  const r = await fetch(C + p, { method: m, body: b && JSON.stringify(b), headers: controlHeaders() });
   return [r.status, await r.json()];
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

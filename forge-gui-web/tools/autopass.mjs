@@ -7,7 +7,7 @@
 // 3. Ben passes "until Ann's end step". Ann Shocks herself: Ben isn't asked. Ann Shocks Ben: Ben's yield stops,
 //    saying why and pointing at the Shock, and he is asked.
 // 4. Ben passes "until Ann's end step" again; Ann passes her turn on: Ben is next asked at Ann's end step.
-import { endMatch, exit, onCrash } from "./finish.mjs";
+import { controlHeaders, endMatch, exit, onCrash } from "./finish.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const res = await fetch(`http://127.0.0.1:${controlPort}/match`, {
   method: "POST",
-  headers: { "Content-Type": "application/json" },
+  headers: controlHeaders(),
   body: JSON.stringify({ version: 1, state: "autopass.txt", seats: [{ kind: "human", name: "Ann" }, { kind: "human", name: "Ben" }] }),
 });
 const started = await res.json();

@@ -23,7 +23,7 @@
 // the `mana` assist are checked for shape whenever they arrive.
 import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { endMatch, exit, onCrash } from "./finish.mjs";
+import { controlHeaders, endMatch, exit, onCrash } from "./finish.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
@@ -34,7 +34,6 @@ const flag = (name) => args.includes(`--${name}`);
 
 const port = Number(opt("port", 7777));
 const controlPort = Number(opt("control-port", 7790));
-const secret = process.env.FORGE_CONTROL_SECRET;
 const format = opt("format", "constructed");
 const commander = format === "commander";
 const deck = opt("deck", commander ? "cmdr:randomprecon" : "random:RG");
@@ -302,7 +301,7 @@ const t0 = Date.now();
 async function control(method, path, body) {
   const res = await fetch(`http://127.0.0.1:${controlPort}${path}`, {
     method,
-    headers: { "Content-Type": "application/json", ...(secret ? { Authorization: `Bearer ${secret}` } : {}) },
+    headers: controlHeaders(),
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, body: await res.json() };

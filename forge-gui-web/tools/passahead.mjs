@@ -10,7 +10,7 @@
 // 4b. That Shock resolves and the one at Ben is on top: he is asked with no timer at all (a target on him, Threats).
 // Only a Shock that isn't aimed at Ben can show his timer: under a threat he is never timed.
 // 5. Ann is never sent anything about Ben's pass.
-import { endMatch, exit, onCrash } from "./finish.mjs";
+import { controlHeaders, endMatch, exit, onCrash } from "./finish.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
@@ -25,7 +25,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const res = await fetch(`http://127.0.0.1:${controlPort}/match`, {
   method: "POST",
-  headers: { "Content-Type": "application/json" },
+  headers: controlHeaders(),
   body: JSON.stringify(three
     ? { version: 1, state: "pass-ahead-3.txt", seats: [{ kind: "human", name: "Ann" }, { kind: "ai", name: "Cal" }, { kind: "human", name: "Ben" }] }
     : { version: 1, state: "pass-ahead.txt", seats: [{ kind: "human", name: "Ann" }, { kind: "human", name: "Ben" }] }),
