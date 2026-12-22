@@ -1,6 +1,6 @@
 import type { ForgeState } from '../../store'
 import type { CombatDto, GameDto, StackItemDto } from '../../protocol'
-import { tokenBlocks } from './blocks'
+import { mixedFight, tokenBlocks } from './blocks'
 import { commanderBoard } from './commander'
 import { attach, basic, buildTable, card, creature, holdInExile, many, player, spell } from './factory'
 
@@ -312,4 +312,6 @@ export const FIXTURES: Fixture[] = [
   { id: 'gang4', label: 'Gang block · 4p', state: () => tokenBlocks({ attackers: 1, blocked: 1, per: 6, opponents: 3 }) },
   { id: 'pairs', label: 'One-to-one blocks', state: () => tokenBlocks({ attackers: 8, blocked: 8, per: 1, opponents: 1 }) },
   { id: 'pairs4', label: 'One-to-one · 4p', state: () => tokenBlocks({ attackers: 8, blocked: 8, per: 1, opponents: 3 }) },
+  { id: 'fights', label: 'Mixed fights', state: () => mixedFight(1) },
+  { id: 'fights4', label: 'Mixed fights · 4p', state: () => mixedFight(3) },
 ]
