@@ -12,6 +12,7 @@ import { WARM_GROW_MS } from '../popover/timing'
 import { grownRect } from '../popover/place'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+vi.setConfig({ testTimeout: 20_000 }) // whole boards: seconds each when every core is busy with other files
 
 const VIEW = { w: 1600, h: 900 }
 

@@ -9,6 +9,7 @@ import { FIXTURES } from './fixtures'
 import { MatchTable } from './MatchTable'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+vi.setConfig({ testTimeout: 20_000 }) // whole boards: seconds each when every core is busy with other files
 
 // The whole table on each fixture board at laptop sizes: it renders, and says what a player has to be able to read.
 // jsdom has no layout, so the table's own size is stubbed and nothing here is about how it looks.
