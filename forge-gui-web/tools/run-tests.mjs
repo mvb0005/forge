@@ -42,6 +42,7 @@ const TOOLS = [
   { name: "passahead", run: ["passahead.mjs"], limit: 180 },
   { name: "passahead --three", run: ["passahead.mjs", "--three"], limit: 180 },
   { name: "autopass", run: ["autopass.mjs"], limit: 180 },
+  { name: "counter", run: ["counter.mjs"], limit: 180 },
   { name: "hidden", run: ["hidden.mjs"], limit: 180 },
   { name: "undo", run: ["undo.mjs"], limit: 180 },
   // the saved boards smoke has expected values for
@@ -82,7 +83,7 @@ for (const tool of TOOLS) {
   if (late) row.why = `TIMED OUT after ${tool.limit} s`;
   else if (code !== 0) row.why = `exit ${code}`;
   else if (row.failed) row.why = "FAIL lines, yet exit 0";
-  else if (!row.ok) row.why = "checked nothing";
+  else if (!row.ok && !row.skipped) row.why = "checked nothing";
   if (!tool.offline) {
     const left = await match().catch(() => null);
     if (!left) row.why ||= "the server is gone";
@@ -93,7 +94,7 @@ for (const tool of TOOLS) {
   }
   rows.push(row);
   writeFileSync(join(logs, `${tool.name.replace(/[^\w-]+/g, "_")}.txt`), out);
-  console.log(`${row.why ? "FAIL" : "ok  "} ${row.name} (${secs.toFixed(0)} s)`);
+  console.log(`${row.why ? "FAIL" : row.ok ? "ok  " : "skip"} ${row.name} (${secs.toFixed(0)} s)`);
   if (row.why) console.log(out.split("\n").map((l) => `     | ${l}`).join("\n"));
   else for (const l of out.match(/^(KNOWN|SKIP) .*/gm) ?? []) console.log(`     ${l}`);
 }

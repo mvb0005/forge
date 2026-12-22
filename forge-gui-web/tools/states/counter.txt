@@ -1,0 +1,11 @@
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Shock;Shock
+p0library=Mountain;Mountain;Mountain
+p0battlefield=Mountain;Mountain
+p1life=20
+p1hand=Counterspell
+p1library=Island;Island;Island
+p1battlefield=Island;Island
