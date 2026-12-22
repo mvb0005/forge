@@ -29,7 +29,11 @@ const AT: Partial<Record<PhaseName, number>> = {
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-function list(names: string[]) {
+/** "Hill Giant, Scute Swarm ×4 and Serra Angel": the same name is said once. */
+function list(all: string[]) {
+  const n = new Map<string, number>()
+  for (const name of all) n.set(name, (n.get(name) ?? 0) + 1)
+  const names = [...n].map(([name, k]) => (k > 1 ? `${name} ×${k}` : name))
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 

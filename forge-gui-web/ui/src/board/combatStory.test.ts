@@ -36,6 +36,13 @@ describe('combatStory', () => {
     expect(combatStory({ ...after, turn: 5, activeId: 1, phase: 'MAIN1', combat: null, assist: null })!.lines[0]).toBe('Last combat · AI 1’s turn')
   })
 
+  it('says a name once, with how many', () => {
+    const swarm = Object.fromEntries([30, 31, 32, 33].map((id) => [id, card(id, 'Scute Swarm', 'graveyard')]))
+    const memo: CombatMemo = { turn: 4, attackerId: 2, life: { 1: 20, 2: 20 }, ids: [30, 11, 31, 32, 33], names: {} }
+    const dead = { ...cards, ...swarm, 11: card(11, 'Hill Giant', 'graveyard') }
+    expect(combatStory({ ...base, phase: 'COMBAT_END', combat: attack, assist: null, memo, cards: dead })!.lines).toContain('Died: Scute Swarm ×4 and Hill Giant')
+  })
+
   it('names both sides when you only watch', () => {
     const pod = { ...base, players: { ...players, 3: player(3, 'AI 2', 20) } }
     const fight: CombatDto = { bands: [{ attackerIds: [10], defender: { kind: 'player', id: 3 }, blockerIds: [], plannedBlockerIds: [] }] }
