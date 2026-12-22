@@ -129,7 +129,7 @@ describe('a seat', () => {
     expect(useBoardUi.getState().focus).toEqual({ playerId: 2, turn: 3 })
   })
 
-  it.fails('keeps the real life large in combat, with what it would become after an arrow', () => {
+  it('keeps the real life large in combat, with what it would become after an arrow', () => {
     useForge.setState({
       combat: { bands: [{ defender: { kind: 'player', id: 1 }, attackerIds: [], blockerIds: [] }] } as unknown as CombatDto,
       combatAssist: { players: [{ id: 1, lifeAfter: 11 }] } as unknown as ForgeState['combatAssist'],

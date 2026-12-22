@@ -156,11 +156,7 @@ export function SeatPlate({ player: p, isMe, compact = false }: { player: Player
   const underAttack = attacked || (mark === 'chosen' && declaring)
   const edge = choosable ? 'var(--lk-gold)' : underAttack ? 'var(--lk-ember)' : active ? 'var(--lk-parchment)' : 'transparent'
   const preview = after != null && after !== p.life ? after : null
-  const lifeColor = underAttack || (preview != null && preview < p.life)
-    ? 'var(--lk-ember)'
-    : mark === 'choose' || mark === 'chosen'
-      ? 'var(--lk-gold)'
-      : 'inherit'
+  const lifeColor = !underAttack && (mark === 'choose' || mark === 'chosen') ? 'var(--lk-gold)' : 'inherit'
   return (
     <div
       onClick={(e) => { if (choosable || mark === 'chosen') clickPlayer(e, p.id) }}
@@ -176,10 +172,10 @@ export function SeatPlate({ player: p, isMe, compact = false }: { player: Player
         onContextMenu={(e) => clickPlayer(e, p.id)}
       >
         <span className="lk-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700, fontSize: compact ? 26 : 34, lineHeight: 0.9, fontVariantNumeric: 'tabular-nums' }}>
-          {(underAttack || (mark === 'choose' && declaring)) && <AttackGlyph size={compact ? 15 : 19} />}
-          {preview ?? p.life}
+          {(underAttack || (mark === 'choose' && declaring)) && <AttackGlyph size={compact ? 15 : 19} color={underAttack ? 'var(--lk-ember)' : undefined} />}
+          {p.life}
         </span>
-        {preview != null && <span style={{ fontSize: 10, color: 'var(--lk-parchment-mute)', textDecoration: 'line-through' }}>{p.life}</span>}
+        {preview != null && <LifeAfter life={p.life} after={preview} size={13} />}
       </button>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
         <div className="lk-title" style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: compact ? 15 : 18, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -251,11 +247,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
   const attackPick = mark === 'choose' && declaring
   const underAttack = attacked || (mark === 'chosen' && declaring)
   const edge = choosable ? 'var(--lk-gold)' : underAttack ? 'var(--lk-ember)' : mark === 'chosen' ? 'var(--lk-chosen)' : active ? 'var(--lk-parchment)' : 'var(--lk-metal-line)'
-  const lifeColor = underAttack || (preview != null && preview < p.life)
-    ? 'var(--lk-ember)'
-    : mark === 'choose' || mark === 'chosen'
-      ? 'var(--lk-gold)'
-      : 'var(--lk-parchment)'
+  const lifeColor = !underAttack && (mark === 'choose' || mark === 'chosen') ? 'var(--lk-gold)' : 'var(--lk-parchment)'
   const tall = (bodyH ?? region.h) >= 168
   const pips = (colors || 'C').split('')
   // Rows of chips there is room for under the seat's other rows (heights as drawn). Yours may use what's left above the buttons.
@@ -296,10 +288,10 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
             className="lk-title"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 5, border: 0, padding: 0, background: 'none', cursor: 'pointer', filter: mark ? MARK_SHADOW[mark] : undefined, flex: 'none', fontWeight: 700, fontSize: tall ? 34 : 28, lineHeight: 0.95, fontVariantNumeric: 'tabular-nums', color: lifeColor }}
           >
-            {(underAttack || attackPick) && <AttackGlyph size={tall ? 20 : 16} />}
-            <span>{preview ?? p.life}</span>
+            {(underAttack || attackPick) && preview == null && <AttackGlyph size={tall ? 20 : 16} color={underAttack ? 'var(--lk-ember)' : undefined} />}
+            <span>{p.life}</span>
           </button>
-          {preview != null && <span style={{ fontSize: 11, color: 'var(--lk-parchment-mute)', textDecoration: 'line-through' }}>{p.life}</span>}
+          {preview != null && <LifeAfter life={p.life} after={preview} size={tall ? 17 : 15} />}
           {priority && <span title="Holds priority" style={{ width: 7, height: 7, borderRadius: 99, flex: 'none', background: 'var(--lk-gold)', boxShadow: '0 0 8px var(--lk-gold-soft)', alignSelf: 'center' }} />}
           <span aria-label={`Color identity ${pips.join('')}`} style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 2, flex: 'none' }}>
             {pips.map((c) => <ManaSymbol key={c} sym={c} size={tall ? 15 : 13} />)}
@@ -414,11 +406,16 @@ function CommandGlyph({ size }: { size: number }) {
   )
 }
 
+/** What combat would leave of a player's life, beside the real number (the life shield's colours). */
+function LifeAfter({ life, after, size }: { life: number; after: number; size: number }) {
+  return <span className="lk-title" title={`${after} life after this combat, as it stands`} style={{ flex: 'none', fontWeight: 700, fontSize: size, lineHeight: 1, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', color: after < life ? 'var(--lk-ember-light)' : 'var(--lk-frost)' }}>→ {after}</span>
+}
+
 /** Crossed swords, the attack mark on a seat. */
-function AttackGlyph({ size }: { size: number }) {
+function AttackGlyph({ size, color = 'currentColor' }: { size: number; color?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden style={{ flex: 'none' }}>
-      <path d="M2 2 L12 12 M9.5 12 L12 9.5 M12 2 L2 12 M2 9.5 L4.5 12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M2 2 L12 12 M9.5 12 L12 9.5 M12 2 L2 12 M2 9.5 L4.5 12" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
