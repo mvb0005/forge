@@ -7,6 +7,8 @@
 // 3. Ben passes "until Ann's end step". Ann Shocks herself: Ben isn't asked. Ann Shocks Ben: Ben's yield stops,
 //    saying why and pointing at the Shock, and he is asked.
 // 4. Ben passes "until Ann's end step" again; Ann passes her turn on: Ben is next asked at Ann's end step.
+import { endMatch, exit, onCrash } from "./finish.mjs";
+
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
   const i = args.indexOf(`--${name}`);
@@ -25,7 +27,7 @@ const res = await fetch(`http://127.0.0.1:${controlPort}/match`, {
 const started = await res.json();
 if (res.status !== 201) {
   console.log("POST /match refused:", started.error);
-  process.exit(1);
+  await exit(1);
 }
 
 function client(name, ticket) {
@@ -33,6 +35,7 @@ function client(name, ticket) {
   c.ws = new WebSocket(`ws://127.0.0.1:${port}/ws?ticket=${ticket}`);
   c.send = (o) => {
     if (verbose) console.log(`${name} >>`, JSON.stringify(o));
+    if (o.t === "ok") c.buttons = null; // this prompt is answered: wait for the next one, not for this one's buttons
     c.ws.send(JSON.stringify(o));
   };
   c.ws.onmessage = (ev) => {
@@ -66,6 +69,12 @@ function client(name, ticket) {
 const [annSeat, benSeat] = started.seats.filter((s) => s.ticket);
 const ann = client("Ann", annSeat.ticket);
 const ben = client("Ben", benSeat.ticket);
+async function cleanUp() {
+  await endMatch(controlPort, started.matchId);
+  ann.ws.close();
+  ben.ws.close();
+}
+onCrash(cleanUp);
 let failures = 0;
 const check = (ok, what) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
@@ -185,7 +194,5 @@ ben.send({ t: "ok" });
 await sleep(500);
 check(!ann.msgs.some((m) => m.t === "autopass" && m.yield), "Ann was sent nothing about Ben's yields");
 console.log(failures ? `${failures} FAILED` : "all passed");
-await fetch(`http://127.0.0.1:${controlPort}/match/${started.matchId}`, { method: "DELETE" }).catch(() => {});
-ann.ws.close();
-ben.ws.close();
-process.exit(failures ? 1 : 0);
+await cleanUp();
+exit(failures ? 1 : 0);
