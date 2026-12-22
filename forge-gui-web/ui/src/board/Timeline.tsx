@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePeek } from '../popover/usePeek'
 import type { PlayerDto } from '../protocol'
 import { NO_IDS, useForge, type Reveal } from '../store'
@@ -92,14 +92,34 @@ export function Timeline() {
   const meIds = useForge((s) => s.game?.localPlayerIds)
   const [all, setAll] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   const stuck = useRef(true) // follow the newest event unless the reader scrolled back
+  const top = useRef(0) // where the panel last was: only going up from there is the reader scrolling back
   const names = useMemo(() => Object.values(players).map((p: PlayerDto) => p.name).filter(Boolean), [players])
   const reveals = useForge((s) => s.reveals)
   const turns = useMemo(() => byTurn(log ?? [], all, reveals), [log, all, reveals])
-  useEffect(() => {
+  const follow = useCallback(() => {
     const el = ref.current
-    if (el && stuck.current) el.scrollTop = el.scrollHeight
-  }, [turns])
+    if (!el || !stuck.current) return
+    el.scrollTop = el.scrollHeight
+    top.current = el.scrollTop
+  }, [])
+  useEffect(follow, [turns, follow])
+  // The panel shrinks and grows with the combat box below it, which moves the end without a new event.
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(follow)
+    ro.observe(ref.current!)
+    ro.observe(content.current!)
+    return () => ro.disconnect()
+  }, [follow])
+  // A scroll event comes a frame late, when the end may have moved on already: being short of it isn't scrolling back.
+  const onScroll = () => {
+    const el = ref.current!
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 24) stuck.current = true
+    else if (el.scrollTop < top.current) stuck.current = false
+    top.current = el.scrollTop
+  }
   const active = activeId != null ? players[activeId] : undefined
   const now = active ? `${meIds?.includes(active.id) ? 'Your' : `${active.name}'s`} turn${stepWords(phase) ? ` · ${stepWords(phase)}` : ''}` : null
   return (
@@ -111,8 +131,9 @@ export function Timeline() {
           {all ? 'Everything' : 'Key events'}
         </button>
       </div>
-      <div ref={ref} onScroll={(e) => { const el = e.currentTarget; stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24 }}
+      <div ref={ref} onScroll={onScroll}
         className="bf-scroll min-h-0 flex-1 overflow-y-auto pr-1" style={{ fontSize: 12.5, lineHeight: 1.4, color: 'var(--lk-parchment-dim)' }}>
+        <div ref={content}>
         {turns.map((t) => (
           <section key={t.key} style={{ position: 'relative', paddingLeft: 14, marginBottom: 10 }}>
             <span aria-hidden style={{ position: 'absolute', left: 4, top: 22, bottom: 0, width: 1, background: 'var(--lk-metal-faint)' }} />
@@ -142,6 +163,7 @@ export function Timeline() {
             Now: {now}
           </div>
         )}
+        </div>
       </div>
     </div>
   )

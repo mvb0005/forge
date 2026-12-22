@@ -66,7 +66,7 @@ describe('the timeline follows the game', () => {
     expect(size.top).toBe(end())
   })
 
-  it.fails('when the panel shrinks before the scroll event of a new line arrives', () => {
+  it('when the panel shrinks before the scroll event of a new line arrives', () => {
     say('second')
     resize(140) // the combat box opened under it
     scrolled() // the late event: no longer at the end, but nobody scrolled
@@ -74,7 +74,7 @@ describe('the timeline follows the game', () => {
     expect(size.top).toBe(end())
   })
 
-  it.fails('when the panel shrinks and nothing else is said', () => {
+  it('when the panel shrinks and nothing else is said', () => {
     resize(140)
     resized()
     expect(size.top).toBe(end())
