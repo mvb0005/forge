@@ -412,7 +412,7 @@ type Ask = { t: "ask"; id: number } & (
   | { kind: "ability"; cardId: number; items: (ChoiceItem & { enabled: boolean })[] }                                    // answer: i | null
   | { kind: "damage";  attackerId: number; blockerIds: number[]; damage: number; defender: EntityRef | null; overrideOrder: boolean; maySkip: boolean } // answer: { [key: string]: number } with keys "card:<id>" / "player:<id>" (defender), or null to skip
   | { kind: "amount";  sourceCardId: number | null; amount: number; atLeastOne: boolean; label: string; items: ChoiceItem[] } // answer: { [i: string]: number }
-  | { kind: "arrange"; title: string; cardIds: number[]; manipulableIds: number[]; toTop: boolean; toBottom: boolean; toAnywhere: boolean } // answer: number[] (card ids in final order)
+  | { kind: "arrange"; title: string; cardIds: number[]; manipulableIds: number[]; rest?: number; toTop: boolean; toBottom: boolean; toAnywhere: boolean } // answer: { top: number[]; bottom: number[] } (card ids)
 );
 ```
 Notes:
@@ -424,7 +424,11 @@ Notes:
 - Forge's `getInteger` arrives as `choose` with number labels or as `input` with `numeric:true`.
 - Sideboarding is not in v1. The server keeps the main deck.
 - `choose.selected` holds item `i` values, not card ids.
-- `arrange.cardIds[0]` is the top of the pile; the answer uses the same orientation.
+- `arrange` (scry): `cardIds` are the cards you may move, the first on top of the pile, and `manipulableIds` the same
+  ids. `rest` is how many other cards the pile (your library) has; their ids are never sent, because a card keeps its
+  id as it changes zones and the order would show where the cards you know are. The answer names every one of
+  `cardIds` once, in `top` (first = top card) or `bottom` (last = bottom card), with the rest staying in between;
+  anything else leaves the pile as it was. Replays from before `rest` have the whole pile in `cardIds`.
 - `damage` answer `null` (only when `maySkip`) = let Forge assign damage itself (the server returns null to the engine).
 - `ability` has no title; clients title it with the card name.
 - On a `full` state the client drops any open ask and reveal; the server re-sends what is still open.

@@ -1609,39 +1609,46 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         return pick(list, choose(title, "", min, max, list, Collections.emptyList(), null));
     }
 
+    /**
+     * Only the movable cards are sent, never the rest of the pile: ids stay with a card as it changes zones, so the
+     * ids of a library in order would show where the cards you know are. The answer puts each on the top or the bottom.
+     */
     @Override
     public List<CardView> manipulateCardList(String title, Iterable<CardView> cards, Iterable<CardView> manipulable, boolean toTop, boolean toBottom, boolean toAnywhere) {
         List<CardView> all = new ArrayList<>();
         cards.forEach(all::add);
+        Map<Integer, CardView> movable = new LinkedHashMap<>();
+        if (manipulable != null) {
+            manipulable.forEach(c -> movable.put(c.getId(), c));
+        }
+        List<CardView> rest = new ArrayList<>(all);
+        rest.removeIf(c -> movable.containsKey(c.getId()));
         JsonObject body = newAsk("arrange");
         body.addProperty("title", title == null ? "" : title);
         JsonArray ids = new JsonArray();
-        all.forEach(c -> ids.add(c.getId()));
+        movable.keySet().forEach(ids::add);
         body.add("cardIds", ids);
-        JsonArray mids = new JsonArray();
-        if (manipulable != null) {
-            manipulable.forEach(c -> mids.add(c.getId()));
-        }
-        body.add("manipulableIds", mids);
+        body.add("manipulableIds", ids.deepCopy());
+        body.addProperty("rest", rest.size());
         body.addProperty("toTop", toTop);
         body.addProperty("toBottom", toBottom);
         body.addProperty("toAnywhere", toAnywhere);
-        JsonElement ans = ask(body, all);
-        if (ans != null && ans.isJsonArray() && ans.getAsJsonArray().size() == all.size()) {
-            Map<Integer, CardView> byId = new HashMap<>();
-            all.forEach(c -> byId.put(c.getId(), c));
+        JsonElement ans = ask(body, movable.values());
+        try {
+            JsonObject o = ans.getAsJsonObject();
             List<CardView> out = new ArrayList<>();
-            try {
-                for (JsonElement e : ans.getAsJsonArray()) {
-                    CardView c = byId.remove(e.getAsInt());
-                    if (c == null) {
-                        return all;
-                    }
-                    out.add(c);
-                }
-                return out;
-            } catch (Exception ignored) {
+            for (JsonElement e : o.getAsJsonArray("top")) {
+                out.add(movable.remove(e.getAsInt()));
             }
+            out.addAll(rest);
+            for (JsonElement e : o.getAsJsonArray("bottom")) {
+                out.add(movable.remove(e.getAsInt()));
+            }
+            if (movable.isEmpty() && !out.contains(null)) {
+                return out;
+            }
+        } catch (RuntimeException ignored) {
+            // not {top, bottom}, or no answer (the match was torn down): the pile stays as it is
         }
         return all;
     }

@@ -5,39 +5,25 @@ import { EnterHint, Frame, useMinimized } from './Frame'
 import { answer, Btn, CardTile, IconBtn, useDialogKeys } from './ui'
 
 type AskOf<K extends Ask['kind']> = Extract<Ask, { kind: K }>
-type Zone = 'top' | 'mid' | 'bottom'
+type Zone = 'top' | 'bottom'
 
-// manipulateCardList: cardIds is the whole pile (first = top). Movable cards go either anywhere
-// (toAnywhere) or into a run at the top / bottom. The answer is every id in final order.
+// manipulateCardList: the movable cards of a pile (first = top), each put on its top or its bottom. The rest of the
+// pile stays between them; the server sends only how many that is. A replay from before that has the whole pile in
+// cardIds, so only the movable ones are drawn.
 export function ArrangeAsk({ ask }: { ask: AskOf<'arrange'> }) {
   const minimized = useMinimized()
   const cards = useForge((s) => s.cards)
-  const movable = new Set(ask.manipulableIds)
-  const anywhere = ask.toAnywhere || (!ask.toTop && !ask.toBottom)
+  const movable = ask.cardIds.filter((id) => ask.manipulableIds.includes(id))
+  const rest = ask.rest ?? ask.cardIds.length - movable.length
 
-  const [zones, setZones] = useState<Record<Zone, number[]>>(() => {
-    if (anywhere) return { top: [], mid: ask.cardIds, bottom: [] }
-    const ids = ask.cardIds
-    let a = 0
-    while (a < ids.length && movable.has(ids[a])) a++
-    let b = ids.length
-    while (b > a && movable.has(ids[b - 1])) b--
-    const top = ask.toTop ? ids.slice(0, a) : []
-    const bottom = ask.toBottom ? ids.slice(b) : []
-    const mid: number[] = []
-    for (const id of ids.slice(ask.toTop ? a : 0, ask.toBottom ? b : ids.length)) {
-      if (!movable.has(id)) mid.push(id)
-      else if (ask.toTop) top.push(id)
-      else bottom.push(id)
-    }
-    return { top, mid, bottom }
-  })
+  const [zones, setZones] = useState<Record<Zone, number[]>>(() =>
+    ask.toBottom && !ask.toTop ? { top: [], bottom: movable } : { top: movable, bottom: [] })
 
   const drag = useRef<number | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const place = (id: number, zone: Zone, before: number | null) =>
     setZones((z) => {
-      const next = { top: z.top.filter((x) => x !== id), mid: z.mid.filter((x) => x !== id), bottom: z.bottom.filter((x) => x !== id) }
+      const next = { top: z.top.filter((x) => x !== id), bottom: z.bottom.filter((x) => x !== id) }
       const list = next[zone]
       const at = before == null ? list.length : list.indexOf(before)
       list.splice(at < 0 ? list.length : at, 0, id)
@@ -53,8 +39,7 @@ export function ArrangeAsk({ ask }: { ask: AskOf<'arrange'> }) {
       return { ...z, [zone]: list }
     })
 
-  const final = [...zones.top, ...zones.mid, ...zones.bottom]
-  const submit = () => answer(ask.id, final)
+  const submit = () => answer(ask.id, zones)
   useDialogKeys(!minimized, submit)
 
   const dropProps = (zone: Zone, before: number | null) => ({
@@ -75,38 +60,35 @@ export function ArrangeAsk({ ask }: { ask: AskOf<'arrange'> }) {
 
   const tile = (zone: Zone, id: number, n: number, len: number) => {
     const card = cards[id]
-    const can = movable.has(id)
     return (
       <div
         key={id}
-        draggable={can}
+        draggable
         onDragStart={(e) => {
           drag.current = id
           e.dataTransfer.effectAllowed = 'move'
           e.dataTransfer.setData('text/plain', String(id))
         }}
         onDragEnd={() => { drag.current = null; setOver(null) }}
-        {...(zone === 'mid' && !anywhere ? {} : dropProps(zone, id))}
+        {...dropProps(zone, id)}
         className={`relative flex shrink-0 flex-col items-center gap-1 rounded-lg p-1 transition
-          ${over === `${zone}:${id}` ? 'bg-accent/15 ring-2 ring-accent' : ''} ${can ? 'cursor-grab' : ''}`}
+          ${over === `${zone}:${id}` ? 'bg-accent/15 ring-2 ring-accent' : ''} cursor-grab`}
       >
-        {card ? <CardTile card={card} width={112} state={can ? 'idle' : 'disabled'} /> : <div className="h-[156px] w-[112px] rounded-lg bg-panel-2" />}
-        {can ? (
-          <div className="flex gap-0.5">
-            <IconBtn title="Earlier" disabled={n === 0} onClick={() => shift(zone, id, -1)}>←</IconBtn>
-            {!anywhere && ask.toTop && zone !== 'top' && <IconBtn title="To top" onClick={() => place(id, 'top', null)}>⤒</IconBtn>}
-            {!anywhere && ask.toBottom && zone !== 'bottom' && <IconBtn title="To bottom" onClick={() => place(id, 'bottom', zones.bottom[0] ?? null)}>⤓</IconBtn>}
-            <IconBtn title="Later" disabled={n === len - 1} onClick={() => shift(zone, id, 1)}>→</IconBtn>
-          </div>
-        ) : <span className="h-7 text-[10px] uppercase tracking-wide text-ink-dim">fixed</span>}
+        {card ? <CardTile card={card} width={112} state="idle" /> : <div className="h-[156px] w-[112px] rounded-lg bg-panel-2" />}
+        <div className="flex gap-0.5">
+          <IconBtn title="Earlier" disabled={n === 0} onClick={() => shift(zone, id, -1)}>←</IconBtn>
+          {ask.toTop && zone !== 'top' && <IconBtn title="To top" onClick={() => place(id, 'top', null)}>⤒</IconBtn>}
+          {ask.toBottom && zone !== 'bottom' && <IconBtn title="To bottom" onClick={() => place(id, 'bottom', zones.bottom[0] ?? null)}>⤓</IconBtn>}
+          <IconBtn title="Later" disabled={n === len - 1} onClick={() => shift(zone, id, 1)}>→</IconBtn>
+        </div>
       </div>
     )
   }
 
   const zone = (z: Zone, label: string, sub: ReactNode) => (
     <section
-      {...(z === 'mid' && !anywhere ? {} : dropProps(z, null))}
-      className={`rounded-xl border p-3 transition ${over === `${z}:null` ? 'border-accent bg-accent/5' : z === 'mid' && !anywhere ? 'border-line/60 bg-table/40' : 'border-line bg-panel-2/30'}`}
+      {...dropProps(z, null)}
+      className={`rounded-xl border p-3 transition ${over === `${z}:null` ? 'border-accent bg-accent/5' : 'border-line bg-panel-2/30'}`}
     >
       <div className="mb-2 flex items-baseline gap-2 px-1">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-ink">{label}</span>
@@ -127,11 +109,9 @@ export function ArrangeAsk({ ask }: { ask: AskOf<'arrange'> }) {
       footer={<Btn variant="primary" onClick={submit}>Done</Btn>}
     >
       <div className="flex flex-col gap-3">
-        {anywhere ? zone('mid', 'Order', 'top → bottom') : <>
-          {ask.toTop && zone('top', 'Top', 'first card ends on top')}
-          {zones.mid.length > 0 && zone('mid', 'Unchanged', `${zones.mid.length} card${zones.mid.length === 1 ? '' : 's'} stay in place`)}
-          {ask.toBottom && zone('bottom', 'Bottom', 'last card ends on the bottom')}
-        </>}
+        {(ask.toTop || !ask.toBottom) && zone('top', 'Top', 'first card ends on top')}
+        {rest > 0 && <p className="px-3 text-sm text-ink-dim">{rest === 1 ? 'The other card of the pile stays' : `The other ${rest} cards of the pile stay`} in between</p>}
+        {ask.toBottom && zone('bottom', 'Bottom', 'last card ends on the bottom')}
       </div>
     </Frame>
   )

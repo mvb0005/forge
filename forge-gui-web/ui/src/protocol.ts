@@ -146,7 +146,7 @@ export type Ask = { t: 'ask'; id: number } & (
   | { kind: 'ability'; cardId: number; items: (ChoiceItem & { enabled: boolean })[] }
   | { kind: 'damage'; attackerId: number; blockerIds: number[]; damage: number; defender: EntityRef | null; overrideOrder: boolean; maySkip: boolean }
   | { kind: 'amount'; sourceCardId: number | null; amount: number; atLeastOne: boolean; label: string; items: ChoiceItem[] }
-  | { kind: 'arrange'; title: string; cardIds: number[]; manipulableIds: number[]; toTop: boolean; toBottom: boolean; toAnywhere: boolean }
+  | { kind: 'arrange'; title: string; cardIds: number[]; manipulableIds: number[]; rest?: number; toTop: boolean; toBottom: boolean; toAnywhere: boolean }
 )
 
 export type ServerMessage =
