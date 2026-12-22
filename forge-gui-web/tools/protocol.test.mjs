@@ -99,19 +99,21 @@ test("a message pointing at a stack item that never comes is a problem; one that
   assert.equal(sent(threat, state(9)).problems, 1);
 });
 
-test("a stack item's card may come one state late (known bug STACK), not two", () => {
+test("a stack item's card may come a state late (known bug STACK), not three", () => {
   const stack = [{ ...board.stack[0], sourceCardId: 6 }];
   const next = { t: "state", seq: 3, full: false };
   const late = sent({ t: "state", seq: 2, full: false, stack }, { ...next, cards: [card(6, { zone: "stack" })] });
   assert.deepEqual([late.problems, late.known.STACK], [0, 1]);
-  assert.equal(sent({ t: "state", seq: 2, full: false, stack }, next).problems, 1);
+  assert.equal(sent({ t: "state", seq: 2, full: false, stack }, next, { ...next, seq: 4 }, { ...next, seq: 5 }).problems, 1);
 });
 
-test("a card may be empty for one state (known bug BLANK), not two", () => {
+test("a card may be empty for a state or two (known bug BLANK), not three", () => {
   const blank = { t: "state", seq: 2, full: false, cards: [card(3, { zone: "other", ownerId: null, controllerId: null, name: "" })] };
   const whole = sent(blank, { t: "state", seq: 3, full: false, cards: [card(3, { zone: "graveyard" })] });
   assert.deepEqual([whole.problems, whole.known.BLANK], [0, 1]);
-  assert.equal(sent(blank, { t: "state", seq: 3, full: false }).problems, 1);
+  const nothing = [3, 4, 5].map((seq) => ({ t: "state", seq, full: false }));
+  assert.equal(sent(blank, ...nothing.slice(0, 2)).problems, 0);
+  assert.equal(sent(blank, ...nothing).problems, 1);
   assert.ok(sent({ ...blank, cards: [card(3, { ownerId: null })] }).problems > 0, "a real card without an owner");
 });
 

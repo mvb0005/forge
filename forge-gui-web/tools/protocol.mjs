@@ -278,11 +278,13 @@ const KNOWN = {
   WINNER: "the winner is an empty string when nobody won",
   B10: "scry and the like send the ids of the whole library, in order (WebGuiGame.manipulateCardList)",
   DEFENDER: "combat names the card -1 as defender once the battle (or planeswalker) under attack has left the battlefield",
-  BLANK: "a state holds an empty card with no owner (mostly one that just died), the next one brings the real one (the flush reads the views while the game writes them)",
-  STACK: "a state's stack names a card the state doesn't hold, the next one brings it (ViewProjector.stackCards is read before stack)",
+  BLANK: "a state holds an empty card with no owner (mostly one that just died), the next ones bring the real one (the flush reads the views while the game writes them)",
+  STACK: "a state's stack names a card the state doesn't hold, the next ones bring it (ViewProjector.stackCards is read before stack)",
 };
 
 let protocol = null;
+
+const LATE = 3; // states that BLANK and STACK may take to come right: the game can be mid-change for more than one
 
 /** A card sent while the game was still making it (known bug BLANK): nobody's, nowhere and nameless, though not hidden. */
 const isBlank = (c) => c.ownerId === null && c.controllerId === null && c.zone === "other" && c.name === "";
@@ -305,8 +307,8 @@ export class Wire {
     this.greeted = false;
     this.askId = 0;
     this.round = 0;
-    this.blankCards = []; // sent empty (known bug BLANK)
-    this.lateCards = []; // cards the stack named before we had them (known bug STACK)
+    this.blankCards = new Map(); // sent empty (known bug BLANK): card id -> how many states ago
+    this.lateCards = new Map(); // cards the stack named before we had them (known bug STACK), the same way
     this.awaitedStackIds = []; // [id, what]: must be on the stack at the next state
     this.shown = new Map(); // card id -> the zone it was in when a reveal or an ask showed it to us
     this.suspects = new Map(); // card id -> why it looks like a leak, until the next message can explain it
@@ -387,6 +389,15 @@ export class Wire {
     return m;
   }
 
+  /** What an earlier state got wrong: a known bug once a later one puts it right, a problem if LATE states don't. */
+  settle(cards, bug, wrong, what) {
+    for (const [id, states] of cards) {
+      if (!wrong(id)) { cards.delete(id); this.knownBug(bug, `card ${id}, put right ${states + 1} states later`); }
+      else if (states + 1 >= LATE) { cards.delete(id); this.problem(`card ${id} ${what}, ${LATE} states on`); }
+      else cards.set(id, states + 1);
+    }
+  }
+
   state(m) {
     this.is(m.full || m.seq === this.seq + 1, `state ${m.seq} after ${this.seq}`);
     this.seq = m.seq;
@@ -404,14 +415,9 @@ export class Wire {
       this.suspects.delete(id);
     }
     if (m.stack) this.stack = m.stack;
-    for (const id of this.blankCards.splice(0)) {
-      if (this.cardsById.has(id) && isBlank(this.cardsById.get(id))) this.problem(`card ${id} is still empty a state later`);
-      else this.knownBug("BLANK", `card ${id} was empty for a state`);
-    }
-    for (const id of this.lateCards.splice(0)) {
-      if (this.cardsById.has(id) || !this.stack.some((s) => s.sourceCardId === id || s.targets.some((r) => r.kind === "card" && r.id === id))) this.knownBug("STACK", `card ${id} came a state late`);
-      else this.problem(`stack: unknown card ${id}, and the next state doesn't bring it`);
-    }
+    const named = (id) => this.stack.some((s) => s.sourceCardId === id || s.targets.some((r) => r.kind === "card" && r.id === id));
+    this.settle(this.blankCards, "BLANK", (id) => this.cardsById.has(id) && isBlank(this.cardsById.get(id)), "is empty");
+    this.settle(this.lateCards, "STACK", (id) => !this.cardsById.has(id) && named(id), "is on the stack but was never sent");
 
     if (m.game) this.players([m.game.activePlayerId, m.game.priorityPlayerId, ...m.game.localPlayerIds, ...(m.game.turnOrder ?? [])], "game");
     for (const p of m.players ?? []) {
@@ -421,16 +427,16 @@ export class Wire {
       this.is(p.handCount === p.zones.hand.length, `${p.name}: handCount ${p.handCount}, ${p.zones.hand.length} cards in hand`);
     }
     for (const c of m.cards ?? []) {
-      if (isBlank(c)) { this.blankCards.push(c.id); continue; }
+      if (isBlank(c)) { if (!this.blankCards.has(c.id)) this.blankCards.set(c.id, 0); continue; }
       this.players([c.ownerId, c.controllerId, c.attachedToPlayerId], c.name || `card ${c.id}`);
       this.checkHidden(c);
     }
     for (const s of m.stack ?? []) {
-      if (s.sourceCardId != null && !this.cardsById.has(s.sourceCardId)) this.lateCards.push(s.sourceCardId);
+      if (s.sourceCardId != null && !this.cardsById.has(s.sourceCardId)) this.lateCards.set(s.sourceCardId, 0);
       this.player(s.activatorId, "stack");
       if (s.targetStackIds) this.is(s.targetStackIds.length > 0 && s.targetStackIds.every((id) => id !== s.id && m.stack.some((o) => o.id === id)), `"${s.text.slice(0, 40)}" targets stack items ${s.targetStackIds}, which aren't there`);
       for (const r of s.targets) {
-        if (r.kind === "card" && !this.cardsById.has(r.id)) this.lateCards.push(r.id);
+        if (r.kind === "card" && !this.cardsById.has(r.id)) this.lateCards.set(r.id, 0);
         else this.ref(r, `target of "${s.text.slice(0, 40)}"`);
       }
     }
@@ -495,8 +501,8 @@ export class Wire {
     const n = Object.values(this.counts).reduce((a, b) => a + b, 0);
     for (const what of this.suspects.values()) this.leak(`${what}, and nothing showed it`);
     this.suspects.clear();
-    for (const id of this.lateCards.splice(0)) this.problem(`stack: unknown card ${id}, and no state brought it`);
-    for (const id of this.blankCards.splice(0)) this.problem(`card ${id} was empty, and no state brought it`);
+    for (const id of this.lateCards.keys()) this.problem(`stack: unknown card ${id}, and no state brought it`);
+    for (const id of this.blankCards.keys()) this.problem(`card ${id} was empty, and no state brought it`);
     check(n > 0 && this.problems === 0, `${this.name}: ${n} messages follow the protocol (${this.problems} problems, ${this.unknown} of unknown type)`);
     check(this.leaks === 0, `${this.name}: no hidden card given away (${this.leaks} leaks)`);
     for (const [name, times] of Object.entries(this.known)) console.log(`KNOWN ${name}, ${times} times for ${this.name}: ${KNOWN[name]}`);
