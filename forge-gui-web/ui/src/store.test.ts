@@ -65,3 +65,75 @@ describe('threat', () => {
     expect(useForge.getState().threat).toBeNull()
   })
 })
+
+describe('state messages', () => {
+  const card = (id: number, name = 'Bear') => ({ id, name, zone: 'battlefield', counters: {} }) as never
+  const full = (m: object = {}) => useForge.getState().apply({ t: 'state', seq: ++seq, full: true, game: game(2, 'MAIN1'), players: players(20), cards: [card(1), card(2)], ...m } as ServerMessage)
+  const s = () => useForge.getState()
+
+  it('a full state replaces everything; a change adds, updates and removes', () => {
+    full({ stack: [{ id: 3 }], combat: attack([1]) })
+    state({ cards: [card(2, 'Wolf'), card(4)], removedCards: [1] })
+    expect(Object.values(s().cards).map((c) => c.name)).toEqual(['Wolf', 'Bear'])
+    expect(s().stack).toHaveLength(1) // not mentioned: as it was
+    expect(s().combat).not.toBeNull()
+    state({ combat: null, stack: [] })
+    expect([s().combat, s().stack]).toEqual([null, []])
+    full({ cards: [card(9)] })
+    expect(Object.keys(s().cards)).toEqual(['9'])
+  })
+
+  it('a card sent again unchanged stays the same object, so nothing redraws', () => {
+    full()
+    const [before, me] = [s().cards[1], s().players[1]]
+    state({ cards: [card(1)], players: players(20) })
+    expect(s().cards[1]).toBe(before)
+    expect(s().players[1]).toBe(me)
+    state({ cards: [card(1, 'Wolf')] })
+    expect(s().cards[1]).not.toBe(before)
+  })
+
+  it('the log grows by what is appended, and never past its limit', () => {
+    const lines = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({ type: 'LAND', message: `${from + i}` }))
+    full({ logReset: true, logAppend: lines(3) })
+    state({ logAppend: lines(1, 3) as never })
+    expect(s().game!.log.map((l) => l.message)).toEqual(['0', '1', '2', '3'])
+    state({ logAppend: lines(500, 4) as never })
+    expect(s().game!.log.length).toBe(200)
+    expect(s().game!.log.at(-1)!.message).toBe('503')
+  })
+})
+
+describe('messages around a decision', () => {
+  const { apply } = useForge.getState()
+  const s = () => useForge.getState()
+
+  it('highlights are switched on and off one by one', () => {
+    useForge.setState({ highlighted: new Set() })
+    apply({ t: 'highlight', on: true, entities: [{ kind: 'card', id: 7 }, { kind: 'player', id: 2 }] })
+    apply({ t: 'highlight', on: false, entities: [{ kind: 'card', id: 7 }] })
+    expect([...s().highlighted]).toEqual(['player:2'])
+  })
+
+  it('selectables, playable and buttons are replaced whole', () => {
+    apply({ t: 'selectables', cardIds: [7, 8], playerIds: [2], min: 1, max: 1 } as ServerMessage)
+    apply({ t: 'selectables', cardIds: [9], min: 0, max: 2 } as ServerMessage)
+    expect(s().selectable).toEqual({ cardIds: new Set([9]), playerIds: new Set(), min: 0, max: 2 })
+  })
+
+  it('the end of the game clears the timer, the threat, the pass ahead and an open undo', () => {
+    apply({ t: 'timer', seconds: 10 } as ServerMessage)
+    apply({ t: 'threat', stackId: 5, cardIds: [7], targeting: null })
+    apply({ t: 'ahead', round: 3, open: true, passed: false })
+    s().setUndoOpen(true)
+    apply({ t: 'gameOver', winner: 'Ann', summary: '' } as ServerMessage)
+    expect(s()).toMatchObject({ respondBy: null, threat: null, ahead: null, undoOpen: false, gameOver: { winner: 'Ann' } })
+  })
+
+  it('a new connection starts without the old one’s timer, yield or undo', () => {
+    apply({ t: 'timer', seconds: 10 } as ServerMessage)
+    apply({ t: 'autopass', yield: { kind: 'turn', label: 'x' }, hold: true } as ServerMessage)
+    apply({ t: 'hello', inMatch: true, caps: ['autopass'] } as ServerMessage)
+    expect(s()).toMatchObject({ respondBy: null, caps: ['autopass'], autopass: { yield: null, hold: false } })
+  })
+})

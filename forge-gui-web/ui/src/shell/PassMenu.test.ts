@@ -17,6 +17,32 @@ describe('passChoices', () => {
     expect(c[0]).toEqual({ label: 'Until the stack resolves', msg: { t: 'yield', kind: 'stack' } })
     expect(c.find((x) => x.label.includes('Cat'))?.msg).toEqual({ t: 'yield', kind: 'endStep', playerId: 4 })
   })
+
+  const labels = (order: number[] | undefined, mine = [1], players: Record<number, PlayerDto> = pod) => passChoices(players, mine, order, 0).map((c) => c.label)
+  const turn = 'Until end of turn'
+  const next = 'Until my next turn'
+
+  it('starts after you wherever you sit in the turn order', () => {
+    expect(labels([4, 1, 2, 3])).toEqual([turn, 'Until Ann’s end step', 'Until Cat’s end step', next])
+    expect(labels([1, 4, 2])).toEqual([turn, 'Until Cat’s end step', 'Until Ann’s end step', next])
+  })
+
+  it('without a turn order (or without you in it) lists everyone else as they come', () => {
+    expect(labels([])).toEqual([turn, 'Until Ann’s end step', 'Until Cat’s end step', next])
+    expect(labels([4, 2])).toEqual([turn, 'Until Cat’s end step', 'Until Ann’s end step', next])
+  })
+
+  it('skips an id in the turn order it has no player for', () => {
+    expect(labels([1, 9, 2])).toEqual([turn, 'Until Ann’s end step', next])
+  })
+
+  it('offers no end step with every opponent out', () => {
+    expect(labels([1, 2], [1], { 1: player(1, 'You'), 2: player(2, 'Ann', true) })).toEqual([turn, next])
+  })
+
+  it('leaves out every local seat, not just the first', () => {
+    expect(labels([1, 2, 4], [1, 2])).toEqual([turn, 'Until Cat’s end step', next])
+  })
 })
 
 describe('autopass message', () => {
