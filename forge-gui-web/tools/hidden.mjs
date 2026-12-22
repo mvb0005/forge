@@ -3,8 +3,9 @@
 // image, a log line, a label, a notice). protocol.mjs checks the ids and the hidden cards' fields as well.
 // usage: node tools/hidden.mjs [--port 7777] [--control-port 7790] [--verbose]
 // 1. The opening. 2. Ann casts Opt: she sees the card she scries, then draws it. 3. Ann casts Duress: Ben's hand is
-// shown. Bug B10 (scry sends the whole library's ids in order) is KNOWN here until it's fixed.
-import { cast, check, connect, finish, sleep, table, until } from "./seats.mjs";
+// shown. Where protocol.ts has no arrange.rest yet, bug B10 (scry sends the whole library's ids in order) is KNOWN here.
+import { loadProtocol } from "./protocol.mjs";
+import { answer, cast, check, connect, finish, sleep, table, until } from "./seats.mjs";
 
 const ANN = { hand: ["Opt", "Duress", "Serra Angel", "Wind Drake"], library: ["Giant Spider", "Hill Giant", "Giant Growth", "Grizzly Bears", "Llanowar Elves"] };
 const BEN = { hand: ["Shock", "Lightning Bolt", "Raging Goblin"], library: ["Craw Wurm", "Air Elemental", "Scathe Zombies", "Healing Salve", "Counterspell"] };
@@ -53,13 +54,14 @@ secrets.Ann.delete("Giant Spider"); // the top card: she scries it, keeps it and
 let scry = null;
 ann.onAsk = (m) => {
   scry ??= m;
-  ann.send({ t: "answer", id: m.id, value: m.kind === "arrange" ? m.cardIds : m.defaultIndex ?? null });
+  answer(m, ann);
 };
 await cast(ann, "Opt");
 await until("Ben's priority", () => ben.asked() && ben.stack().length === 1);
 ben.send({ t: "ok" });
 await until("Ann to draw", () => ann.held("Giant Spider"));
 check(scry?.kind === "arrange" && scry.manipulableIds.length === 1, `2. Ann scries one card (${scry?.kind}, ${scry?.manipulableIds?.length} to move, ${scry?.cardIds?.length} listed)`);
+if (loadProtocol().scrySendsRest) check(scry?.cardIds.length === 1 && scry.rest === 4, `2. and is told of the rest only that there are 4 (${scry?.rest})`);
 check(!!ann.held("Giant Spider"), "2. and draws it");
 await until("Ann's priority", () => ann.asked() && ann.stack().length === 0);
 quiet("2. Opt");
@@ -81,7 +83,6 @@ check(discarded(), `3. and Ben discards ${names(ann, "graveyard", "Ben")}`);
 for (const c of [ann, ben]) c.send({ t: "undoPoints" }); // the log, as the undo dialog tells it
 await until("the history", () => [ann, ben].every((c) => c.msgs.some((m) => m.t === "undoPoints")));
 quiet("3. Duress and the history");
-if (scry?.kind === "arrange" && !ann.wire.known.B10) console.log("     bug B10 didn't show: if it's fixed, make it a leak() in protocol.mjs and delete it from KNOWN there");
 check(ben.msgs.every((m) => m.t !== "ask" || m.kind !== "arrange"), "Ben was never asked about Ann's library");
 
 await t.close();

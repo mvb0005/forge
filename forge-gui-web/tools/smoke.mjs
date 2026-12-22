@@ -24,7 +24,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { controlHeaders, endMatch, exit, onCrash } from "./finish.mjs";
-import { Wire } from "./protocol.mjs";
+import { Wire, arranged } from "./protocol.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
@@ -415,7 +415,7 @@ function answerAsk(a) {
     }
     case "arrange":
       checkIds("arrange", a.cardIds);
-      value = a.cardIds;
+      value = arranged(a);
       break;
     default:
       errors++;

@@ -134,6 +134,9 @@ export function documentedTypes(md) {
   return new Set([...part.matchAll(/^### (.+)$/gm)].flatMap((h) => [...h[1].matchAll(/`(\w+)`/g)].map((x) => x[1])));
 }
 
+/** The answer to an arrange (scry) that keeps every card on top in its order: before `rest`, the whole pile. */
+export const arranged = (m) => ("rest" in m ? { top: m.cardIds, bottom: [] } : m.cardIds);
+
 /** Reads the protocol and checks this file knows all of it. */
 export function loadProtocol(ts = readFileSync(TS, "utf8"), md = readFileSync(MD, "utf8")) {
   const types = parseTypes(ts);
@@ -156,7 +159,9 @@ export function loadProtocol(ts = readFileSync(TS, "utf8"), md = readFileSync(MD
     for (const k of Object.keys(known)) if (!kinds.includes(k)) wrong.push(`tools/protocol.mjs checks the ${t} kind "${k}", which protocol.ts doesn't have`);
   }
   if (wrong.length) throw new Error(`the tools and the protocol disagree:\n  ${wrong.join("\n  ")}`);
-  return { types, messages };
+  // The server that knows this protocol.ts (fix/server-small: a scry sends only its own cards) has fixed some of KNOWN.
+  const scrySendsRest = "rest" in messages.get("ask").find((o) => o.fields.kind.type.value === "arrange").fields;
+  return { types, messages, scrySendsRest };
 }
 
 // ---------------------------------------------------------------- what the messages mean
@@ -178,7 +183,11 @@ const KINDS = {
     ability: (w, m) => { w.card(m.cardId, "ask ability"); m.items.forEach((it) => w.ref(it.ref, "ask ability")); },
     damage: (w, m) => { w.cards([m.attackerId, ...m.blockerIds], "ask damage"); w.ref(m.defender, "ask damage"); w.is(m.damage > 0, `ask damage: ${m.damage}`); },
     amount: (w, m) => { w.card(m.sourceCardId, "ask amount"); items(w, m); w.is(m.amount > 0, `ask amount: ${m.amount}`); },
-    arrange: (w, m) => { w.cards(m.cardIds, "ask arrange"); w.is(m.manipulableIds.every((id) => m.cardIds.includes(id)), "ask arrange: a movable card isn't in the pile"); },
+    arrange(w, m) {
+      w.cards(m.cardIds, "ask arrange");
+      if (protocol.scrySendsRest) w.is("rest" in m && m.cardIds.join() === m.manipulableIds.join(), `ask arrange: ${m.cardIds.length} cards, ${m.manipulableIds.length} to move, rest ${m.rest}`);
+      else w.is(m.manipulableIds.every((id) => m.cardIds.includes(id)), "ask arrange: a movable card isn't in the pile");
+    },
   },
   assist: {
     combat: (w, { combat: c }) => { if (c) { w.cards([...c.attackers, ...c.blockers].map((x) => x.id), "assist combat"); w.players(c.players.map((x) => x.id), "assist combat"); } },
@@ -219,7 +228,7 @@ const MEANING = {
     w.askId = m.id;
     KINDS.ask[m.kind](w, m);
   },
-  gameOver(w, m) { w.is(m.summary !== "", "gameOver without a summary"); },
+  gameOver(w, m) { w.is(m.summary !== "", "gameOver without a summary"); w.winner(m.winner, "gameOver"); },
   timer(w, m) { w.is(m.seconds === null || (Number.isInteger(m.seconds) && m.seconds > 0), `timer: ${m.seconds} seconds`); },
   threat(w, m) {
     if (m.stackId == null) return w.is(!m.cardIds && !m.targeting, "threat: no stackId, yet it threatens something");
@@ -266,6 +275,7 @@ const MEANING = {
 
 // Bugs the tools meet and don't fail on. Fixed: delete the entry and make its knownBug() a leak() or a problem().
 const KNOWN = {
+  WINNER: "the winner is an empty string when nobody won",
   B10: "scry and the like send the ids of the whole library, in order (WebGuiGame.manipulateCardList)",
   DEFENDER: "combat names the card -1 as defender once the battle (or planeswalker) under attack has left the battlefield",
   BLANK: "a state holds an empty card with no owner (mostly one that just died), the next one brings the real one (the flush reads the views while the game writes them)",
@@ -310,6 +320,12 @@ export class Wire {
   knownBug(name, what) {
     this.known[name] = (this.known[name] ?? 0) + 1;
     if (this.known[name] <= 3) console.log(`     known ${name}, ${this.name}: ${what}`);
+  }
+  /** Nobody won: null, not "" (known bug WINNER until the server of fix/server-small). */
+  winner(name, what) {
+    if (name !== "") return;
+    if (protocol.scrySendsRest) this.problem(`${what}: the winner is "", not null`);
+    else this.knownBug("WINNER", what);
   }
   is(ok, what) {
     if (!ok) this.problem(what);
@@ -379,7 +395,7 @@ export class Wire {
       this.cardsById.clear();
       this.playersById.clear();
     } else this.is(!m.logReset, "logReset on a state that isn't full");
-    if (m.game) this.game = m.game;
+    if (m.game) { this.game = m.game; this.winner(m.game.winner, "game"); }
     for (const p of m.players ?? []) this.playersById.set(p.id, p);
     for (const c of m.cards ?? []) this.cardsById.set(c.id, c);
     for (const id of m.removedCards ?? []) {
@@ -412,6 +428,7 @@ export class Wire {
     for (const s of m.stack ?? []) {
       if (s.sourceCardId != null && !this.cardsById.has(s.sourceCardId)) this.lateCards.push(s.sourceCardId);
       this.player(s.activatorId, "stack");
+      if (s.targetStackIds) this.is(s.targetStackIds.length > 0 && s.targetStackIds.every((id) => id !== s.id && m.stack.some((o) => o.id === id)), `"${s.text.slice(0, 40)}" targets stack items ${s.targetStackIds}, which aren't there`);
       for (const r of s.targets) {
         if (r.kind === "card" && !this.cardsById.has(r.id)) this.lateCards.push(r.id);
         else this.ref(r, `target of "${s.text.slice(0, 40)}"`);
@@ -455,15 +472,15 @@ export class Wire {
   /**
    * The message after a state: what the state showed of a hand or a library must be what this message is about. A
    * reveal or a question shows its cards. Only the ones you may move belong in an arrange (scry); the rest of the
-   * library in it is bug B10 (context/notes/audits/playtest-clarity.md), counted apart until it's fixed.
+   * library in it is bug B10, counted apart where protocol.ts has no arrange.rest yet, and a leak where it does.
    */
   explain(m) {
     if (m.t === "reveal" || m.t === "ask" || m.t === "selectables" || m.t === "highlight" || m.t === "prompt") {
       const ids = [...(m.cardIds ?? []), ...(m.items ?? []).map((it) => it.ref?.kind === "card" && it.ref.id),
         ...(m.entities ?? []).map((e) => e.kind === "card" && e.id), m.cardId].filter((id) => Number.isInteger(id));
-      const fixed = m.kind === "arrange" ? ids.filter((id) => !m.manipulableIds.includes(id) && this.cardsById.get(id)?.hidden) : [];
+      const fixed = m.kind === "arrange" && !protocol.scrySendsRest ? ids.filter((id) => !m.manipulableIds.includes(id) && this.cardsById.get(id)?.hidden) : [];
       for (const id of ids) {
-        if (!this.cardsById.has(id)) continue;
+        if (!this.cardsById.has(id) || (m.kind === "arrange" && protocol.scrySendsRest && this.cardsById.get(id).hidden)) continue;
         this.shown.set(id, this.cardsById.get(id).zone);
         this.suspects.delete(id);
       }

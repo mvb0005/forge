@@ -8,6 +8,8 @@ import { Wire, loadProtocol } from "./protocol.mjs";
 const ts = readFileSync(new URL("../ui/src/protocol.ts", import.meta.url), "utf8");
 const md = readFileSync(new URL("../PROTOCOL.md", import.meta.url), "utf8");
 
+const newer = loadProtocol().scrySendsRest; // the protocol of fix/server-small
+
 const card = (id, over = {}) => ({
   id, zone: "battlefield", ownerId: 0, controllerId: 0, hidden: false, name: `Card ${id}`, img: "img/card/x", backImg: null, manaCost: "{R}", colors: "R",
   typeLine: "Creature — Bear", types: ["Creature"], text: "Trample", power: 2, toughness: 2, loyalty: null, defense: null, damage: 0, counters: {},
@@ -125,6 +127,17 @@ test("a defender that left is card -1 (known bug DEFENDER); any other unknown on
   assert.equal(sent(combat(99)).problems, 1);
 });
 
+test("nobody won is null, not an empty name", () => {
+  const w = sent({ t: "gameOver", winner: "", summary: "Over" });
+  assert.deepEqual([w.problems, w.known.WINNER], newer ? [1, undefined] : [0, 1]);
+});
+
+test("a spell's targets on the stack are on it", { skip: !newer && "protocol.ts has no targetStackIds yet" }, () => {
+  const stack = (...ids) => ({ t: "state", seq: 2, full: false, stack: [{ ...board.stack[0], id: 8, targets: [], targetStackIds: ids }, board.stack[0]] });
+  assert.equal(sent(stack(7)).problems, 0);
+  for (const ids of [[9], [8], []]) assert.equal(sent(stack(...ids)).problems, 1);
+});
+
 test("a type added to protocol.ts or PROTOCOL.md alone stops the tools", () => {
   const added = ts.replace("export type ServerMessage =", "export type ServerMessage =\n  | { t: 'surprise'; n: number }");
   assert.throws(() => loadProtocol(added, md), /"surprise", which tools\/protocol\.mjs doesn't check/);
@@ -145,8 +158,10 @@ test("hidden information", () => {
   assert.equal(leaks(state(top), prompt), 1, "a library card's face");
   assert.equal(leaks(state(hidden(5, { zone: "library" })), prompt), 1, "a library card's id");
   assert.equal(leaks({ ...state(top), players: [{ ...board.players[0], libraryTop: 5 }] }, prompt), 0, "the top you may see");
-  const scry = { t: "ask", id: 1, kind: "arrange", title: "Scry", cardIds: [5], manipulableIds: [5], toTop: true, toBottom: true, toAnywhere: false };
+  const scry = { t: "ask", id: 1, kind: "arrange", title: "Scry", cardIds: [5], manipulableIds: [5], toTop: true, toBottom: true, toAnywhere: false, ...(newer ? { rest: 8 } : {}) };
   assert.equal(leaks(state(top), scry), 0, "the card you scry");
+  assert.equal(sent(state(top), scry).problems, 0);
   const b10 = sent(state(top, hidden(6, { zone: "library" })), { ...scry, cardIds: [5, 6] });
-  assert.deepEqual([b10.leaks, b10.known.B10], [0, 1], "bug B10 is counted apart");
+  if (newer) assert.ok(b10.leaks === 1 && b10.problems === 1, "the rest of the library in a scry is a leak");
+  else assert.deepEqual([b10.leaks, b10.known.B10], [0, 1], "bug B10 is counted apart");
 });

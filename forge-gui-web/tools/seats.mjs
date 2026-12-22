@@ -1,7 +1,8 @@
 // A table with several people, for the tools that need more than one seat: starts a match on a saved board, connects
 // each human seat, and checks every message they get (protocol.mjs). Used by hidden.mjs and undo.mjs.
+import { readFileSync } from "node:fs";
 import { controlHeaders, endMatch, exit, onCrash } from "./finish.mjs";
-import { Wire } from "./protocol.mjs";
+import { Wire, arranged } from "./protocol.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
@@ -75,14 +76,15 @@ export function connect(name, ticket, look) {
 }
 
 /** The default answer: the one offered, as few as allowed, the order it came in. */
-function answer(m, c) {
-  const value = m.defaultIndex ?? (m.kind === "choose" || m.kind === "order" ? m.items.slice(0, m.min).map((it) => it.i) : m.kind === "arrange" ? m.cardIds : null);
+export function answer(m, c) {
+  const value = m.defaultIndex ?? (m.kind === "choose" || m.kind === "order" ? m.items.slice(0, m.min).map((it) => it.i) : m.kind === "arrange" ? arranged(m) : null);
   c.send({ t: "answer", id: m.id, value });
 }
 
 /** Starts a match on a saved board and plays the opening questions, until the first seat has priority in main 1. */
 export async function table(state, seats, look) {
-  const res = await fetch(`http://127.0.0.1:${controlPort}/match`, { method: "POST", headers: controlHeaders(), body: JSON.stringify({ version: 1, state, seats }) });
+  const stateText = readFileSync(new URL(`./states/${state}`, import.meta.url), "utf8"); // so a server without the file can play it
+  const res = await fetch(`http://127.0.0.1:${controlPort}/match`, { method: "POST", headers: controlHeaders(), body: JSON.stringify({ version: 1, stateText, seats }) });
   const started = await res.json();
   if (res.status !== 201) {
     console.log("FAIL POST /match refused:", started.error);
