@@ -150,6 +150,6 @@ describe('a seat', () => {
     expect(draw({})).not.toContain('Exile')
     const text = draw({ poison: 9, counters: { energy: 3 } })
     expect(text).toContain('Exile')
-    expect(text).toContain('Poison9')
+    expect(text).toContain('Poison 9')
   })
 })

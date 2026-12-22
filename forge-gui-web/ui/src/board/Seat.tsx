@@ -252,8 +252,8 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
   const tall = (bodyH ?? region.h) >= 168
   const pips = (colors || 'C').split('')
   const inner = region.w - 8 - 10 - 6 - cmdW
-  // A long pair of numbers beside a commander would run under the card: the prediction goes on the name's line.
-  const long = cmdW > 0 && `${p.life}${preview}`.length > 4
+  // Beside a commander the two numbers can be too wide and run under the card: then the prediction goes on the name's line.
+  const long = (tall ? 70 : 60) + `${p.life}`.length * (tall ? 20 : 17) + `${preview}`.length * 10.5 > inner
   const banner = attackPick ? `Attack ${local ? 'you' : p.name}` : underAttack ? `Attacking ${local ? 'you' : p.name}` : null
   // Rows of chips there is room for under the seat's other rows (heights as drawn). Yours may use what's left above
   // the buttons, and your piles give way to counts when they would leave no room.
