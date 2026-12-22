@@ -89,6 +89,29 @@ export function foldsLands(cards: CardDto[], selectable?: Set<number>, open = fa
 }
 const PILE_SHOWN = 3 // newest cards of a graveyard/exile kept as anchors, so arrivals and departures fly
 
+const ATTACH_SHOWN = 2 // attachments drawn behind their host; the last one says how many more there are
+const ATTACH_STEP = 0.13 // how much of each sticks out above it, as a share of the card's height
+const attached = (host: CardDto, cards: Record<number, CardDto>) => host.attachmentIds.filter((a) => cards[a]?.zone === 'battlefield')
+
+/** Puts a card's auras and equipment behind it, their tops showing above it. */
+function tuck(host: CardDto, at: { x: number; y: number; w: number; z: number; edge: 'top' | 'bottom' }, cards: Record<number, CardDto>, put: (id: number, p: Placement) => void) {
+  const atts = attached(host, cards)
+  atts.forEach((a, i) => {
+    const k = Math.min(i, ATTACH_SHOWN - 1)
+    put(a, {
+      kind: 'attach',
+      x: at.x,
+      y: at.y - (k + 1) * at.w * CARD_RATIO * ATTACH_STEP,
+      w: at.w,
+      rot: 0,
+      z: at.z - 1 - k,
+      edge: at.edge,
+      opacity: i < ATTACH_SHOWN ? undefined : 0,
+      more: i === Math.min(atts.length, ATTACH_SHOWN) - 1 && atts.length > ATTACH_SHOWN ? atts.length - ATTACH_SHOWN : undefined,
+    })
+  })
+}
+
 function paintSide(
   s: SideLayout,
   felt: Region,
@@ -127,34 +150,19 @@ function paintSide(
       label: t.pile?.tapped ? `${t.pile.tapped} tapped` : undefined,
       pile: t.pile ? true : undefined,
     })
-    const atts = t.top.attachmentIds.filter((a) => cards[a]?.zone === 'battlefield')
-    const th = t.w * CARD_RATIO
-    atts.forEach((a, i) => {
-      const k = Math.min(i, 1)
-      put(a, {
-        kind: 'attach',
-        x,
-        y: y - (k + 1) * th * 0.13,
-        w: t.w,
-        rot: 0,
-        z: z - 1 - k,
-        edge,
-        opacity: i < 2 ? undefined : 0,
-        more: i === Math.min(atts.length, 2) - 1 && atts.length > 2 ? atts.length - 2 : undefined,
-      })
-    })
+    tuck(t.top, { x, y, w: t.w, z, edge }, cards, put)
   }
 }
 
 /**
  * The largest cards that fit these fights in W x H. `units` is how many cards wide each fight is (attacker,
- * blockers and free spots). Fights stack in rows and wrap into another column when the rows get too short; when
+ * blockers and free spots); `tall` is a row's height in card heights (attachments stick out above). Fights stack in rows and wrap into another column when the rows get too short; when
  * the cards would be too narrow, fewer columns are tried, and at the smallest size the cards of a row overlap.
  */
-function fitFights(units: number[], W: number, H: number) {
+function fitFights(units: number[], tall: number, W: number, H: number) {
   const n = units.length
   let most = 1
-  while (most < n && H / Math.ceil(n / most) < ENGAGE_MIN_H) most++
+  while (most < n && H / Math.ceil(n / most) / tall < ENGAGE_MIN_H) most++
   let best: { cols: number; perCol: number; w: number; step: number; sep: number } | null = null
   for (let cols = most; cols >= 1; cols--) {
     const perCol = Math.ceil(n / cols)
@@ -162,9 +170,9 @@ function fitFights(units: number[], W: number, H: number) {
     const cells = widest.reduce((a, b) => a + b, 0)
     const steps = cells - widest.length
     const seps = widest.length - 1
-    const tall = Math.min((H / perCol - (perCol > 1 ? ENGAGE_GAP : 0)) / CARD_RATIO, ENGAGE_MAX_W)
+    const high = Math.min((H / perCol - (perCol > 1 ? ENGAGE_GAP : 0)) / CARD_RATIO / tall, ENGAGE_MAX_W)
     const wide = (W - seps * 3 * ENGAGE_GAP - steps * ENGAGE_GAP) / cells
-    const w = Math.min(tall, Math.max(wide, ENGAGE_MIN_W))
+    const w = Math.min(high, Math.max(wide, ENGAGE_MIN_W))
     const overlaps = wide < w
     const sep = overlaps ? ENGAGE_GAP : 3 * ENGAGE_GAP
     const step = overlaps ? Math.min(w + ENGAGE_GAP, (W - seps * sep - widest.length * w) / Math.max(1, steps)) : w + ENGAGE_GAP
@@ -222,8 +230,10 @@ function engage(
   const pad = ENGAGE_PAD
   const gap = ENGAGE_GAP
   const n = fights.length
-  const { cols, perCol, w, step, sep } = fitFights(units, field.w - 2 * pad - homeWidth(row.filter((c) => !used.has(c.id)), field, input.highlighted), field.h - 2 * pad)
+  const lift = ATTACH_STEP * Math.min(ATTACH_SHOWN, Math.max(...fights.flatMap((f) => [f.g, ...f.blockers]).map((g) => attached(g.top, input.cards).length)))
+  const { cols, perCol, w, step, sep } = fitFights(units, 1 + lift, field.w - 2 * pad - homeWidth(row.filter((c) => !used.has(c.id)), field, input.highlighted), field.h - 2 * pad)
   const cardH = w * CARD_RATIO
+  const rowH = cardH * (1 + lift) + gap
   // The band and the seat's banner already say which player is attacked.
   const tagOf = (g: Group) => {
     const d = combat.bands.find((b) => b.attackerIds.includes(g.ids[0]))?.defender
@@ -235,12 +245,17 @@ function engage(
   for (let c = 0; c < cols; c++) {
     fights.slice(c * perCol, (c + 1) * perCol).forEach((f, r) => {
       const { g, blockers } = f
-      const y = field.y + pad + r * (cardH + gap)
+      const y = field.y + pad + r * rowH + cardH * lift
       const laneW = w + (units[c * perCol + r] - 1) * step
       const ax = right - laneW
       const head = g.ids[0]
-      put(head, { kind: 'field', x: ax, y, w, rot: 0, z: z++, edge: 'bottom', ...stackOf(g), tag: tagOf(g) })
-      blockers.forEach((b, k) => put(b.ids[0], { kind: 'field', x: ax + (k + 1) * step, y, w, rot: 0, z: z++, edge: 'top', ...stackOf(b) }))
+      const stand = (b: Group, x: number, edge: 'top' | 'bottom', tag?: string) => {
+        put(b.ids[0], { kind: 'field', x, y, w, rot: 0, z, edge, ...stackOf(b), tag })
+        tuck(b.top, { x, y, w, z, edge }, input.cards, put)
+        z += 1 + ATTACH_SHOWN
+      }
+      stand(g, ax, 'bottom', tagOf(g))
+      blockers.forEach((b, k) => stand(b, ax + (k + 1) * step, 'top'))
       regions[`lane:col:${head}`] = { x: ax, y, w: laneW, h: cardH }
       const spots = free(f)
       if (spots) regions[`slot:${head}`] = { x: ax + (blockers.length + 1) * step, y, w: w + (spots - 1) * step, h: cardH }
@@ -250,7 +265,7 @@ function engage(
   }
   const rows = Math.min(n, perCol)
   const x = left - pad
-  regions[`engage:${defender}`] = { x, y: field.y, w: field.x + field.w - x, h: 2 * pad + rows * cardH + (rows - 1) * gap }
+  regions[`engage:${defender}`] = { x, y: field.y, w: field.x + field.w - x, h: 2 * pad + rows * rowH - gap }
   return used
 }
 
@@ -286,6 +301,7 @@ function placeBands(
   // over that player's own creatures in the defender's band, which takes the extra height.
   const incoming = new Map<number, CardDto[]>()
   const moved = new Set<number>()
+  const worn = new Set<number>() // auras and equipment on the cards in a fight: they go with them, whoever controls them
   if (combat && input.combat) {
     for (const b of input.combat.bands) {
       const d = b.defender
@@ -296,7 +312,9 @@ function placeBands(
         if (!c || moved.has(a)) continue
         moved.add(a)
         incoming.set(owner, [...(incoming.get(owner) ?? []), c])
+        for (const id of c.attachmentIds) worn.add(id)
       }
+      for (const id of [...b.blockerIds, ...b.plannedBlockerIds]) if (cards[id]?.controllerId === owner) for (const a of cards[id].attachmentIds) worn.add(a)
     }
   }
   const duel = order.length <= 2
@@ -332,7 +350,7 @@ function placeBands(
 
   for (const band of bands) {
     const mine = band.id === meId
-    const row = unfolded(players[band.id], band.ribbon).filter((c) => !moved.has(c.id))
+    const row = unfolded(players[band.id], band.ribbon).filter((c) => !moved.has(c.id) && !worn.has(c.id))
     const attackers = incoming.get(band.id)
     const lane = combat ? { y: band.field.y, h: band.field.h } : null
     if (attackers?.length && input.combat) {
