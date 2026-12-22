@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+
+import { afterEach, describe, expect, it } from 'vitest'
+import { setSendTap } from '../net'
+import type { BlockersAssist, ClientMessage, CombatDto } from '../protocol'
+import { useForge } from '../store'
+import { LAYOUTS } from '../table/layouts'
+import { BlockSlots } from './CombatArena'
+import { basic, buildTable, creature, many, player } from './fixtures/factory'
+
+;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+// The block slots beside attackers coming at you: their words come from the engine's assists.
+
+const initial = useForge.getState()
+let root: Root
+let host: HTMLDivElement
+let sent: ClientMessage[]
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  setSendTap(null)
+})
+
+type Entry = Partial<BlockersAssist['attackers'][0]>
+function slots(entry: Entry, { n = 1, damage = 3, blocked = 0, keywords = [] as string[], focus = false } = {}) {
+  const attackers = many(n, () => creature('Hill Giant', '{3}{R}', 'R', 'Giant', 3, 3, '', keywords))
+  const mine = many(2, () => creature('Bear', '{1}{G}', 'G', 'Bear', 2, 2))
+  const t = buildTable([
+    { player: player({ id: 1, name: 'You' }), battlefield: [basic('Forest'), ...mine] },
+    { player: player({ id: 2, name: 'Ann' }), battlefield: [basic('Mountain'), ...attackers] },
+  ])
+  const combat: CombatDto = { bands: attackers.map((a) => ({ attackerIds: [a.id], defender: { kind: 'player', id: 1 }, blockerIds: [], plannedBlockerIds: mine.slice(0, blocked).map((c) => c.id) })) }
+  const game = { turn: 3, phase: 'COMBAT_DECLARE_BLOCKERS' as const, activePlayerId: 2, priorityPlayerId: 1, localPlayerIds: [1], gameOver: false, winner: null, log: [] }
+  const highlighted = new Set(focus ? [`card:${attackers[0].id}`] : [])
+  const layout = LAYOUTS.combat({ mode: 'combat', viewport: { w: 1440, h: 900 }, meId: 1, focusId: 2, ...t, game, combat, highlighted, stack: [] })
+  useForge.setState({
+    ...initial, ...t, game, combat, highlighted,
+    blockersAssist: { attackers: attackers.map((a) => ({ attackerId: a.id, canBlock: mine.map((c) => c.id), cannotBlock: [], minBlockers: 1, ...entry })) },
+    combatAssist: { attackers: attackers.map((a) => ({ id: a.id, dies: false, damage })), blockers: [], players: [] },
+  }, true)
+  sent = []
+  setSendTap((m) => { sent.push(m) })
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  act(() => root.render(<BlockSlots layout={layout} />))
+  return { attackers, text: [...host.querySelectorAll('button')].map((b) => b.textContent) }
+}
+
+describe('block slots', () => {
+  it('say Block and what gets through otherwise, and click the attacker', () => {
+    const { attackers, text } = slots({})
+    expect(text).toEqual(['Blockelse 3 to you'])
+    act(() => host.querySelector('button')!.click())
+    expect(sent).toEqual([{ t: 'selectCard', cardId: attackers[0].id, shift: false, button: 1 }])
+  })
+
+  it('one slot stands for a group of identical attackers, with their damage together', () => {
+    expect(slots({}, { n: 4 }).text).toEqual(['Blockelse 12 to you'])
+  })
+
+  it('teach the attacker’s own rule before a bare "Block"', () => {
+    expect(slots({ cannotBlock: [{ id: 1, reason: 'Flying: needs flying or reach' }] }).text).toEqual(['Flying · needs flying or reachelse 3 to you'])
+    act(() => root.unmount())
+    host.remove()
+    expect(slots({ canBlock: [], cannotBlock: [{ id: 1, reason: "Can't block" }] }).text).toEqual(["Can't blockelse 3 to you"])
+  })
+
+  it('a menace attacker has two, and keeps the second until it has both blockers', () => {
+    expect(slots({ minBlockers: 2 }, { keywords: ['menace'] }).text).toEqual(['Blockelse 3 to you', 'Menace · needs a second blocker'])
+    act(() => root.unmount())
+    host.remove()
+    expect(slots({ minBlockers: 2 }, { keywords: ['menace'], blocked: 1 }).text).toEqual(['Menace · needs a second blocker'])
+  })
+
+  it('go once the attacker is blocked', () => {
+    expect(slots({}, { blocked: 1 }).text).toEqual([])
+  })
+
+  it('ask for the creature once the attacker is chosen', () => {
+    slots({}, { focus: true })
+    expect(host.querySelector('button')!.title).toBe('Now choose a creature to block with')
+  })
+})
