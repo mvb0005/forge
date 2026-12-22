@@ -74,7 +74,7 @@ describe('a seat', () => {
     const more = [...host.querySelectorAll('button')].find((b) => b.textContent === '+3')!
     act(() => more.click())
     const list = document.querySelector('[data-facts]')!.textContent
-    for (const f of ['Talrand14', 'Omnath9', 'Kenrith6', 'xperience2']) expect(list).toContain(f)
+    for (const f of ['Talrand: commander damage14', 'Omnath: commander damage9', 'Kenrith: commander damage6', 'xperience2']) expect(list).toContain(f)
   })
 
   it('closes that list on Escape, which then doesn’t reach Cancel or End Turn, and on a click elsewhere', () => {

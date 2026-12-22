@@ -127,7 +127,7 @@ function playerFacts(p: PlayerDto, hits: CommanderHit[], mana: number | null): F
   const out: (Fact & { near: number })[] = []
   if (p.poison > 0) out.push({ key: 'poison', label: 'Poison', n: p.poison, danger: true, near: p.poison / 10 })
   hits.forEach((h, i) => {
-    if (h.amount > 0) out.push({ key: `cmd:${i}`, label: h.name, n: h.amount, danger: true, title: `Commander damage from ${h.name}`, near: h.amount / 21 })
+    if (h.amount > 0) out.push({ key: `cmd:${i}`, label: h.name, n: h.amount, danger: true, title: `${h.name}: commander damage`, near: h.amount / 21 })
   })
   out.sort((a, b) => b.near - a.near)
   for (const [k, n] of Object.entries(p.counters)) {
@@ -315,7 +315,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
         </div>
         <SeatZones player={p} isMe={isMe} piles={isMe && tall} />
         {facts.length > 0 && (
-          <FactChips facts={facts} shown={fitChips(facts.map((f) => chipWidth(`${f.label} ${f.n}`)), region.w - 8 - 10 - 6 - cmdW, chipRows)} />
+          <FactChips facts={facts} shown={fitChips(facts.map((f) => chipWidth(`${f.label} ${f.n}`)), region.w - 8 - 10 - 6 - cmdW, chipRows)} prefer={isMe ? 'up' : 'down'} />
         )}
         <Pool player={p} isMe={isMe} />
       </div>
@@ -324,7 +324,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
 }
 
 /** The seat's chips: the first `shown`, then "+n", which lists them all. */
-function FactChips({ facts, shown }: { facts: Fact[]; shown: number }) {
+function FactChips({ facts, shown, prefer }: { facts: Fact[]; shown: number; prefer: 'up' | 'down' }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const rest = facts.slice(shown)
@@ -339,7 +339,7 @@ function FactChips({ facts, shown }: { facts: Fact[]; shown: number }) {
       {rest.length > 0 && (
         <button
           type="button"
-          title={rest.map((f) => `${f.title ?? f.label}: ${f.n}`).join('\n')}
+          title={rest.map((f) => `${f.title ?? f.label} ${f.n}`).join('\n')}
           onClick={(e) => {
             e.stopPropagation()
             setOpen(!open)
@@ -349,13 +349,13 @@ function FactChips({ facts, shown }: { facts: Fact[]; shown: number }) {
           +{rest.length}
         </button>
       )}
-      {rest.length > 0 && open && <FactList facts={facts} anchor={root} onClose={() => setOpen(false)} />}
+      {rest.length > 0 && open && <FactList facts={facts} prefer={prefer} anchor={root} onClose={() => setOpen(false)} />}
     </div>
   )
 }
 
 /** Everything the chips say, above the table: in the seat it would be under the cards and the buttons. */
-function FactList({ facts, anchor, onClose }: { facts: Fact[]; anchor: RefObject<HTMLDivElement | null>; onClose: () => void }) {
+function FactList({ facts, prefer, anchor, onClose }: { facts: Fact[]; prefer: 'up' | 'down'; anchor: RefObject<HTMLDivElement | null>; onClose: () => void }) {
   const root = useRef<HTMLDivElement>(null)
   const at = useAnchor(() => anchor.current)
   useEffect(() => {
@@ -375,8 +375,8 @@ function FactList({ facts, anchor, onClose }: { facts: Fact[]; anchor: RefObject
       window.removeEventListener('pointerdown', onDown, true)
     }
   }, [anchor, onClose])
-  const w = 260
-  const p = at && placePopup(at, { w, h: facts.length * 24 + 20 }, { w: window.innerWidth, h: window.innerHeight }, 'down')
+  const w = 270
+  const p = at && placePopup(at, { w, h: facts.length * 24 + 20 }, { w: window.innerWidth, h: window.innerHeight }, prefer)
   return createPortal(
     <div
       ref={root}
