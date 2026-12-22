@@ -318,7 +318,7 @@ function FieldFace({ ids, card, tapped, count, words, label, tag, width = DESIGN
       <CardFrame card={card} width={w} rotate={tapped} highlight={look.highlight} dim={look.dim} verdict={look.verdict} choosingTargets={look.choosingTargets} base={look.base} count={count} words={words} mini={!words} />
       {card.heldExileIds.length > 0 && <HeldExile ids={card.heldExileIds} />}
       {tag && (
-        <span className="lk-title" style={{ position: 'absolute', left: 6, right: 6, top: 8, zIndex: 6, textAlign: 'center', padding: '3px 6px', borderRadius: 4, background: 'var(--lk-ember)', color: '#2c261c', fontWeight: 700, fontSize: 13, lineHeight: '18px', letterSpacing: '0.02em', boxShadow: '0 4px 12px rgb(0 0 0 / .45)' }}>
+        <span className="lk-title" style={{ position: 'absolute', left: 6, right: 6, bottom: 40, zIndex: 6, textAlign: 'center', padding: '3px 6px', borderRadius: 4, background: 'var(--lk-ember)', color: '#2c261c', fontWeight: 700, fontSize: 13, lineHeight: '18px', letterSpacing: '0.02em', boxShadow: '0 4px 12px rgb(0 0 0 / .45)' }}>
           {tag}
         </span>
       )}

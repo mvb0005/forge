@@ -192,7 +192,7 @@ const stackOf = (g: Group) => ({ count: g.ids.length > 1 ? g.ids.length : undefi
  * sized so that every row fits the band beside the defender's other creatures (fitFights). Publishes
  * `engage:<player>` (the fight, for its ring), `lane:col:<attacker>` and `slot:<attacker>` (the free spots where
  * blockers would stand, for the block slots; none once it has enough).
- * Each attacker is tagged with who it is attacking. The row faces the seat, which is the right edge of the band.
+ * An attacker going for a planeswalker is tagged with its name. The row faces the seat, which is the right edge of the band.
  * Returns the defender's cards it placed as blockers.
  */
 function engage(
@@ -224,7 +224,11 @@ function engage(
   const n = fights.length
   const { cols, perCol, w, step, sep } = fitFights(units, field.w - 2 * pad - homeWidth(row.filter((c) => !used.has(c.id)), field, input.highlighted), field.h - 2 * pad)
   const cardH = w * CARD_RATIO
-  const who = input.game.localPlayerIds.includes(defender) ? 'You' : (input.players[defender]?.name ?? 'them')
+  // The band and the seat's banner already say which player is attacked.
+  const tagOf = (g: Group) => {
+    const d = combat.bands.find((b) => b.attackerIds.includes(g.ids[0]))?.defender
+    return d?.kind === 'card' ? `Attacking ${input.cards[d.id]?.name ?? 'a planeswalker'}` : undefined
+  }
   let right = field.x + field.w - pad
   let left = right
   let z = 2000
@@ -235,7 +239,7 @@ function engage(
       const laneW = w + (units[c * perCol + r] - 1) * step
       const ax = right - laneW
       const head = g.ids[0]
-      put(head, { kind: 'field', x: ax, y, w, rot: 0, z: z++, edge: 'bottom', ...stackOf(g), tag: `Attacking ${who}` })
+      put(head, { kind: 'field', x: ax, y, w, rot: 0, z: z++, edge: 'bottom', ...stackOf(g), tag: tagOf(g) })
       blockers.forEach((b, k) => put(b.ids[0], { kind: 'field', x: ax + (k + 1) * step, y, w, rot: 0, z: z++, edge: 'top', ...stackOf(b) }))
       regions[`lane:col:${head}`] = { x: ax, y, w: laneW, h: cardH }
       const spots = free(f)
@@ -396,8 +400,9 @@ function table(input: LayoutInput, combat: boolean): LayoutResult {
 
   const cols = fanout ? placeBands(input, combat, frame, ids, regions, put, unfolded) : null
   if (fanout && input.game.phase === 'COMBAT_DECLARE_ATTACKERS') {
+    const sent = new Set(input.combat?.bands.filter((b) => b.defender).flatMap((b) => b.attackerIds))
     for (const [id, p] of placements) {
-      if (p.kind === 'field' && !p.tag && input.highlighted.has(`card:${id}`)) placements.set(id, { ...p, tag: 'Choose a player' })
+      if (p.kind === 'field' && !sent.has(id) && input.highlighted.has(`card:${id}`)) placements.set(id, { ...p, tag: 'Choose a player' })
     }
   }
   if (!fanout) {
