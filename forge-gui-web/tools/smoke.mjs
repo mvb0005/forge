@@ -415,6 +415,7 @@ function answerAsk(a) {
       value = a.cardIds;
       break;
     default:
+      errors++;
       console.log("unknown ask kind", a.kind);
       value = null;
   }
@@ -706,6 +707,7 @@ ws.onmessage = (ev) => {
       } else if (m.kind === "mana") {
         checkMana(m.mana);
       } else {
+        errors++;
         console.log("unknown assist kind", m.kind);
       }
       break;
@@ -714,6 +716,7 @@ ws.onmessage = (ev) => {
       console.log("ERROR from server:", m.message);
       break;
     default:
+      errors++;
       console.log("unknown message type", m.t);
   }
 };
