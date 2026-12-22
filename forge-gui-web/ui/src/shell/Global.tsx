@@ -84,12 +84,14 @@ export function GameOverModal() {
   }, [over, back, left])
   if (!over) return null
   const won = over.winner != null && local.some((id) => players[id]?.name === over.winner)
-  const headline = over.winner == null ? 'Draw' : local.length === 0 ? 'Game over' : won ? 'Victory' : 'Defeat'
+  // The game ends without a winner when you leave a pod to the bots; that is still a loss, not a draw.
+  const out = over.winner == null && local.some((id) => players[id]?.hasLost) && Object.values(players).some((p) => !p.hasLost)
+  const headline = out ? 'Defeat' : over.winner == null ? 'Draw' : local.length === 0 ? 'Game over' : won ? 'Victory' : 'Defeat'
   return (
     <div className="shell-fade fixed inset-0 z-50 grid place-items-center bg-table/70 p-6 backdrop-blur-sm">
       <div className="shell-in w-full max-w-md lk-plate rounded-2xl p-8 text-center">
-        <div className={`font-title text-5xl font-bold ${over.winner == null ? 'text-ink' : won ? 'text-playable' : 'text-danger'}`}>{headline}</div>
-        <div className="mt-2 text-sm text-ink-dim">{won ? 'You won the game' : over.winner ? `${over.winner} wins the game` : 'Nobody won'}</div>
+        <div className={`font-title text-5xl font-bold ${over.winner == null && !out ? 'text-ink' : won ? 'text-playable' : 'text-danger'}`}>{headline}</div>
+        <div className="mt-2 text-sm text-ink-dim">{won ? 'You won the game' : over.winner ? `${over.winner} wins the game` : out ? 'You lost, and the game ended without a winner' : 'Nobody won'}</div>
         {over.summary && <p className="mt-5 whitespace-pre-line rounded-lg bg-felt px-4 py-3 text-left text-sm text-ink-dim">{over.summary}</p>}
         {back
           ? <a href={back} onClick={(e) => { if (inLobby) { e.preventDefault(); goBack(back) } }} className="mt-6 block w-full"><Btn variant="primary" className="w-full py-2.5" autoFocus>{inLobby ? `Back to the lobby (${left}s)` : 'Back to the tracker'}</Btn></a>
