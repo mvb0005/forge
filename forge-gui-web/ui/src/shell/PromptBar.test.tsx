@@ -54,11 +54,23 @@ const click = (text: string) => {
   act(() => (b.querySelector('input') ?? b).click())
 }
 const press = (key: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) })
+const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(text))!
+/** A real mouse click: it leaves the focus on the button, and counts (`detail`), unlike `click()`. */
+const mouse = (text: string) => act(() => {
+  button(text).focus()
+  button(text).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+})
+/** A key where the focus is. Returns whether the browser's own action (pressing a focused button) is left alone. */
+const pressFocused = (key: string) => {
+  let native = false
+  act(() => { native = (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) })
+  return native
+}
 
 describe('the control panel', () => {
   it('shows the engine’s own labels, each with its key, Cancel above OK', () => {
     buttons('OK', 'End Turn')
-    expect(labels()).toEqual(['Pass until… ▲', 'End TurnEsc', 'OKSpace', 'In response'])
+    expect(labels()).toEqual(['Pass until… ▲', 'End Turn', 'OKSpace', 'In response'])
     buttons('', '', true, true)
     expect(labels().slice(1, 3)).toEqual(['CancelEsc', 'OKSpace'])
   })
@@ -68,8 +80,8 @@ describe('the control panel', () => {
     expect(labels()).toEqual(['Pass until… ▲', 'OK', 'In response'])
   })
 
-  it('Space and Enter press OK, Esc presses Cancel (End Turn too)', () => {
-    buttons('OK', 'End Turn')
+  it('Space and Enter press OK, Esc presses Cancel', () => {
+    buttons('OK', 'Cancel')
     settle()
     press(' ')
     press('Enter')
@@ -77,15 +89,61 @@ describe('the control panel', () => {
     expect(sent.map((m) => m.t)).toEqual(['ok', 'ok', 'cancel'])
   })
 
+  it.each(['', 'Cancel', 'Call Back', 'Undo', 'Undo (2)', 'No', 'Decline'])('Esc presses "%s", which takes back or declines', (label) => {
+    buttons('OK', label)
+    settle()
+    expect(labels()[1]).toBe(`${label || 'Cancel'}Esc`)
+    press('Escape')
+    expect(sent).toEqual([{ t: 'cancel' }])
+  })
+
+  it.each(['Alpha Strike', 'End Turn', 'Mulligan', 'Auto', 'Graveyard', 'Draw'])('Esc leaves "%s" alone: it does something, so it has no key', (label) => {
+    buttons('OK', label)
+    settle()
+    expect(labels()[1]).toBe(label)
+    press('Escape')
+    expect(sent).toEqual([])
+    click(label)
+    expect(sent).toEqual([{ t: 'cancel' }])
+  })
+
+  it.each([' ', 'Enter'])('"%s" is OK after a mouse click on the other button', (key) => {
+    buttons('OK', 'Alpha Strike')
+    settle()
+    mouse('Alpha Strike')
+    buttons('OK', 'Call Back')
+    settle()
+    expect(pressFocused(key)).toBe(false)
+    expect(sent.map((m) => m.t)).toEqual(['cancel', 'ok'])
+  })
+
+  it('on a button reached with Tab, Enter presses that button and Space is still OK', () => {
+    buttons('OK', 'Alpha Strike')
+    settle()
+    act(() => button('Alpha Strike').focus())
+    expect(pressFocused('Enter')).toBe(true)
+    expect(sent).toEqual([])
+    expect(pressFocused(' ')).toBe(false)
+    expect(sent).toEqual([{ t: 'ok' }])
+  })
+
+  it('leaves Space to a focused button while OK is off', () => {
+    buttons('OK', 'Cancel', false)
+    settle()
+    act(() => button('Cancel').focus())
+    expect(pressFocused(' ')).toBe(true)
+    expect(sent).toEqual([])
+  })
+
   it('takes neither clicks nor keys for 450 ms after the question changes', () => {
-    buttons('OK', 'End Turn')
+    buttons('OK', 'Cancel')
     click('OK')
     press(' ')
     press('Escape')
     expect(sent).toEqual([])
     settle()
     click('OK')
-    click('End Turn')
+    click('Cancel')
     expect(sent.map((m) => m.t)).toEqual(['ok', 'cancel'])
   })
 
@@ -122,7 +180,7 @@ describe('the control panel', () => {
 
 describe('pass until…', () => {
   it('sends the choice and closes; Esc closes it without pressing Cancel', () => {
-    buttons('OK', 'End Turn')
+    buttons('OK', 'Cancel')
     settle()
     click('Pass until')
     expect([...host.querySelectorAll('[role=menuitem]')].map((b) => b.textContent)).toEqual(['Until end of turn', 'Until Ann’s end step', 'Until my next turn'])
