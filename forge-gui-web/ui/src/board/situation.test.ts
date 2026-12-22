@@ -2,7 +2,7 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CardDto, GameDto } from '../protocol'
+import type { Ask, CardDto, GameDto } from '../protocol'
 import { useForge, type ForgeState } from '../store'
 import { abilityText, PRIORITY_SETTLE_MS, promptText, threatLine, useHolder, usePrompt, useRespondCountdown } from './situation'
 
@@ -102,14 +102,62 @@ describe('whose move it is', () => {
     expect(offered('Instant')).toEqual({ text: 'Cast a spell, use an ability, or pass', waiting: false, passing: null, stopped: null })
   })
 
-  // A bug, not a choice: usePrompt's /Land/ test holds two backspace characters where \b was meant, so it never matches
-  // and a land in hand reads "Cast a spell". When that is fixed this fails: drop the .fails.
-  it.fails('the prompt offers to play a land when a land is playable', () => {
+  it('the prompt offers to play a land when a land is playable', () => {
     expect(offered('Basic Land — Forest').text).toBe('Play a land, use an ability, or pass')
   })
 
   it('names who you wait for when nothing is asked of you', () => {
     expect(watch(usePrompt, { game: game(2), buttons: off }).now).toMatchObject({ text: 'Waiting for Ann…', waiting: true })
+  })
+
+  const asks = (message: string, more: Partial<ForgeState> = {}) => watch(usePrompt, { game: game(1), buttons: on, prompt: { playerId: 1, message, cardId: null }, ...more })
+  const bolt = 'Lightning Bolt (12) - Lightning Bolt deals 3 damage to any target. \n\nSelect any target'
+
+  it('says the instruction, not the card text the engine puts before it', () => {
+    expect(asks(bolt).now).toMatchObject({ text: 'Select any target', waiting: false })
+  })
+
+  it('keeps the instruction when the engine turns a click down, and says why', () => {
+    const got = asks(bolt)
+    const say = (message: string) => act(() => useForge.setState({ prompt: { playerId: 1, message, cardId: null } }))
+    say('Lightning Bolt (12) - Cannot target this player (Hexproof? Protection? Restrictions?).')
+    expect(got.now.text).toBe('Select any target · Cannot target this player (Hexproof? Protection? Restrictions?).')
+    say('Lightning Bolt (12) - The selected card is not a player.')
+    expect(got.now.text).toBe('Select any target · The selected card is not a player.')
+    say(bolt)
+    expect(got.now.text).toBe('Select any target')
+  })
+
+  it('shows a refusal by itself when it came before we did (a reconnect)', () => {
+    expect(asks('Lightning Bolt (12) - Cannot target this player - already lost.').now.text).toContain('Cannot target this player - already lost.')
+  })
+
+  it('an open dialog is your decision, whoever the engine last waited for', () => {
+    const ask = { t: 'ask', id: 1, kind: 'choose', title: 'You activated Boros Charm - Choose a mode', message: '', min: 1, max: 1, items: [], selected: [] } as Ask
+    const waits = { buttons: off, prompt: { playerId: 1, message: 'Waiting for Ann...', cardId: null } }
+    expect(watch(usePrompt, { game: game(2), ...waits, ask }).now).toMatchObject({ text: 'Choose a mode', waiting: false })
+    unmount()
+    expect(asks('Priority: You', { ask, buttons: off, autopass: yielding }).now).toMatchObject({ text: 'Choose a mode', waiting: false, passing: null })
+  })
+
+  it('waits for the player who has priority now, not the one the engine named a while ago', () => {
+    const players = { 1: { id: 1, name: 'You' }, 2: { id: 2, name: 'Ann' }, 3: { id: 3, name: 'Bo' } } as never
+    const prompt = { playerId: 1, message: 'Waiting for Bo...', cardId: null }
+    expect(watch(usePrompt, { game: game(2), buttons: off, players, prompt }).now).toMatchObject({ text: 'Waiting for Ann…', waiting: true })
+    unmount()
+    expect(watch(usePrompt, { game: game(1), buttons: off, players, prompt }).now).toMatchObject({ text: 'Waiting for Bo…', waiting: true })
+    unmount()
+    expect(watch(usePrompt, { game: game(2), buttons: off, players, prompt: { ...prompt, message: 'Priority: You' } }).now).toMatchObject({ text: 'Waiting for Ann…', waiting: true })
+  })
+
+  it('words an opponent’s revealed cards as a reveal', () => {
+    const reveal = (names: string[]) => ({ key: 1, title: '', cardIds: [], ownerId: 2, after: null, cards: names.map((name) => ({ name })) }) as unknown as ForgeState['reveal']
+    const looking = "Looking at cards in Ann's hand"
+    expect(asks(looking, { reveal: reveal(['Swamp']) }).now.text).toBe('Ann reveals Swamp')
+    unmount()
+    expect(asks(looking, { reveal: reveal(['Swamp', 'Shock', 'Duress', 'Opt']) }).now.text).toBe('Ann reveals 4 cards from their hand')
+    unmount()
+    expect(asks("Looking at cards in Chris' hand", { reveal: reveal(['Swamp']) }).now.text).toBe('Chris reveals cards from their hand')
   })
 
   it('a running yield speaks for itself, except over a real question', () => {
