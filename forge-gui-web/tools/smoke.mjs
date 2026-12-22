@@ -23,6 +23,7 @@
 // the `mana` assist are checked for shape whenever they arrive.
 import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
+import { endMatch, exit, onCrash } from "./finish.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
@@ -334,11 +335,16 @@ const [joinId, joinTicket] = join ? join.split(":") : [];
 const startRes = join ? { status: 201, body: { matchId: joinId, seats: [{ ticket: joinTicket }] } } : await control("POST", "/match", matchSpec());
 if (startRes.status !== 201) {
   console.log(`control: POST /match refused (${startRes.status}): ${startRes.body.error}`);
-  process.exit(1);
+  await exit(1);
 }
 const mySeat = startRes.body.seats.find((s) => s.ticket);
 if (!join) console.log(`control: match ${startRes.body.matchId}, seats ${startRes.body.seats.map((s) => `${s.name} (${s.kind})`).join(", ")}`);
 started = true;
+async function cleanUp() {
+  if (!join) await endMatch(controlPort, startRes.body.matchId);
+  try { ws.close(); } catch {}
+}
+onCrash(cleanUp);
 const ws = new WebSocket(join ? `ws://127.0.0.1:${port}/play/table/${joinId}/ws?ticket=${joinTicket}` : `ws://127.0.0.1:${port}/ws?ticket=${mySeat.ticket}`);
 const send = (o) => {
   if (verbose) console.log(">>", JSON.stringify(o).slice(0, 200));
@@ -729,8 +735,8 @@ const timer = setInterval(() => {
   }
   act();
   if (Date.now() - t0 > seconds * 1000) {
-    console.log(`time limit of ${seconds}s reached`);
-    finish(0);
+    console.log(`FAIL: the game wasn't over after ${seconds} s`);
+    finish(1);
   }
   if (started && Date.now() - lastStateAt > 120000) {
     console.log("no state for 120s, giving up");
@@ -772,7 +778,7 @@ function finish(code) {
   console.log(`unknown ids: ${idProblems}, seq gaps: ${seqProblems}, errors: ${errors}`);
   let rc = code;
   if (commander && (!cmdrStartChecked || cmdrProblems > 0)) rc = 1;
-  if (errors > 0 || states === 0 || logProblems > 0 || blockersProblems > 0 || idProblems > 0 || extraProblems > 0) rc = 1;
+  if (errors > 0 || states === 0 || seqProblems > 0 || logProblems > 0 || blockersProblems > 0 || idProblems > 0 || extraProblems > 0) rc = 1;
   if (stateFile && PLAYER_TARGET_EXPECT[stateFile]) {
     console.log(`fixture ${stateFile}: player targets ${playerTargetSeen ? "as expected" : "NOT SEEN"}`);
     if (!playerTargetSeen) rc = 1;
@@ -789,6 +795,5 @@ function finish(code) {
     console.log(`fixture ${stateFile}: no blockers assist arrived`);
     rc = 1;
   }
-  try { ws.close(); } catch {}
-  setTimeout(() => process.exit(rc), 100);
+  cleanUp().then(() => exit(rc));
 }
