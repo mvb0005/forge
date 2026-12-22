@@ -62,7 +62,7 @@ export function usePrompt() {
       const c = s.cards[id]
       if (!c) continue
       if (c.zone === 'battlefield') ability = true
-      else if (/Land/.test(c.typeLine)) land = true
+      else if (/\bLand\b/.test(c.typeLine)) land = true
       else spell = true
     }
     return `${+land}${+spell}${+ability}`
