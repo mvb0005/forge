@@ -140,7 +140,8 @@ node forge-gui-web/tools/run-tests.mjs --port 7777 --control-port 7790 [--ui URL
 
 `run-tests.mjs` runs the tools below one after another, ends a match one leaves behind, prints one table and exits
 non-zero if anything failed. It retries nothing. A server keeps memory of every match it played, so a pod that has
-run about 100 of them runs out (a game then stops with "no state for 120s"): bring it up again now and then. `--quick` leaves out the full random game (0.5 to 4 minutes). Each
+run about 100 of them runs out (a game then stops with "no state for 120s"): bring it up again now and then. `--quick` leaves out the full
+random game (0.5 to 6 minutes; the rest take about 2). Each
 tool also runs alone, with `--port` and `--control-port`:
 
 | Tool | What it checks |

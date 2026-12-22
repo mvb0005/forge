@@ -2,7 +2,7 @@
 // retried, so a flaky failure shows.
 // usage: node tools/run-tests.mjs --pod [--quick]                      this branch's dev pod (tools/dev.mjs up)
 //        node tools/run-tests.mjs --port 7777 --control-port 7790 [--ui http://127.0.0.1:5173/] [--quick] [--logs DIR]
-//   --quick   without the full random game (that one takes 0.5 to 4 minutes)
+//   --quick   without the full random game (that one takes 0.5 to 6 minutes, the rest about 2)
 //   --logs    keep each tool's output there (default: a new temp folder); a failed tool's output is printed as well.
 //             The full game's messages are there too (full-game.jsonl), since its decks are random
 // KNOWN in the summary counts bugs the tools know of and don't fail on (tools/protocol.mjs names them): look at them.
