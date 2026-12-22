@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.function.Function;
 
 import org.testng.annotations.BeforeClass;
@@ -211,5 +212,79 @@ public class WebGuiGameTest {
         JsonObject top = t.last("state").getAsJsonArray("stack").get(0).getAsJsonObject();
         assertNotNull(top.get("targetStackIds"), top.toString());
         assertEquals(top.getAsJsonArray("targetStackIds").toString(), "[" + boltItem + "]");
+    }
+
+    // ------------------------------------------------------------------ the end of the game
+
+    private static JsonObject client(String t) {
+        JsonObject m = new JsonObject();
+        m.addProperty("t", t);
+        return m;
+    }
+
+    /** The game thread asks this seat for an input that is already answered: a decision point, and nothing waits. */
+    private static void decision(Table t) {
+        onGameThread(() -> {
+            try {
+                t.session.awaitInput(new CountDownLatch(0));
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    @Test
+    public void concedingWithSeveralBotsLeftHasNoWinner() {
+        Table t = new Table(3);
+        t.session.onClientMessage(client("concede"));
+        decision(t); // the game thread concedes at its next wait for the seat
+        assertTrue(t.game.isGameOver());
+        t.session.finishGame();
+        JsonObject over = t.last("gameOver");
+        String summary = "The game ended on turn " + t.game.getPhaseHandler().getTurn() + " without a winner";
+        assertTrue(over.get("winner").isJsonNull(), over.toString());
+        assertEquals(over.get("summary").getAsString(), summary);
+        JsonObject result = t.session.outcome();
+        assertFalse(result.has("winner"), result.toString());
+        assertEquals(result.get("summary").getAsString(), summary);
+        assertTrue(t.last("state").getAsJsonObject("game").get("winner").isJsonNull());
+    }
+
+    @Test
+    public void aDuelConcededIsWonByTheOther() {
+        Table t = new Table(2);
+        t.session.onClientMessage(client("concede"));
+        decision(t);
+        t.session.finishGame();
+        JsonObject over = t.last("gameOver");
+        assertEquals(over.get("winner").getAsString(), "Ann");
+        assertEquals(over.get("summary").getAsString(), "Ann won on turn " + t.game.getPhaseHandler().getTurn());
+        assertEquals(t.session.outcome().get("winner").getAsString(), "Ann");
+    }
+
+    @Test
+    public void theWinnerIsNamedEvenWhileTheViewsAreFrozen() {
+        // the engine holds back view changes while it checks state-based actions, on another thread than the concede's
+        Table t = new Table(2);
+        t.game.getTracker().freeze();
+        t.session.onClientMessage(client("concede"));
+        decision(t);
+        t.session.finishGame();
+        assertEquals(t.last("gameOver").get("winner").getAsString(), "Ann");
+        assertEquals(t.session.outcome().get("winner").getAsString(), "Ann");
+    }
+
+    @Test
+    public void aDrawIsADraw() {
+        Table t = new Table(2);
+        onGameThread(() -> {
+            t.me.intentionalDraw();
+            t.ann.intentionalDraw();
+            t.game.getAction().checkGameOverCondition();
+        });
+        t.session.finishGame();
+        JsonObject over = t.last("gameOver");
+        assertTrue(over.get("winner").isJsonNull(), over.toString());
+        assertEquals(over.get("summary").getAsString(), "The game is a draw");
     }
 }
