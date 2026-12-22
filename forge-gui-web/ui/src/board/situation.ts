@@ -59,7 +59,7 @@ export type PromptParts = {
 }
 
 /** Card names as the engine prints them, without their ids ("Mountain (14)"); a player's name may end the same way. */
-function bare(text: string, players: string[]) {
+export function bare(text: string, players: string[]) {
   return text.replace(/ \(\d+\)/g, (id, at: number) => (players.some((p) => p.endsWith(id) && text.slice(0, at + id.length).endsWith(p)) ? id : ''))
 }
 

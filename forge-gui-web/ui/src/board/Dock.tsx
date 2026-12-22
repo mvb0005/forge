@@ -1,19 +1,11 @@
-import { useRef, useState } from 'react'
-import type { CardDto, EntityRef, StackItemDto } from '../protocol'
-import { CARD_RATIO } from './layout'
-import { useSize } from './useSize'
-import { CardImage } from './CardImage'
-import { Icon, MARK_GLYPH } from '../look/glyphs'
-import { usePeek } from '../popover/usePeek'
-import { useBoardUi } from './uiStore'
-import { Face } from './Face'
-import { useSeatColors } from './Seat'
+import { useState } from 'react'
 import { useForge } from '../store'
 import { MoreTime } from './Callouts'
-import { abilityText, useHolder, usePrompt, useRespondCountdown, useThreatLine } from './situation'
+import { useHolder, usePrompt, useRespondCountdown, useThreatLine } from './situation'
 import { ThreatNote } from '../shell/PromptBar'
 import { columnHeights } from './column'
 import { combatStory, type CombatMemo } from './combatStory'
+import { StackList } from './Stack'
 import { PhaseGems } from '../look/PhaseGems'
 import { isCombat, stepWords, turnOf } from '../look/phase'
 
@@ -185,151 +177,6 @@ export function CombatStrip({ short = false }: { short?: boolean }) {
       {rest.map((l) => (
         <div key={l} style={{ marginTop: 2, fontSize: 12.5, lineHeight: 1.35, color: l.includes('lethal') ? 'var(--lk-ember-light)' : 'var(--lk-parchment-dim)', fontVariantNumeric: 'tabular-nums' }}>{l}</div>
       ))}
-    </div>
-  )
-}
-
-function StackList() {
-  const stack = useForge((s) => s.stack)
-  const ref = useRef<HTMLDivElement>(null)
-  const { W, H } = useSize(ref)
-  // The top item's card is as big as the half allows: the column's width, or the height left after the
-  // headings and its targets (each target chip about 42px).
-  const targets = stack[0]?.targets.length ?? 0
-  const fit = { w: W - 24, h: H - 92 - (targets ? 26 + 42 * targets : 0) }
-  return (
-    <div ref={ref} style={{ minHeight: 0, flex: '1 1 auto', display: 'flex', flexDirection: 'column' }}>
-      <div className="lk-title" style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6 }}>
-        <span style={{ fontWeight: 700, fontSize: 15 }}>The stack</span>
-        <span style={{ fontSize: 11.5, color: 'var(--lk-parchment-mute)' }}>{stack.length ? 'top resolves first' : 'empty · nothing to resolve'}</span>
-      </div>
-      {stack.length ? (
-        <div className="bf-scroll" style={{ overflowY: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 8, paddingRight: 2 }}>
-          {stack.map((item, i) => <StackItem key={item.id} item={item} next={i === 0} fit={fit} />)}
-        </div>
-      ) : (
-        <div style={{ padding: '8px 6px', borderRadius: 5, border: '1px dashed var(--lk-metal-faint)', fontSize: 12.5, color: 'var(--lk-parchment-mute)' }}>
-          Spells and abilities will pile here. The top one resolves first.
-        </div>
-      )}
-    </div>
-  )
-}
-
-function StackItem({ item, next, fit }: { item: StackItemDto; next: boolean; fit: { w: number; h: number } }) {
-  const source = useForge((s) => (item.sourceCardId != null ? s.cards[item.sourceCardId] : undefined))
-  const peek = usePeek({ kind: 'card', id: item.sourceCardId ?? -1 })
-  const who = useForge((s) => (item.activatorId == null ? '' : s.game?.localPlayerIds.includes(item.activatorId) ? 'You' : s.players[item.activatorId]?.name ?? ''))
-  const hovered = useBoardUi((s) => s.hoverStackId === item.id)
-  const setHoverStack = useBoardUi((s) => s.setHoverStack)
-  const kind = item.isTrigger ? 'Trigger' : item.isAbility ? 'Ability' : 'Spell'
-  const tone = item.isTrigger ? 'var(--lk-gold)' : item.isAbility ? 'var(--lk-frost)' : 'var(--lk-parchment)'
-  const { text } = abilityText(item.text, source?.name)
-  return (
-    <div
-      data-entity={`stack:${item.id}`}
-      onMouseEnter={() => setHoverStack(item.id)}
-      onMouseLeave={() => setHoverStack(null)}
-      style={{
-        flex: 'none', padding: '8px 10px 9px', borderRadius: 6, background: 'linear-gradient(var(--lk-plate-top), var(--lk-ink-2))',
-        boxShadow: `inset 0 0 0 1.5px ${hovered ? 'var(--lk-gold)' : next ? 'var(--lk-metal)' : 'var(--lk-metal-line)'}`,
-      }}
-    >
-      <div className="lk-label" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, letterSpacing: '0.06em', textTransform: 'uppercase', color: tone }}>
-        {item.isTrigger && <Icon g={MARK_GLYPH.trigger} size={11} color={tone} />}
-        <span style={{ fontWeight: 700 }}>{kind}</span>
-        {who && <span style={{ color: 'var(--lk-parchment-dim)', textTransform: 'none', letterSpacing: 0 }}>· {who}</span>}
-        {next && <span style={{ marginLeft: 'auto', color: 'var(--lk-parchment-mute)', textTransform: 'none', letterSpacing: 0 }}>resolves next</span>}
-      </div>
-      {next && source ? (
-        <TopCard card={source} peek={peek} fit={fit} text={item.isAbility || item.isTrigger ? text : ''} />
-      ) : (
-      <div style={{ display: 'flex', gap: 9, marginTop: 6, alignItems: 'flex-start' }}>
-        <div {...(source ? peek : {})} style={{ flex: 'none', width: 46, overflow: 'hidden', borderRadius: 4, cursor: source ? 'help' : undefined, boxShadow: '0 0 0 1px var(--lk-metal-line)' }}>
-          {source ? <CardImage card={source} width={46} bare /> : <div style={{ width: 46, height: 64, background: 'var(--lk-ink-3)' }} />}
-        </div>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="lk-title" style={{ fontWeight: 700, fontSize: 14.5, lineHeight: 1.15, color: 'var(--lk-parchment)' }}>{source?.name ?? 'Ability'}</div>
-          {source?.typeLine && <div style={{ fontSize: 11.5, color: 'var(--lk-parchment-mute)', marginTop: 1 }}>{source.typeLine}</div>}
-          {text && <div style={{ marginTop: 5, fontSize: 12.5, lineHeight: 1.4, color: 'var(--lk-parchment-dim)', whiteSpace: 'pre-line' }}>{text}</div>}
-        </div>
-      </div>
-      )}
-      <Targets refs={item.targets} />
-    </div>
-  )
-}
-
-/** The top of the stack: its whole card, centred, and an ability's or trigger's own words under it. */
-function TopCard({ card, peek, fit, text }: { card: CardDto; peek: ReturnType<typeof usePeek>; fit: { w: number; h: number }; text: string }) {
-  const width = Math.max(96, Math.floor(Math.min(fit.w, fit.h / CARD_RATIO)))
-  return (
-    <div style={{ marginTop: 7 }}>
-      <div {...peek} style={{ width, margin: '0 auto', cursor: 'help', borderRadius: width * 0.05, boxShadow: '0 0 0 1px var(--lk-metal), 0 6px 22px rgb(0 0 0 / .55)' }}>
-        <CardImage card={card} width={width} />
-      </div>
-      {text && <div style={{ marginTop: 6, fontSize: 12.5, lineHeight: 1.4, color: 'var(--lk-parchment-dim)', whiteSpace: 'pre-line' }}>{text}</div>}
-    </div>
-  )
-}
-
-function Targets({ refs }: { refs: EntityRef[] }) {
-  if (!refs.length) {
-    return <div style={{ marginTop: 6, fontSize: 12, color: 'var(--lk-parchment-mute)' }}>No targets</div>
-  }
-  return (
-    <div style={{ marginTop: 8 }}>
-      <div className="lk-label" style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'var(--lk-ember-light)', marginBottom: 5 }}>
-        {refs.length === 1 ? 'Target' : `Targets · ${refs.length}`}
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-        {refs.map((t, i) => <TargetChip key={`${t.kind}:${t.id}:${i}`} entity={t} />)}
-      </div>
-    </div>
-  )
-}
-
-function TargetChip({ entity }: { entity: EntityRef }) {
-  if (entity.kind === 'player') return <PlayerChip id={entity.id} />
-  return <CardChip id={entity.id} />
-}
-
-function CardChip({ id }: { id: number }) {
-  const card = useForge((s) => s.cards[id] as CardDto | undefined)
-  const peek = usePeek({ kind: 'card', id })
-  const ctl = useForge((s) => {
-    const c = s.cards[id]
-    if (!c) return ''
-    return s.game?.localPlayerIds.includes(c.controllerId) ? 'you' : s.players[c.controllerId]?.name ?? ''
-  })
-  if (!card) {
-    return <div style={{ fontSize: 12.5, color: 'var(--lk-parchment-dim)' }}>Unknown card</div>
-  }
-  return (
-    <div {...peek} data-ghost="" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 6px', borderRadius: 4, background: 'rgb(10 8 6 / .45)', boxShadow: 'inset 0 0 0 1px var(--lk-ember-line)', cursor: 'help' }}>
-      <div style={{ flex: 'none', width: 28, overflow: 'hidden', borderRadius: 3 }}>
-        <CardImage card={card} width={28} bare />
-      </div>
-      <div style={{ minWidth: 0 }}>
-        <div className="lk-title" style={{ fontWeight: 700, fontSize: 13, lineHeight: 1.15, color: 'var(--lk-parchment)' }}>{card.name}</div>
-        <div style={{ fontSize: 11, color: 'var(--lk-parchment-mute)' }}>{[card.power != null ? `${card.power}/${card.toughness}` : null, ctl && `controlled by ${ctl}`].filter(Boolean).join(' · ')}</div>
-      </div>
-    </div>
-  )
-}
-
-function PlayerChip({ id }: { id: number }) {
-  const player = useForge((s) => s.players[id])
-  const mine = useForge((s) => !!s.game?.localPlayerIds.includes(id))
-  const colors = useSeatColors(player)
-  const peek = usePeek({ kind: 'player', id })
-  if (!player) return <div style={{ fontSize: 12.5, color: 'var(--lk-parchment-dim)' }}>Unknown player</div>
-  return (
-    <div {...peek} data-ghost="" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 6px', borderRadius: 4, background: 'rgb(10 8 6 / .45)', boxShadow: 'inset 0 0 0 1px var(--lk-ember-line)', cursor: 'help' }}>
-      <Face player={player} colors={colors} size={28} />
-      <div className="lk-title" style={{ fontWeight: 700, fontSize: 13, color: 'var(--lk-parchment)' }}>
-        {mine ? 'You' : player.name} <span style={{ fontWeight: 500, color: 'var(--lk-parchment-dim)' }}>· {player.life} life</span>
-      </div>
     </div>
   )
 }

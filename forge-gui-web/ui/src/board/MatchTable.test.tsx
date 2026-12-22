@@ -74,7 +74,7 @@ describe('the whole table', () => {
   })
 
   it('says when the stack is empty', () => {
-    expect(show('pod', [1280, 720])).toContain('empty · nothing to resolve')
+    expect(show('pod', [1280, 720])).toContain('nothing to resolve')
   })
 
   it('counts down your respond timer, with a way to stop it', () => {
