@@ -206,8 +206,9 @@ function checkPlayer(p) {
     for (const e of p.commanderDamage) if (!(e.damage > 0) || !cards.has(e.cardId)) extraProblem(`${p.name}: bad commanderDamage ${JSON.stringify(e)}`);
   }
 }
-// At our first question once the board is up: its decision point has read the board facts and flushed them. (An assist
-// alone doesn't say so: combat events send assists too, without reading the facts.)
+// At our first question once the board is up, when we answer it: its decision point has read the board facts and
+// flushed them. Not when its buttons arrive, which can be just before that. (An assist alone doesn't say so either:
+// combat events send assists too, without reading the facts.)
 function checkFieldExpect() {
   const expect = stateFile && FIELD_EXPECT[stateFile];
   if (!expect || fieldsChecked) return;
@@ -443,6 +444,7 @@ function act() {
     return;
   }
   actions++;
+  if (manaChecked && (buttons.ok.enabled || buttons.cancel.enabled)) checkFieldExpect();
   const mineNow = game && game.priorityPlayerId != null && game.localPlayerIds.includes(game.priorityPlayerId);
   if (capped && !concedeOnAi && !conceded && (mineNow || Date.now() - capped > 60000)) {
     // with our priority the game thread is parked waiting for us; conceding during an AI's turn races it (Game.onPlayerLost)
@@ -628,7 +630,6 @@ ws.onmessage = (ev) => {
       inputDirty = true;
       break;
     case "buttons":
-      if (manaChecked && (m.ok.enabled || m.cancel.enabled)) checkFieldExpect();
       buttons = m;
       inputDirty = true;
       break;
