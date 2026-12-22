@@ -2,12 +2,16 @@
 // Ann keeps a spare Shock so she still has something to do (Forge passes for a player who has nothing).
 // usage: node tools/passahead.mjs [--port 7777] [--control-port 7790] [--verbose] [--three]
 // --three: pass-ahead-3.txt, an AI seated between Ann and Ben (priority walks past it); runs 1 and 5.
-// 1. Ann casts a Shock at Ben; Ben passes ahead; Ann passes: Ben's pass is used at once (no timer) and it resolves.
-// 2. Ann casts another; Ben passes ahead; Ann casts a third in response: Ben is told his pass was cancelled, naming it,
-//    with the new stack item's id.
+// 1. Ann casts a Shock at herself; Ben passes ahead; Ann passes: Ben's pass is used at once (no timer) and it resolves.
+// 2. Ann casts one at Ben; Ben passes ahead; Ann casts a third, at herself, in response: Ben is told his pass was
+//    cancelled, naming it, with the new stack item's id.
 // 3. Ben passes ahead again with the old round: refused.
 // 4. Ben waits 8 s while Ann holds priority, then Ann passes: Ben still gets his own 10 s (waiting doesn't run it).
+// 4b. That Shock resolves and the one at Ben is on top: he is asked with no timer at all (a target on him, Threats).
+// Only a Shock that isn't aimed at Ben can show his timer: under a threat he is never timed.
 // 5. Ann is never sent anything about Ben's pass.
+import { endMatch, exit, onCrash } from "./finish.mjs";
+
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
   const i = args.indexOf(`--${name}`);
@@ -29,14 +33,15 @@ const res = await fetch(`http://127.0.0.1:${controlPort}/match`, {
 const started = await res.json();
 if (res.status !== 201) {
   console.log("POST /match refused:", started.error);
-  process.exit(1);
+  await exit(1);
 }
 
 function client(name, ticket) {
-  const c = { name, msgs: [], players: new Map(), cards: new Map(), stack: [], game: null, prompt: "", buttons: null, selPlayers: [], ahead: null, timer: null };
+  const c = { name, msgs: [], players: new Map(), cards: new Map(), stack: [], game: null, prompt: "", buttons: null, selPlayers: [], ahead: null, timer: null, threat: null };
   c.ws = new WebSocket(`ws://127.0.0.1:${port}/ws?ticket=${ticket}`);
   c.send = (o) => {
     if (verbose) console.log(`${name} >>`, JSON.stringify(o));
+    if (o.t === "ok") c.buttons = null; // this prompt is answered: wait for the next one, not for this one's buttons
     c.ws.send(JSON.stringify(o));
   };
   c.ws.onmessage = (ev) => {
@@ -57,6 +62,7 @@ function client(name, ticket) {
       case "selectables": c.selPlayers = m.playerIds ?? []; break;
       case "ahead": c.ahead = m; break;
       case "timer": c.timer = m.seconds; break;
+      case "threat": c.threat = m; break;
       case "ask": {
         // the opening questions (play or draw, keep): take the default
         const value = m.kind === "confirm" || m.kind === "option" ? m.defaultIndex : null;
@@ -71,6 +77,12 @@ function client(name, ticket) {
 const [annSeat, benSeat] = started.seats.filter((s) => s.ticket);
 const ann = client("Ann", annSeat.ticket);
 const ben = client("Ben", benSeat.ticket);
+async function cleanUp() {
+  await endMatch(controlPort, started.matchId);
+  ann.ws.close();
+  ben.ws.close();
+}
+onCrash(cleanUp);
 // Ann responds to her own Shocks, so she holds priority after her spells (the server passes there otherwise: autopass).
 ann.ws.addEventListener("message", (ev) => {
   const m = JSON.parse(String(ev.data));
@@ -93,7 +105,8 @@ async function until(what, cond, ms = 15000) {
 }
 const mine = (c) => c.buttons?.ok.enabled && c.prompt.startsWith("Priority:");
 const lifeOf = (c, who) => [...c.players.values()].find((p) => p.name === who)?.life;
-const benId = () => [...ann.players.values()].find((p) => p.name === "Ben")?.id;
+const idOf = (who) => [...ann.players.values()].find((p) => p.name === who)?.id;
+const benId = () => idOf("Ben");
 
 // Opening: keep / play prompts go to whoever is asked; answer OK until Ann has priority in her main phase.
 const openEnd = Date.now() + 30000;
@@ -107,12 +120,13 @@ while (Date.now() < openEnd && !(mine(ann) && ann.game?.phase === "MAIN1")) {
 }
 check(mine(ann) && ann.game?.phase === "MAIN1", "Ann has priority in her main phase");
 
-async function castShock() {
+async function castShock(at) {
+  const target = idOf(at);
   const shock = [...ann.cards.values()].find((x) => x.zone === "hand" && x.name === "Shock" && x.controllerId !== benId());
   const before = ann.stack.length;
   ann.send({ t: "selectCard", cardId: shock.id, shift: false, button: 1 });
-  await until("Ann to be asked for a target", () => ann.selPlayers.includes(benId()) || ann.stack.length > before, 5000);
-  if (ann.selPlayers.includes(benId())) ann.send({ t: "selectPlayer", playerId: benId(), shift: false, button: 1 });
+  await until("Ann to be asked for a target", () => ann.selPlayers.includes(target) || ann.stack.length > before, 5000);
+  if (ann.selPlayers.includes(target)) ann.send({ t: "selectPlayer", playerId: target, shift: false, button: 1 });
   // pay: tap one of Ann's untapped Mountains
   for (let i = 0; i < 10 && ann.stack.length === before; i++) {
     await sleep(300);
@@ -124,18 +138,18 @@ async function castShock() {
 }
 
 // 1. A pass ahead is used the moment priority reaches Ben.
-await castShock();
+await castShock("Ann");
 await until("Ben may pass ahead", () => ben.ahead?.open);
 check(ben.ahead?.open === true, "1. Ben may pass ahead while Ann holds priority with a Shock on the stack");
 ben.send({ t: "passAhead", round: ben.ahead.round });
 await until("Ben's pass to be recorded", () => ben.ahead?.passed);
 check(ben.ahead?.passed === true, "1. Ben's pass ahead is recorded");
-const benLife = lifeOf(ben, "Ben");
+const annLife = lifeOf(ben, "Ann");
 const passAt = Date.now();
 const benMsgsBefore = ben.msgs.length;
 ann.send({ t: "ok" });
-await until("the Shock to resolve", () => lifeOf(ben, "Ben") === benLife - 2);
-check(lifeOf(ben, "Ben") === benLife - 2, `1. the Shock resolved ${Date.now() - passAt} ms after Ann passed (Ben not asked)`);
+await until("the Shock to resolve", () => lifeOf(ben, "Ann") === annLife - 2);
+check(lifeOf(ben, "Ann") === annLife - 2, `1. the Shock resolved ${Date.now() - passAt} ms after Ann passed (Ben not asked)`);
 check(!ben.msgs.slice(benMsgsBefore).some((m) => m.t === "timer" && m.seconds), "1. Ben was never timed");
 
 if (three) {
@@ -145,7 +159,7 @@ if (three) {
 
 // 2. Something new on the stack cancels it, and Ben is told what.
 await until("Ann's priority", () => mine(ann));
-await castShock();
+await castShock("Ben");
 await until("Ben may pass ahead", () => ben.ahead?.open);
 const oldRound = ben.ahead.round;
 ben.send({ t: "passAhead", round: oldRound });
@@ -167,7 +181,7 @@ ben.send({ t: "passAhead", round: ben.ahead.round });
 await until("Ben's pass", () => ben.ahead?.passed);
 
 const noticesBefore = ben.msgs.filter((m) => m.t === "notice").length;
-await castShock();
+await castShock("Ann");
 const newTop = ann.stack[0]?.id;
 await until("Ben's cancelled notice", () => ben.msgs.filter((m) => m.t === "notice").length > noticesBefore);
 const cancelled = ben.msgs.filter((m) => m.t === "notice").at(-1);
@@ -187,6 +201,16 @@ ann.send({ t: "ok" });
 await until("Ben's priority", () => mine(ben));
 const timer4 = ben.msgs.slice(benMsgs4).find((m) => m.t === "timer");
 check(mine(ben) && timer4?.seconds === 10, `4. after waiting 8 s Ben has priority with ${timer4?.seconds ?? "no"} s on his timer`);
+
+// 4b. A Shock at him: asked, never timed.
+const benMsgs4b = ben.msgs.length;
+ben.send({ t: "ok" });
+await until("Ann's priority, one Shock left", () => mine(ann) && ann.stack.length === 1);
+ann.send({ t: "ok" });
+await until("Ben's priority under the Shock at him", () => mine(ben) && ben.stack.length === 1);
+await sleep(500);
+check(mine(ben) && ben.threat?.targeting === "you", `4b. Ben is asked under the Shock at him (threat: ${ben.threat?.targeting ?? "none"})`);
+check(!ben.msgs.slice(benMsgs4b).some((m) => m.t === "timer" && m.seconds), "4b. with no timer on him");
 ben.send({ t: "ok" });
 
 // 5. Ann hears nothing of it.
@@ -197,8 +221,6 @@ async function finish() {
 check(!ann.msgs.some((m) => (m.t === "ahead" && m.passed) || (m.t === "notice" && m.title === "Pass cancelled")), "5. Ann was sent nothing about Ben's pass");
 
 console.log(failures ? `${failures} FAILED` : "all passed");
-await fetch(`http://127.0.0.1:${controlPort}/match/${started.matchId}`, { method: "DELETE" }).catch(() => {});
-ann.ws.close();
-ben.ws.close();
-process.exit(failures ? 1 : 0);
+await cleanUp();
+await exit(failures ? 1 : 0);
 }
