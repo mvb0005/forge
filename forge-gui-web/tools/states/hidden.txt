@@ -1,0 +1,11 @@
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Opt;Duress;Serra Angel;Wind Drake
+p0library=Giant Spider;Hill Giant;Giant Growth;Grizzly Bears;Llanowar Elves
+p0battlefield=Island;Island;Swamp;Swamp
+p1life=20
+p1hand=Shock;Lightning Bolt;Raging Goblin
+p1library=Craw Wurm;Air Elemental;Scathe Zombies;Healing Salve;Counterspell
+p1battlefield=Mountain;Mountain
