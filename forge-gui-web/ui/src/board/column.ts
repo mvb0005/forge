@@ -13,6 +13,6 @@ export function columnHeights(h: number): Column {
   // short: the turn box's heading is tighter, its words get the room they had; the timeline and combat get more than half of the rest
   const status = short ? 232 : 256
   const rest = Math.max(0, h - status - 2 * COLUMN_GAP)
-  const stack = Math.floor(rest * (short ? 0.42 : 0.5))
+  const stack = Math.floor(rest * (short ? 0.46 : 0.5))
   return { short, timeline: rest - stack, status, stack }
 }

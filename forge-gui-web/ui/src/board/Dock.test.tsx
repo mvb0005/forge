@@ -70,8 +70,17 @@ describe('the stack', () => {
     expect(rows().map((r) => r.dataset.entity)).toEqual(['stack:5', 'stack:4', 'stack:3', 'stack:2', 'stack:1'])
     expect(host.querySelector('[data-stack-count]')!.textContent).toContain('5')
     expect(row(5).textContent).toMatch(/Counterspell.*Spell.*Forge AI.*next/)
-    expect(row(4).textContent).toMatch(/Swords to Plowshares.*Spell.*You/)
-    expect(row(3).textContent).toMatch(/Bitterblossom.*Trigger/)
+    expect(row(4).textContent).toMatch(/Swords to Plowshares.*You/)
+    expect(row(3).textContent).toMatch(/Bitterblossom.*Forge AI/)
+  })
+
+  it('puts whose a lower item is beside its name when they don’t all fit', () => {
+    show(() => ({ stack: five() }))
+    expect(row(4).textContent).toMatch(/^.*Swords to Plowshares.*You→/)
+    expect(row(4).textContent).not.toContain('Spell')
+    expect(row(3).querySelector('[title="Trigger"]')).not.toBeNull()
+    act(() => useForge.setState({ stack: five().slice(3) }))
+    expect(row(1).textContent).toContain('Trigger')
   })
 
   it('names the targets in the row, whose they are, and never says there are none', () => {
@@ -202,7 +211,8 @@ describe('the combat box', () => {
   it('is one line once combat is over in a short column, and opens on a click', () => {
     show(over, 'pod')
     expect(strip().dataset.combatStrip).toBe('folded')
-    expect(strip().textContent).toMatch(/Last combat.*Died: Hill Giant ×2/)
+    expect(strip().textContent).toContain('Died: Hill Giant ×2')
+    expect(strip().getAttribute('aria-label')).toMatch(/^Last combat/)
     act(() => strip().click())
     expect(strip().dataset.combatStrip).toBe('')
     expect(strip().textContent).toContain('Died: Hill Giant ×2')

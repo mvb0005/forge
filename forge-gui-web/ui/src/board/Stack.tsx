@@ -11,6 +11,9 @@ import { abilityText, bare, splitPrompt } from './situation'
 import { useBoardUi } from './uiStore'
 import { useSize } from './useSize'
 
+/** A row of name, whose it is, and words or targets, at most. When they don't all fit at that, the lower ones take two lines. */
+const ROW_H = 68
+
 /** Narrower than this, the only item's card can't be read: a row says more. */
 const CARD_MIN = 120
 
@@ -55,6 +58,9 @@ export function StackList() {
   const targets = only ? only.targets.length + (only.targetStackIds?.length ?? 0) : 0
   const cardW = Math.floor(Math.min(W - 24, (H - 92 - (targets ? 26 + 42 * targets : 0)) / CARD_RATIO))
 
+  const rows = stack.length + (casting != null ? 1 : 0)
+  const dense = rows > 1 && rows * ROW_H + 40 > H
+
   // Something new on top is what matters now, wherever you had scrolled to.
   const top = casting ?? stack[0]?.id
   useLayoutEffect(() => {
@@ -87,7 +93,7 @@ export function StackList() {
       {n || casting != null ? (
         <div ref={list} data-stack="" onScroll={onScroll} className="bf-scroll" style={{ overflowY: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 5, paddingRight: 2 }}>
           {casting != null && <CastingRow key={`c${casting}`} id={casting} />}
-          {stack.map((item, i) => <StackItem key={item.id} item={item} next={i === 0} cardW={only && cardW >= CARD_MIN ? cardW : 0} />)}
+          {stack.map((item, i) => <StackItem key={item.id} item={item} next={i === 0} cardW={only && cardW >= CARD_MIN ? cardW : 0} dense={dense} />)}
         </div>
       ) : (
         <div style={{ padding: '8px 6px', borderRadius: 5, border: '1px dashed var(--lk-metal-faint)', fontSize: 12.5, color: 'var(--lk-parchment-mute)' }}>
@@ -98,18 +104,22 @@ export function StackList() {
   )
 }
 
-/** One line of the stack: a small picture (the whole card on hover), the name, whose it is, a few words, the targets. */
-function Row({ card, name, tone, label, lines, text, children }: { card?: CardDto; name: string; tone: string; label: ReactNode; lines: number; text: string; children?: ReactNode }) {
+/** An item of the stack: a small picture (the whole card on hover), the name, whose it is, a few words, the targets. */
+function Row({ card, name, aside, tone, label, lines, text, children }: { card?: CardDto; name: string; aside?: ReactNode; tone: string; label?: ReactNode; lines: number; text: string; children?: ReactNode }) {
   const peek = usePeek({ kind: 'card', id: card?.id ?? -1 })
+  const w = label ? 30 : 25
   return (
-    <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-      <div {...(card ? peek : {})} style={{ flex: 'none', width: 30, overflow: 'hidden', borderRadius: 3, cursor: card ? 'help' : undefined, boxShadow: '0 0 0 1px var(--lk-metal-line)' }}>
-        {card ? <CardImage card={card} width={30} bare /> : <div style={{ width: 30, height: 42, background: 'var(--lk-ink-3)' }} />}
+    <div style={{ display: 'flex', gap: 7, alignItems: 'flex-start' }}>
+      <div {...(card ? peek : {})} style={{ flex: 'none', width: w, overflow: 'hidden', borderRadius: 3, cursor: card ? 'help' : undefined, boxShadow: '0 0 0 1px var(--lk-metal-line)' }}>
+        {card ? <CardImage card={card} width={w} bare /> : <div style={{ width: w, height: w * CARD_RATIO, background: 'var(--lk-ink-3)' }} />}
       </div>
       <div style={{ minWidth: 0, flex: 1 }}>
-        <div {...(card ? peek : {})} className="lk-title" style={{ fontWeight: 700, fontSize: 13.5, lineHeight: 1.2, color: 'var(--lk-parchment)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5, lineHeight: 1.3, color: tone, whiteSpace: 'nowrap', overflow: 'hidden' }}>{label}</div>
-        {text && lines > 0 && <div title={text} style={{ ...clamp(lines), marginTop: 1, fontSize: 12, lineHeight: 1.3, color: 'var(--lk-parchment-dim)' }}>{text}</div>}
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 5, lineHeight: 1.2, whiteSpace: 'nowrap' }}>
+          <span {...(card ? peek : {})} className="lk-title" style={{ fontWeight: 700, fontSize: label ? 13.5 : 13, color: 'var(--lk-parchment)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
+          {aside}
+        </div>
+        {label && <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5, lineHeight: 1.3, color: tone, whiteSpace: 'nowrap', overflow: 'hidden' }}>{label}</div>}
+        {text && lines > 0 && <div title={text} style={{ ...clamp(lines), marginTop: 1, fontSize: 12, lineHeight: 1.3, color: 'var(--lk-parchment-dim)', wordBreak: lines === 1 ? 'break-all' : undefined }}>{text}</div>}
         {children}
       </div>
     </div>
@@ -117,7 +127,7 @@ function Row({ card, name, tone, label, lines, text, children }: { card?: CardDt
 }
 
 const plate = (rim: string, dashed = false) => ({
-  flex: 'none', padding: '6px 8px', borderRadius: 6, background: 'linear-gradient(var(--lk-plate-top), var(--lk-ink-2))',
+  flex: 'none', padding: '5px 7px', borderRadius: 6, background: 'linear-gradient(var(--lk-plate-top), var(--lk-ink-2))',
   ...(dashed ? { outline: `1.5px dashed ${rim}`, outlineOffset: -1.5 } : { boxShadow: `inset 0 0 0 1.5px ${rim}` }),
 })
 
@@ -134,7 +144,7 @@ function CastingRow({ id }: { id: number }) {
   )
 }
 
-function StackItem({ item, next, cardW }: { item: StackItemDto; next: boolean; cardW: number }) {
+function StackItem({ item, next, cardW, dense }: { item: StackItemDto; next: boolean; cardW: number; dense: boolean }) {
   const source = useForge((s) => (item.sourceCardId != null ? s.cards[item.sourceCardId] : undefined))
   const players = useForge((s) => s.players)
   const who = useForge((s) => (item.activatorId == null ? '' : s.game?.localPlayerIds.includes(item.activatorId) ? 'You' : s.players[item.activatorId]?.name ?? ''))
@@ -167,9 +177,20 @@ function StackItem({ item, next, cardW }: { item: StackItemDto; next: boolean; c
           <WholeCard card={source} width={cardW} text={own ? text : ''} />
           <Targets refs={item.targets} onStack={onStack} />
         </>
+      ) : dense && !next ? (
+        // Two lines: whose it is moves up beside the name, and what it aims at or does is the second.
+        <Row
+          card={source} name={source?.name ?? 'Ability'} tone={tone} lines={aimed ? 0 : 1} text={text}
+          aside={<>
+            {item.isTrigger && <span title="Trigger" style={{ flex: 'none', alignSelf: 'center' }}><Icon g={MARK_GLYPH.trigger} size={10} color={tone} /></span>}
+            {who && <span style={{ flex: '0 1000 auto', minWidth: 24, marginLeft: 'auto', fontSize: 11.5, color: 'var(--lk-parchment-mute)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{who}</span>}
+          </>}
+        >
+          <Chips refs={item.targets} onStack={onStack} />
+        </Row>
       ) : (
         // What a spell under the top one does is its card's to say, unless it aims at nothing we can name.
-        <Row card={source} name={source?.name ?? 'Ability'} tone={tone} label={label} lines={next ? 2 : own || !aimed ? 1 : 0} text={text}>
+        <Row card={source} name={source?.name ?? 'Ability'} tone={tone} label={label} lines={next && !dense ? 2 : next || own || !aimed ? 1 : 0} text={text}>
           <Chips refs={item.targets} onStack={onStack} />
         </Row>
       )}
@@ -200,7 +221,7 @@ const itemName = (s: ForgeState, id: number) => {
 function Chips({ refs, onStack = [] }: { refs: EntityRef[]; onStack?: number[] }) {
   if (!refs.length && !onStack.length) return null
   return (
-    <div data-targets="" style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 4px', marginTop: 3 }}>
+    <div data-targets="" style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 4px', marginTop: 2 }}>
       {onStack.map((id) => <StackChip key={`s${id}`} id={id} />)}
       {refs.map((t, i) => <Chip key={`${t.kind}:${t.id}:${i}`} entity={t} />)}
     </div>
@@ -208,7 +229,7 @@ function Chips({ refs, onStack = [] }: { refs: EntityRef[]; onStack?: number[] }
 }
 
 const chip = {
-  maxWidth: '100%', boxSizing: 'border-box' as const, padding: '0 5px', borderRadius: 4, fontSize: 12, lineHeight: 1.45, whiteSpace: 'nowrap' as const, overflow: 'hidden', textOverflow: 'ellipsis',
+  maxWidth: '100%', boxSizing: 'border-box' as const, padding: '0 4px', borderRadius: 4, fontSize: 11.5, lineHeight: 1.4, whiteSpace: 'nowrap' as const, overflow: 'hidden', textOverflow: 'ellipsis',
   color: 'var(--lk-parchment)', background: 'rgb(10 8 6 / .45)', boxShadow: 'inset 0 0 0 1px var(--lk-ember-line)', cursor: 'help',
 }
 const Aim = () => <span aria-label="targets" style={{ color: 'var(--lk-ember-light)' }}>→ </span>

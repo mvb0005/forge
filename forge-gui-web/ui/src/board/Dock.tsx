@@ -133,11 +133,12 @@ export function CombatStrip({ short = false }: { short?: boolean }) {
         type="button"
         data-combat-strip="folded"
         aria-expanded={false}
+        aria-label={story.lines.join(', ')}
         title={story.lines.join('\n')}
         onClick={() => setOpened(memo)}
-        style={{ flex: 'none', display: 'flex', gap: 6, alignItems: 'baseline', width: '100%', padding: '5px 9px', border: 0, borderRadius: 5, cursor: 'pointer', textAlign: 'left', font: 'inherit', fontSize: 12.5, whiteSpace: 'nowrap', color: 'var(--lk-parchment-dim)', background: 'rgb(18 14 10 / .7)', boxShadow: '0 0 0 1px var(--lk-metal-line)' }}
+        style={{ flex: 'none', display: 'flex', gap: 6, alignItems: 'baseline', width: '100%', padding: '5px 8px', border: 0, borderRadius: 5, cursor: 'pointer', textAlign: 'left', font: 'inherit', fontSize: 12, whiteSpace: 'nowrap', color: 'var(--lk-parchment-dim)', background: 'rgb(18 14 10 / .7)', boxShadow: '0 0 0 1px var(--lk-metal-line)' }}
       >
-        <span className="lk-title" style={{ flex: 'none', fontWeight: 700, color: 'var(--lk-parchment)' }}>Last combat</span>
+        <span aria-hidden style={{ flex: 'none', color: 'var(--lk-ember-light)' }}>⚔</span>
         <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', fontVariantNumeric: 'tabular-nums' }}>{others.join(' · ')}</span>
         <span aria-hidden style={{ flex: 'none' }}>▾</span>
       </button>
