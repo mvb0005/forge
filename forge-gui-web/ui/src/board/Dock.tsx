@@ -1,31 +1,30 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { CardDto, EntityRef, StackItemDto } from '../protocol'
 import { CARD_RATIO } from './layout'
 import { useSize } from './useSize'
-import { useForge } from '../store'
 import { CardImage } from './CardImage'
 import { Icon, MARK_GLYPH } from '../look/glyphs'
 import { usePeek } from '../popover/usePeek'
 import { useBoardUi } from './uiStore'
+import { Face } from './Face'
+import { useSeatColors } from './Seat'
+import { useForge } from '../store'
 import { MoreTime } from './Callouts'
 import { abilityText, useHolder, usePrompt, useRespondCountdown, useThreatLine } from './situation'
 import { ThreatNote } from '../shell/PromptBar'
-import { combatStory } from './combatStory'
-import { Face } from './Face'
-import { useSeatColors } from './Seat'
+import { columnHeights } from './column'
+import { combatStory, type CombatMemo } from './combatStory'
 import { PhaseGems } from '../look/PhaseGems'
 import { isCombat, stepWords, turnOf } from '../look/phase'
-
-/**
- * The middle of the right-hand column: the turn and its step, who holds priority, and the current ask.
- * Always the same height, so it and the stack under it never move: long words are cut to a few lines.
- */
-const STATUS_H = 256
 
 /** At most n lines of text, the rest cut with an ellipsis. */
 const clamp = (n: number) => ({ display: '-webkit-box', WebkitLineClamp: n, WebkitBoxOrient: 'vertical' as const, overflow: 'hidden' })
 
-export function Status() {
+/**
+ * The middle of the right-hand column: the turn and its step, who holds priority, and the current ask.
+ * Its height is the window's to decide (column.ts), never its words', so it and the stack under it never move.
+ */
+export function Status({ height = columnHeights(Infinity).status, short = false }: { height?: number; short?: boolean }) {
   const { text, instruction, waiting, passing, stopped, head, refused, notes, picked, card, rules } = usePrompt()
   const left = useRespondCountdown()
   const threat = useThreatLine()
@@ -42,7 +41,7 @@ export function Status() {
   const accent = combat ? 'var(--lk-ember-light)' : 'var(--lk-gold)'
   const words = stepWords(game?.phase ?? null)
   return (
-    <div className="lk-text" style={{ flex: 'none', height: STATUS_H, padding: '10px 0', boxSizing: 'border-box' }}>
+    <div className="lk-text" style={{ flex: 'none', height, padding: '10px 0', boxSizing: 'border-box' }}>
       <div
         data-status=""
         style={{
@@ -51,15 +50,15 @@ export function Status() {
           boxShadow: yours ? '0 0 0 1.5px var(--lk-gold), 0 0 22px rgb(245 213 138 / .14)' : '0 0 0 1px var(--lk-metal-line)',
         }}
       >
-        <div style={{ flex: 'none', height: 90, boxSizing: 'border-box', padding: '10px 12px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, borderBottom: '1px solid var(--lk-metal-line)' }}>
+        <div style={{ flex: 'none', height: short ? 66 : 90, boxSizing: 'border-box', padding: short ? '5px 12px 0' : '10px 12px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: short ? 1 : 6, borderBottom: '1px solid var(--lk-metal-line)' }}>
           <div className="lk-title" style={{ display: 'flex', alignItems: 'baseline', gap: 8, maxWidth: '100%' }}>
-            <span style={{ fontSize: 17, fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase', color: yourTurn ? accent : 'var(--lk-parchment)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <span style={{ fontSize: short ? 15 : 17, lineHeight: short ? 1.3 : undefined, fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase', color: yourTurn ? accent : 'var(--lk-parchment)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {activeName || yourTurn ? turnOf(activeName, yourTurn) : 'Opening Hands'}
             </span>
             {game && game.turn > 0 && <span className="lk-label" style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--lk-parchment-mute)', flex: 'none' }}>Turn {game.turn}</span>}
           </div>
-          {game?.phase && <PhaseGems phase={game.phase} size={12} />}
-          <div className="lk-title" style={{ fontSize: 14, fontWeight: 700, whiteSpace: 'nowrap', minHeight: 18, color: combat ? 'var(--lk-ember-light)' : 'var(--lk-parchment)' }}>{words}</div>
+          {game?.phase && <PhaseGems phase={game.phase} size={short ? 11 : 12} />}
+          <div className="lk-title" style={{ fontSize: short ? 13 : 14, lineHeight: short ? 1.35 : undefined, fontWeight: 700, whiteSpace: 'nowrap', minHeight: 18, color: combat ? 'var(--lk-ember-light)' : 'var(--lk-parchment)' }}>{words}</div>
         </div>
         <div
           data-priority=""
@@ -104,17 +103,22 @@ export function Status() {
   )
 }
 
-/** The bottom half of the right-hand column: the whole stack, each item's card and its targets, the top one's card whole. */
-export function Dock() {
+/** The foot of the right-hand column: the spell you're casting and the whole stack. */
+export function Dock({ height }: { height: number }) {
   return (
-    <div className="lk-text" style={{ flex: '1 1 0', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 10, borderTop: '1px solid var(--lk-metal-line)' }}>
+    <div className="lk-text" style={{ flex: 'none', height, boxSizing: 'border-box', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 10, borderTop: '1px solid var(--lk-metal-line)' }}>
       <StackList />
     </div>
   )
 }
 
-/** Combat step by step: Attack, Block, Damage, and a few lines on what's happening or what just happened. */
-export function CombatStrip() {
+/**
+ * Combat step by step: Attack, Block, Damage, and a few lines on what's happening or what just happened. In a short
+ * column the turn box names the step instead, the lines scroll when they don't fit, and the last combat is one line
+ * that opens on a click.
+ */
+export function CombatStrip({ short = false }: { short?: boolean }) {
+  const [opened, setOpened] = useState<CombatMemo | null>(null)
   const game = useForge((s) => s.game)
   const players = useForge((s) => s.players)
   const cards = useForge((s) => s.cards)
@@ -126,13 +130,40 @@ export function CombatStrip() {
     players, cards, combat, assist, memo,
   })
   if (!story) return null
-  const [head, ...rest] = story.lines
+  const [head, ...others] = story.lines
+  // what kills comes first: the end of a long list may be out of sight
+  const rest = [...others.filter((l) => l.includes('lethal')), ...others.filter((l) => !l.includes('lethal'))]
+  const folds = short && story.over
+  const open = opened != null && opened === memo
+  if (folds && !open) {
+    return (
+      <button
+        type="button"
+        data-combat-strip="folded"
+        aria-expanded={false}
+        title={story.lines.join('\n')}
+        onClick={() => setOpened(memo)}
+        style={{ flex: 'none', display: 'flex', gap: 6, alignItems: 'baseline', width: '100%', padding: '5px 9px', border: 0, borderRadius: 5, cursor: 'pointer', textAlign: 'left', font: 'inherit', fontSize: 12.5, whiteSpace: 'nowrap', color: 'var(--lk-parchment-dim)', background: 'rgb(18 14 10 / .7)', boxShadow: '0 0 0 1px var(--lk-metal-line)' }}
+      >
+        <span className="lk-title" style={{ flex: 'none', fontWeight: 700, color: 'var(--lk-parchment)' }}>Last combat</span>
+        <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', fontVariantNumeric: 'tabular-nums' }}>{others.join(' · ')}</span>
+        <span aria-hidden style={{ flex: 'none' }}>▾</span>
+      </button>
+    )
+  }
   return (
     <div
       data-combat-strip=""
-      style={{ flex: 'none', padding: '7px 10px 8px', borderRadius: 5, background: story.over ? 'rgb(18 14 10 / .7)' : 'linear-gradient(rgb(226 112 64 / .16), rgb(226 112 64 / .05)), rgb(18 14 10 / .94)', boxShadow: `0 0 0 1px ${story.over ? 'var(--lk-metal-line)' : 'var(--lk-ember-line)'}` }}
+      className="bf-scroll"
+      style={{ flex: '0 1 auto', minHeight: 0, overflowY: 'auto', position: 'relative', padding: '7px 10px 8px', borderRadius: 5, background: story.over ? 'rgb(18 14 10 / .7)' : 'linear-gradient(rgb(226 112 64 / .16), rgb(226 112 64 / .05)), rgb(18 14 10 / .94)', boxShadow: `0 0 0 1px ${story.over ? 'var(--lk-metal-line)' : 'var(--lk-ember-line)'}` }}
     >
-      <div className="lk-label" style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 10.5, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase' }}>
+      {folds && (
+        <button type="button" aria-expanded onClick={() => setOpened(null)} title="Fold the last combat"
+          style={{ position: 'absolute', top: 2, right: 2, padding: '4px 8px', border: 0, background: 'none', cursor: 'pointer', fontSize: 12.5, color: 'var(--lk-parchment-dim)' }}>
+          <span aria-hidden>▴</span>
+        </button>
+      )}
+      {!short && <div className="lk-label" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center', whiteSpace: 'nowrap', fontSize: 10.5, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase' }}>
         {story.steps.map((st, i) => (
           <span key={st.label} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             {i > 0 && <span aria-hidden style={{ color: 'var(--lk-parchment-mute)' }}>›</span>}
@@ -149,8 +180,8 @@ export function CombatStrip() {
             </span>
           </span>
         ))}
-      </div>
-      {head && <div className="lk-title" style={{ marginTop: 5, fontWeight: 700, fontSize: 14, lineHeight: 1.25, color: 'var(--lk-parchment)' }}>{head}</div>}
+      </div>}
+      {head && <div className="lk-title" style={{ marginTop: short ? 0 : 5, paddingRight: folds ? 18 : 0, fontWeight: 700, fontSize: 14, lineHeight: 1.25, color: 'var(--lk-parchment)' }}>{head}</div>}
       {rest.map((l) => (
         <div key={l} style={{ marginTop: 2, fontSize: 12.5, lineHeight: 1.35, color: l.includes('lethal') ? 'var(--lk-ember-light)' : 'var(--lk-parchment-dim)', fontVariantNumeric: 'tabular-nums' }}>{l}</div>
       ))}
