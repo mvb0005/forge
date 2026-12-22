@@ -81,6 +81,7 @@ check(discarded(), `3. and Ben discards ${names(ann, "graveyard", "Ben")}`);
 for (const c of [ann, ben]) c.send({ t: "undoPoints" }); // the log, as the undo dialog tells it
 await until("the history", () => [ann, ben].every((c) => c.msgs.some((m) => m.t === "undoPoints")));
 quiet("3. Duress and the history");
+if (scry?.kind === "arrange" && !ann.wire.known.B10) console.log("     bug B10 didn't show: if it's fixed, make it a leak() in protocol.mjs and delete it from KNOWN there");
 check(ben.msgs.every((m) => m.t !== "ask" || m.kind !== "arrange"), "Ben was never asked about Ann's library");
 
 await t.close();
