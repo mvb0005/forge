@@ -120,6 +120,21 @@ public class WebGuiGameTest {
         public void close(int code, String reason) {
         }
 
+        /** From the player's latest DTO: a state carries only the players that changed. */
+        boolean hasLost(Player p) {
+            boolean lost = false;
+            for (JsonObject m : sent) {
+                if (m.has("players")) {
+                    for (JsonElement e : m.getAsJsonArray("players")) {
+                        if (e.getAsJsonObject().get("id").getAsInt() == p.getId()) {
+                            lost = e.getAsJsonObject().get("hasLost").getAsBoolean();
+                        }
+                    }
+                }
+            }
+            return lost;
+        }
+
         JsonObject last(String type) {
             JsonObject found = null;
             for (JsonObject m : sent) {
@@ -254,6 +269,9 @@ public class WebGuiGameTest {
         assertFalse(result.has("winner"), result.toString());
         assertEquals(result.get("summary").getAsString(), summary);
         assertTrue(t.last("state").getAsJsonObject("game").get("winner").isJsonNull());
+        // with no winner, who is out tells a defeat from a draw
+        assertTrue(t.hasLost(t.me));
+        assertFalse(t.hasLost(t.ann));
     }
 
     @Test
@@ -284,14 +302,16 @@ public class WebGuiGameTest {
     public void aDrawIsADraw() {
         Table t = new Table(2);
         onGameThread(() -> {
-            t.me.intentionalDraw();
-            t.ann.intentionalDraw();
+            t.me.setLife(0, null);
+            t.ann.setLife(0, null);
             t.game.getAction().checkGameOverCondition();
         });
         t.session.finishGame();
         JsonObject over = t.last("gameOver");
         assertTrue(over.get("winner").isJsonNull(), over.toString());
         assertEquals(over.get("summary").getAsString(), "The game is a draw");
+        assertTrue(t.hasLost(t.me));
+        assertTrue(t.hasLost(t.ann));
     }
 
     // ------------------------------------------------------------------ board facts in combat
