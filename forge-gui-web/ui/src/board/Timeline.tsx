@@ -1,65 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePeek } from '../popover/usePeek'
-import type { LogEntry, PlayerDto } from '../protocol'
+import type { PlayerDto } from '../protocol'
 import { NO_IDS, useForge, type Reveal } from '../store'
 import { CardImage } from './CardImage'
 import { revealHeadline } from './RevealFlyout'
 import { stepWords } from '../look/phase'
+import { byTurn, KINDS, kindOf, OTHER, tidy } from './timelineLog'
 
 // The right-hand column: the game as a timeline. The engine's log, grouped by turn (its TURN entries), one
 // row per event with a mark for its kind (from the entry's type) and the cards in it hoverable. Mana and
 // phase lines are noise most of the time; "All" shows them. Only displays the log (and the reveals, where they
 // came): nothing is inferred.
-
-type Kind = { mark: string; tone: string; quiet?: boolean }
-
-const KINDS: Record<string, Kind> = {
-  STACK_ADD: { mark: '✦', tone: 'var(--lk-frost)' },
-  STACK_RESOLVE: { mark: '↧', tone: 'var(--lk-parchment-dim)' },
-  COMBAT: { mark: '⚔', tone: 'var(--lk-ember-text)' },
-  DAMAGE: { mark: '✸', tone: 'var(--lk-ember-light)' },
-  LIFE: { mark: '♥', tone: 'var(--lk-ember-light)' },
-  ZONE_CHANGE: { mark: '⇢', tone: 'var(--lk-parchment-dim)' },
-  LAND: { mark: '▲', tone: 'var(--lk-parchment-dim)' },
-  DISCARD: { mark: '⇣', tone: 'var(--lk-parchment-dim)' },
-  EFFECT_REPLACED: { mark: '↺', tone: 'var(--lk-steel-text)' },
-  PLAYER_CONTROL: { mark: '⇄', tone: 'var(--lk-steel-text)' },
-  MULLIGAN: { mark: '↻', tone: 'var(--lk-parchment-dim)' },
-  GAME_OUTCOME: { mark: '♛', tone: 'var(--lk-gold)' },
-  MATCH_RESULTS: { mark: '♛', tone: 'var(--lk-gold)' },
-  INFORMATION: { mark: '·', tone: 'var(--lk-parchment-mute)' },
-  MANA: { mark: '◆', tone: 'var(--lk-parchment-mute)', quiet: true },
-  PHASE: { mark: '›', tone: 'var(--lk-parchment-mute)', quiet: true },
-}
-const OTHER: Kind = { mark: '·', tone: 'var(--lk-parchment-mute)' }
-// The server sends the type's enum name; older fixtures carry its caption ("Add To Stack").
-const CAPTIONS: Record<string, string> = { 'ADD TO STACK': 'STACK_ADD', 'RESOLVE STACK': 'STACK_RESOLVE', 'REPLACEMENT EFFECT': 'EFFECT_REPLACED', 'MATCH RESULT': 'MATCH_RESULTS' }
-const kindOf = (type: string) => {
-  const t = type.toUpperCase()
-  return CAPTIONS[t] ?? t.replace(/ /g, '_')
-}
-
-type Turn = { key: number; title: string; who: string | null; events: ({ i: number; e: LogEntry } | { i: string; r: Reveal })[] }
-
-/** The log split at its TURN entries ("Turn 9 (Krenko AI)"); events before the first turn are the opening. */
-function byTurn(log: LogEntry[], all: boolean, reveals: Reveal[] = []): Turn[] {
-  const turns: Turn[] = [{ key: -1, title: 'Opening', who: null, events: [] }]
-  // Each reveal goes after the log entry that was newest when it came (dropped once that entry scrolls off the log).
-  const after = new Map<LogEntry | null, Reveal[]>()
-  for (const r of reveals) after.set(r.after, [...(after.get(r.after) ?? []), r])
-  for (const r of after.get(null) ?? []) turns[0].events.push({ i: `r${r.key}`, r })
-  log.forEach((e, i) => {
-    const kind = kindOf(e.type)
-    if (kind === 'TURN') {
-      const m = /^Turn (\d+)(?: \((.+)\))?/.exec(e.message)
-      turns.push({ key: i, title: m ? `Turn ${m[1]}` : e.message, who: m?.[2] ?? null, events: [] })
-    } else if (all || !(KINDS[kind] ?? OTHER).quiet) {
-      turns[turns.length - 1].events.push({ i, e })
-    }
-    for (const r of after.get(e) ?? []) turns[turns.length - 1].events.push({ i: `r${r.key}`, r })
-  })
-  return turns.filter((t) => t.key >= 0 || t.events.length)
-}
 
 /** A card the log names as "Name (id)": hover shows the card, as anywhere else on the table. */
 function CardRef({ id, name }: { id: number; name: string }) {
@@ -74,11 +25,6 @@ function CardRef({ id, name }: { id: number; name: string }) {
 }
 
 const CARD_ID = / \((\d+)\)/g
-
-/** What the log says, minus engine bookkeeping: "[Zone Changer: ...]" tails, "Life: " and "39 > 35". */
-function tidy(text: string) {
-  return text.replace(/\s*\[[^\]]*\]\s*$/g, '').replace(/^Life: /, '').replace(/(\d+) > (-?\d+)/g, '$1 → $2')
-}
 
 /** A log message with its cards hoverable (the engine writes "Name (id)") and the players' names picked out. */
 function Message({ text, names }: { text: string; names: string[] }) {
