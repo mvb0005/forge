@@ -156,8 +156,9 @@ function paintSide(
 
 /**
  * The largest cards that fit these fights in W x H. `units` is how many cards wide each fight is (attacker,
- * blockers and free spots); `tall` is a row's height in card heights (attachments stick out above). Fights stack in rows and wrap into another column when the rows get too short; when
- * the cards would be too narrow, fewer columns are tried, and at the smallest size the cards of a row overlap.
+ * blockers and free spots); `tall` is a row's height in card heights (attachments stick out above). Fights stack
+ * in rows and wrap into another column when the rows get too short; when the cards would be too narrow, fewer
+ * columns are tried, and at the smallest size the cards of a row overlap.
  */
 function fitFights(units: number[], tall: number, W: number, H: number) {
   const n = units.length
@@ -194,8 +195,8 @@ function homeWidth(rest: CardDto[], field: Region, highlighted: Set<string>) {
 const stackOf = (g: Group) => ({ count: g.ids.length > 1 ? g.ids.length : undefined, memberIds: g.ids.length > 1 ? g.ids.slice(1) : undefined })
 
 /**
- * A fight in the attacked player's band (3-4 players): one row per attacker (identical unblocked ones as one
- * tile), the attacker facing the player's border with its blockers (identical ones as one tile) standing between them, so an unblocked
+ * A fight in the attacked player's band: one row per attacker (identical unblocked ones as one tile), the attacker
+ * facing the player's border with its blockers (identical ones as one tile) standing between them, so an unblocked
  * attacker has nothing in its way. The rows end at the border, each as wide as its own blockers, and the cards are
  * sized so that every row fits the band beside the defender's other creatures (fitFights). Publishes
  * `engage:<player>` (the fight, for its ring), `lane:col:<attacker>` and `slot:<attacker>` (the free spots where
