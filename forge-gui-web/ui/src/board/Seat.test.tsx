@@ -138,4 +138,18 @@ describe('a seat', () => {
     expect(life(1).textContent).toBe('20')
     expect(host.textContent).toContain('→ 11')
   })
+
+  it('swaps your piles for counts when they would leave no room for your chips above the buttons', () => {
+    const attacked = { x: 832, y: 368, w: 220, h: 352 }
+    useForge.setState({ combat: { bands: [{ defender: { kind: 'player', id: 1 }, attackerIds: [], blockerIds: [] }] } as unknown as CombatDto })
+    const draw = (change: Partial<PlayerDto>) => {
+      const player = { ...useForge.getState().players[1], poison: 0, counters: {}, commanderDamage: [], ...change }
+      act(() => root.render(<PlayerBorder player={player} isMe region={attacked} cmdW={CMD_W} turn={3} bodyH={216} />))
+      return host.textContent!
+    }
+    expect(draw({})).not.toContain('Exile')
+    const text = draw({ poison: 9, counters: { energy: 3 } })
+    expect(text).toContain('Exile')
+    expect(text).toContain('Poison9')
+  })
 })

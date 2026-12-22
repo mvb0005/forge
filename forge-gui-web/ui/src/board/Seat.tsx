@@ -214,6 +214,7 @@ export function SeatPlate({ player: p, isMe, compact = false }: { player: Player
 }
 
 const BUTTONS_H = ACT_BUTTONS_H + 12 + 36 + 4 // your buttons at the bottom of your seat, "Pass until…" above them, and a little air
+const PILES_H = 104 // your hand count and piles, when they show in your seat
 
 const NO_HITS: CommanderHit[] = []
 
@@ -250,11 +251,18 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
   const lifeColor = !underAttack && (mark === 'choose' || mark === 'chosen') ? 'var(--lk-gold)' : 'var(--lk-parchment)'
   const tall = (bodyH ?? region.h) >= 168
   const pips = (colors || 'C').split('')
-  // Rows of chips there is room for under the seat's other rows (heights as drawn). Yours may use what's left above the buttons.
+  const inner = region.w - 8 - 10 - 6 - cmdW
+  // A long pair of numbers beside a commander would run under the card: the prediction goes on the name's line.
+  const long = cmdW > 0 && `${p.life}${preview}`.length > 4
+  const banner = attackPick ? `Attack ${local ? 'you' : p.name}` : underAttack ? `Attacking ${local ? 'you' : p.name}` : null
+  // Rows of chips there is room for under the seat's other rows (heights as drawn). Yours may use what's left above
+  // the buttons, and your piles give way to counts when they would leave no room.
   const gap = tall ? 4 : 2
-  const others = [attackPick || underAttack ? (tall ? 24 : 19) : 0, tall ? 34 : 28, 17, isMe ? (tall ? 104 : 19) : 15, MANA.some((c) => p.mana[c] > 0) ? 26 : 0].filter((h) => h > 0)
-  const room = region.h - 9 - (bodyH != null ? BUTTONS_H : 9) - others.reduce((n, h) => n + h + gap, 0)
-  const chipRows = Math.floor((room + CHIP.gap) / (CHIP.h + CHIP.gap))
+  const bannerH = banner ? Math.ceil((banner.length * (tall ? 9.6 : 8)) / (inner - 12 - (tall ? 19 : 17))) * (tall ? 24 : 19) + gap : 0
+  const poolH = MANA.some((c) => p.mana[c] > 0) ? 26 + gap : 0
+  const room = region.h - 9 - (bodyH != null ? BUTTONS_H : 9) - bannerH - poolH - (tall ? 34 : 28) - 17 - 3 * gap
+  const chipRows = (zonesH: number) => Math.floor((room - zonesH + CHIP.gap) / (CHIP.h + CHIP.gap))
+  const piles = isMe && tall && (!facts.length || chipRows(PILES_H) >= 1)
   return (
     <div
       onClick={(e) => {
@@ -271,10 +279,10 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
       }}>
       {choosable && !attackPick && <ChooseRing radius={6} />}
       <div style={{ position: 'absolute', left: 10, top: 6, right: cmdW + 6, ...(bodyH != null ? { height: Math.max(48, bodyH - 16) } : { bottom: 6 }), display: 'flex', flexDirection: 'column', gap, minWidth: 0 }}>
-        {(attackPick || underAttack) && (
+        {banner && (
           <div className="lk-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: tall ? 14 : 11.5, fontWeight: 700, letterSpacing: '0.09em', textTransform: 'uppercase', color: attackPick ? '#2c261c' : 'var(--lk-on-ember)', background: attackPick ? 'var(--lk-gold)' : 'var(--lk-ember)', borderRadius: 3, lineHeight: tall ? '24px' : '19px', padding: '0 6px' }}>
             <AttackGlyph size={tall ? 13 : 11} />
-            <span>{attackPick ? `Attack ${local ? 'you' : p.name}` : `Attacking ${local ? 'you' : p.name}`}</span>
+            <span>{banner}</span>
           </div>
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
@@ -291,7 +299,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
             {(underAttack || attackPick) && preview == null && <AttackGlyph size={tall ? 20 : 16} color={underAttack ? 'var(--lk-ember)' : undefined} />}
             <span>{p.life}</span>
           </button>
-          {preview != null && <LifeAfter life={p.life} after={preview} size={tall ? 17 : 15} />}
+          {preview != null && !long && <LifeAfter life={p.life} after={preview} size={tall ? 17 : 15} />}
           {priority && <span title="Holds priority" style={{ width: 7, height: 7, borderRadius: 99, flex: 'none', background: 'var(--lk-gold)', boxShadow: '0 0 8px var(--lk-gold-soft)', alignSelf: 'center' }} />}
           <span aria-label={`Color identity ${pips.join('')}`} style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 2, flex: 'none' }}>
             {pips.map((c) => <ManaSymbol key={c} sym={c} size={tall ? 15 : 13} />)}
@@ -299,6 +307,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
         </div>
         <div className="lk-title" title={p.name} style={{ flex: bodyH != null ? 'none' : undefined, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontWeight: 700, fontSize: 15, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--lk-parchment)' }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{local ? 'You' : p.name}</span>
+          {preview != null && long && <LifeAfter life={p.life} after={preview} size={15} />}
           {spectating && !replaying && p.isAI && !p.hasLost && (
             <button
               type="button"
@@ -313,9 +322,9 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
             </button>
           )}
         </div>
-        <SeatZones player={p} isMe={isMe} piles={isMe && tall} />
+        <SeatZones player={p} isMe={isMe} piles={piles} />
         {facts.length > 0 && (
-          <FactChips facts={facts} shown={fitChips(facts.map((f) => chipWidth(`${f.label} ${f.n}`)), region.w - 8 - 10 - 6 - cmdW, chipRows)} prefer={isMe ? 'up' : 'down'} />
+          <FactChips facts={facts} shown={fitChips(facts.map((f) => chipWidth(`${f.label} ${f.n}`)), inner, chipRows(piles ? PILES_H : isMe ? 19 : 15))} prefer={isMe ? 'up' : 'down'} />
         )}
         <Pool player={p} isMe={isMe} />
       </div>
