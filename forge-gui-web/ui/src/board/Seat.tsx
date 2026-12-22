@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { CardFrame, RING } from '../look/CardFrame'
 import type { CommanderHit } from '../look/LifeShield'
@@ -13,11 +14,12 @@ import type { Rect } from '../popover/place'
 import { usePeek } from '../popover/usePeek'
 import type { CardDto, ManaColor, PlayerDto, ZoneName } from '../protocol'
 import type { Region } from '../table/contract'
+import { ACT_BUTTONS_H } from '../table/frame'
 import { COMMAND } from '../table/layouts'
 import { useForge, type ForgeState } from '../store'
 import { CardImage } from './CardImage'
 import { CARD_RATIO, pickFromGroup } from './layout'
-import { POPUP_GAP, placePopup } from './seatPlace'
+import { CHIP, POPUP_GAP, chipWidth, fitChips, placePopup } from './seatPlace'
 import { clickCards, useCardLook } from './Tile'
 import { useBoardUi } from './uiStore'
 import { useHolder } from './situation'
@@ -110,16 +112,20 @@ function pickIds(ids: number[]) {
   if (cardId != null) send({ t: 'selectCard', cardId, shift: false, button: 1 })
 }
 
-type Fact = { key: string; text: string; danger?: boolean }
+type Fact = { key: string; label: string; n: number; danger?: boolean; title?: string }
 
+/** What the game has changed about a player, nearest to losing them the game first (10 poison, 21 from one commander). */
 function playerFacts(p: PlayerDto, hits: CommanderHit[], mana: number | null): Fact[] {
-  const out: Fact[] = []
-  if (p.poison > 0) out.push({ key: 'poison', text: `Poison ${p.poison}`, danger: true })
-  for (const h of hits) if (h.amount > 0) out.push({ key: `cmd:${h.name}`, text: `${h.name} ${h.amount}`, danger: true })
+  const out: (Fact & { near: number })[] = []
+  if (p.poison > 0) out.push({ key: 'poison', label: 'Poison', n: p.poison, danger: true, near: p.poison / 10 })
+  hits.forEach((h, i) => {
+    if (h.amount > 0) out.push({ key: `cmd:${i}`, label: h.name, n: h.amount, danger: true, title: `Commander damage from ${h.name}`, near: h.amount / 21 })
+  })
+  out.sort((a, b) => b.near - a.near)
   for (const [k, n] of Object.entries(p.counters)) {
-    if (n > 0) out.push({ key: k, text: `${k.charAt(0) + k.slice(1).toLowerCase().replace(/_/g, ' ')} ${n}` })
+    if (n > 0) out.push({ key: k, label: k.charAt(0) + k.slice(1).toLowerCase().replace(/_/g, ' '), n, near: 0 })
   }
-  if (mana != null) out.push({ key: 'mana', text: `Mana ${mana}` })
+  if (mana != null) out.push({ key: 'mana', label: 'Mana', n: mana, near: 0 })
   return out
 }
 
@@ -190,7 +196,7 @@ export function SeatPlate({ player: p, isMe, compact = false }: { player: Player
         {facts.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
             {facts.map((f) => (
-              <span key={f.key} style={{ ...chip, color: f.danger ? 'var(--lk-ember-light)' : undefined }}>{f.text}</span>
+              <span key={f.key} title={f.title} style={{ ...chip, color: f.danger ? 'var(--lk-ember-light)' : undefined }}>{f.label} {f.n}</span>
             ))}
           </div>
         )}
@@ -200,6 +206,8 @@ export function SeatPlate({ player: p, isMe, compact = false }: { player: Player
     </div>
   )
 }
+
+const BUTTONS_H = ACT_BUTTONS_H + 12 + 36 + 4 // your buttons at the bottom of your seat, "Pass until…" above them, and a little air
 
 const NO_HITS: CommanderHit[] = []
 
@@ -239,6 +247,11 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
       : 'var(--lk-parchment)'
   const tall = (bodyH ?? region.h) >= 168
   const pips = (colors || 'C').split('')
+  // Rows of chips there is room for under the seat's other rows (heights as drawn). Yours may use what's left above the buttons.
+  const gap = tall ? 4 : 2
+  const others = [attackPick || underAttack ? (tall ? 24 : 19) : 0, tall ? 34 : 28, 17, isMe ? (tall ? 104 : 19) : 15, MANA.some((c) => p.mana[c] > 0) ? 26 : 0].filter((h) => h > 0)
+  const room = region.h - 9 - (bodyH != null ? BUTTONS_H : 9) - others.reduce((n, h) => n + h + gap, 0)
+  const chipRows = Math.floor((room + CHIP.gap) / (CHIP.h + CHIP.gap))
   return (
     <div
       onClick={(e) => {
@@ -253,7 +266,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
         boxShadow: `inset 0 0 0 ${attackPick || underAttack || mark === 'chosen' ? 2 : 1.5}px ${edge}, 0 2px 10px rgb(0 0 0 / .45)${underAttack ? ', 0 0 18px var(--lk-ember-soft)' : mark === 'chosen' ? ', 0 0 18px var(--lk-chosen-soft)' : active ? ', 0 0 18px rgb(242 234 214 / .12)' : ''}`,
         opacity: p.hasLost ? 0.5 : 1, cursor: 'pointer', overflow: 'visible',
       }}>
-      <div style={{ position: 'absolute', left: 10, top: 6, right: cmdW + 6, ...(bodyH != null ? { height: Math.max(48, bodyH - 16) } : { bottom: 6 }), display: 'flex', flexDirection: 'column', gap: tall ? 4 : 2, minWidth: 0 }}>
+      <div style={{ position: 'absolute', left: 10, top: 6, right: cmdW + 6, ...(bodyH != null ? { height: Math.max(48, bodyH - 16) } : { bottom: 6 }), display: 'flex', flexDirection: 'column', gap, minWidth: 0 }}>
         {(attackPick || underAttack) && (
           <div className="lk-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: tall ? 14 : 11.5, fontWeight: 700, letterSpacing: '0.09em', textTransform: 'uppercase', color: attackPick ? '#2c261c' : 'var(--lk-on-ember)', background: attackPick ? 'var(--lk-gold)' : 'var(--lk-ember)', borderRadius: 3, lineHeight: tall ? '24px' : '19px', padding: '0 6px' }}>
             <AttackGlyph size={tall ? 13 : 11} />
@@ -280,7 +293,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
             {pips.map((c) => <ManaSymbol key={c} sym={c} size={tall ? 15 : 13} />)}
           </span>
         </div>
-        <div className="lk-title" title={p.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontWeight: 700, fontSize: 15, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--lk-parchment)' }}>
+        <div className="lk-title" title={p.name} style={{ flex: bodyH != null ? 'none' : undefined, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontWeight: 700, fontSize: 15, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--lk-parchment)' }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{local ? 'You' : p.name}</span>
           {spectating && !replaying && p.isAI && !p.hasLost && (
             <button
@@ -298,15 +311,85 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
         </div>
         <SeatZones player={p} isMe={isMe} piles={isMe && tall} />
         {facts.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, flex: 'none', overflow: 'hidden', maxHeight: tall ? undefined : 22 }}>
-            {facts.map((f) => (
-              <span key={f.key} style={{ ...chip, fontSize: 11.5, lineHeight: '19px', padding: '0 6px', color: f.danger ? 'var(--lk-ember-light)' : undefined }}>{f.text}</span>
-            ))}
-          </div>
+          <FactChips facts={facts} shown={fitChips(facts.map((f) => chipWidth(`${f.label} ${f.n}`)), region.w - 8 - 10 - 6 - cmdW, chipRows)} />
         )}
         <Pool player={p} isMe={isMe} />
       </div>
     </div>
+  )
+}
+
+/** The seat's chips: the first `shown`, then "+n", which lists them all. */
+function FactChips({ facts, shown }: { facts: Fact[]; shown: number }) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const rest = facts.slice(shown)
+  const small: CSSProperties = { ...chip, fontSize: 11.5, lineHeight: `${CHIP.h}px`, padding: `0 ${CHIP.pad}px` }
+  return (
+    <div ref={root} style={{ display: 'flex', flexWrap: 'wrap', gap: CHIP.gap, flex: 'none' }}>
+      {facts.slice(0, shown).map((f) => (
+        <span key={f.key} title={f.title} style={{ ...small, boxSizing: 'border-box', maxWidth: rest.length ? `calc(100% - ${CHIP.more + CHIP.gap}px)` : '100%', color: f.danger ? 'var(--lk-ember-light)' : undefined }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.label}</span> <span style={{ flex: 'none' }}>{f.n}</span>
+        </span>
+      ))}
+      {rest.length > 0 && (
+        <button
+          type="button"
+          title={rest.map((f) => `${f.title ?? f.label}: ${f.n}`).join('\n')}
+          onClick={(e) => {
+            e.stopPropagation()
+            setOpen(!open)
+          }}
+          style={{ ...small, flex: 'none', border: 0, fontFamily: 'inherit', cursor: 'pointer', color: rest.some((f) => f.danger) ? 'var(--lk-ember-light)' : 'inherit' }}
+        >
+          +{rest.length}
+        </button>
+      )}
+      {rest.length > 0 && open && <FactList facts={facts} anchor={root} onClose={() => setOpen(false)} />}
+    </div>
+  )
+}
+
+/** Everything the chips say, above the table: in the seat it would be under the cards and the buttons. */
+function FactList({ facts, anchor, onClose }: { facts: Fact[]; anchor: RefObject<HTMLDivElement | null>; onClose: () => void }) {
+  const root = useRef<HTMLDivElement>(null)
+  const at = useAnchor(() => anchor.current)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation() // Escape is also Cancel / End Turn
+      onClose()
+    }
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (!root.current?.contains(t) && !anchor.current?.contains(t)) onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('pointerdown', onDown, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('pointerdown', onDown, true)
+    }
+  }, [anchor, onClose])
+  const w = 260
+  const p = at && placePopup(at, { w, h: facts.length * 24 + 20 }, { w: window.innerWidth, h: window.innerHeight }, 'down')
+  return createPortal(
+    <div
+      ref={root}
+      data-facts
+      className="bf-pop bf-scroll lk-text"
+      onClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}
+      style={{ position: 'fixed', left: p?.x, top: p?.y, width: w, maxHeight: p?.h, visibility: p ? undefined : 'hidden', boxSizing: 'border-box', overflowY: 'auto', zIndex: 60, padding: '10px 14px', borderRadius: 10, background: 'linear-gradient(#211a13, var(--lk-ink-2))', boxShadow: '0 0 0 2px var(--lk-ink), 0 0 0 3.5px var(--lk-metal), 0 16px 34px rgb(0 0 0 / .65)', color: 'var(--lk-parchment)', fontSize: 14, lineHeight: '24px' }}
+    >
+      {facts.map((f) => (
+        <div key={f.key} style={{ display: 'flex', gap: 12, justifyContent: 'space-between', color: f.danger ? 'var(--lk-ember-light)' : undefined }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.title ?? f.label}</span>
+          <b className="lk-title" style={{ flex: 'none' }}>{f.n}</b>
+        </div>
+      ))}
+    </div>,
+    document.body,
   )
 }
 

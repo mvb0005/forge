@@ -40,11 +40,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function seat(id: number, change: Partial<PlayerDto> = {}) {
+function seat(id: number, change: Partial<PlayerDto> = {}, cmdW = CMD_W) {
   const player = { ...useForge.getState().players[id], ...change }
   const isMe = id === 1
   useForge.setState((s) => ({ players: { ...s.players, [id]: player } }))
-  act(() => root.render(<PlayerBorder player={player} isMe={isMe} region={isMe ? MINE : THEIRS} cmdW={CMD_W} turn={3} bodyH={isMe ? 108 : undefined} />))
+  act(() => root.render(<PlayerBorder player={player} isMe={isMe} region={isMe ? MINE : THEIRS} cmdW={cmdW} turn={3} bodyH={isMe ? 108 : undefined} />))
   return host.firstElementChild as HTMLElement
 }
 const life = (id: number) => host.querySelector<HTMLElement>(`[data-entity="player:${id}"]`)!
@@ -65,7 +65,7 @@ describe('a seat', () => {
     expect(parseFloat(v.style.maxHeight)).toBeLessThanOrEqual(537)
   })
 
-  it.fails('shows the commander damage nearest to killing you, and says what else there is', () => {
+  it('shows the commander damage nearest to killing you, and says what else there is', () => {
     seat(1, {
       commanderDamage: [{ cardId: -1, name: 'Omnath', damage: 9 }, { cardId: -2, name: 'Talrand', damage: 14 }, { cardId: -3, name: 'Kenrith', damage: 6 }],
       counters: { experience: 2 },
@@ -75,6 +75,29 @@ describe('a seat', () => {
     act(() => more.click())
     const list = document.querySelector('[data-facts]')!.textContent
     for (const f of ['Talrand14', 'Omnath9', 'Kenrith6', 'xperience2']) expect(list).toContain(f)
+  })
+
+  it('closes that list on Escape, which then doesn’t reach Cancel or End Turn, and on a click elsewhere', () => {
+    seat(1, { counters: { experience: 2, energy: 3, rad: 1 } })
+    const more = [...host.querySelectorAll('button')].find((b) => b.textContent === '+2')!
+    const passed = vi.fn()
+    window.addEventListener('keydown', passed)
+    act(() => more.click())
+    expect(document.querySelector('[data-facts]')).not.toBeNull()
+    act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect(document.querySelector('[data-facts]')).toBeNull()
+    expect(passed).not.toHaveBeenCalled()
+    window.removeEventListener('keydown', passed)
+    act(() => more.click())
+    act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })) })
+    expect(document.querySelector('[data-facts]')).toBeNull()
+    expect(sent).toEqual([])
+  })
+
+  it('shows every chip where there is room, without a "+n"', () => {
+    seat(2, { poison: 3 }, 0) // no commander beside them
+    expect(host.textContent).toContain('Poison 3')
+    expect([...host.querySelectorAll('button')].some((b) => /^\+/.test(b.textContent!))).toBe(false)
   })
 
   it.fails('has a gold edge all around while you can choose that player', () => {
