@@ -82,16 +82,16 @@ export function Status() {
         <div
           key={text}
           className="bf-scroll"
-          title={[text, ...(notes ?? []), picked && `Targeted so far: ${picked}`, threat, stopped && `Stopped passing: ${stopped}`, card, rules].filter(Boolean).join(' · ')}
+          title={[text, ...(notes ?? []), picked && `Targets: ${picked}`, threat, stopped && `Stopped passing: ${stopped}`, card, rules].filter(Boolean).join(' · ')}
           style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 12px 10px', textAlign: 'center' }}
         >
-          <div data-instruction="" className="lk-title" style={{ fontWeight: 700, fontSize: waiting || todo.length > 80 ? 14.5 : 16, lineHeight: 1.25, whiteSpace: 'pre-line', color: waiting ? 'var(--lk-parchment-dim)' : 'var(--lk-parchment)' }}>
+          <div data-instruction="" className="lk-title" style={{ fontWeight: 700, fontSize: waiting || threat || todo.length > 80 ? 14.5 : 16, lineHeight: 1.25, whiteSpace: 'pre-line', color: waiting ? 'var(--lk-parchment-dim)' : 'var(--lk-parchment)' }}>
             {todo}
           </div>
           {refused && <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.3, color: 'var(--lk-ember-light)' }}>{refused}</div>}
-          {picked && <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.3, color: 'var(--lk-parchment)' }}><span style={{ color: 'var(--lk-parchment-dim)' }}>Targeted so far:</span> {picked}</div>}
-          {notes?.map((n) => <div key={n} style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.3, color: 'var(--lk-parchment-dim)' }}>{n}</div>)}
           {threat && <div style={{ maxHeight: 64, overflow: 'hidden', textAlign: 'left' }}><ThreatNote text={threat} size={12} /></div>}
+          {picked && <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.3, color: 'var(--lk-parchment)' }}><span style={{ color: 'var(--lk-parchment-dim)' }}>Targets:</span> {picked}</div>}
+          {notes?.map((n) => <div key={n} style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.3, color: 'var(--lk-parchment-dim)' }}>{n}</div>)}
           {stopped && <div style={{ ...clamp(1), marginTop: 3, fontSize: 12, color: 'var(--lk-ember-light)' }}>Stopped passing: {stopped}</div>}
           {(card || rules) && (
             <div style={{ ...clamp(3), marginTop: 5, fontSize: 12, lineHeight: 1.3, color: 'var(--lk-parchment-mute)' }}>
