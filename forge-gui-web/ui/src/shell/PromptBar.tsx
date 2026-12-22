@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { goBack, inLobby } from '../discord'
 import { send } from '../net'
 import { useBoardUi } from '../board/uiStore'
@@ -83,6 +83,10 @@ const SETTLE_MS = 450
 let settledAt = 0
 const settled = () => Date.now() >= settledAt
 
+// The engine puts other actions in Cancel's slot too (Alpha Strike, End Turn, Mulligan, Auto, a choice's second
+// option). Esc presses it only when it takes back or declines.
+const escCancels = (label: string) => /^(|Cancel|Call Back|Undo( \(\d+\))?|No|Decline)$/.test(label)
+
 /** The control panel: the engine's OK and Cancel, held in two fixed slots. Space/Enter, Esc, Z. */
 export function PromptBar() {
   const buttons = useForge((s) => s.buttons)
@@ -130,13 +134,14 @@ export function PromptBar() {
         return
       }
       if ((e.key === ' ' || e.key === 'Enter') && !e.ctrlKey) {
-        if (e.target instanceof Node && root.current?.contains(e.target)) return // the plate's own focused button handles it
+        // Enter presses a button of the plate reached with Tab; Space is always OK
+        if (e.key === 'Enter' && e.target instanceof Node && root.current?.contains(e.target)) return
         if (b?.ok.enabled) {
           e.preventDefault()
           send({ t: 'ok' })
         }
       } else if (e.key === 'Escape') {
-        if (b?.cancel.enabled && !useBoardUi.getState().zoneView) {
+        if (b?.cancel.enabled && escCancels(b.cancel.label) && !useBoardUi.getState().zoneView) {
           e.preventDefault()
           send({ t: 'cancel' })
         }
@@ -167,16 +172,21 @@ export function PromptBar() {
     )
   }
 
+  // A mouse click (`detail` counts clicks, 0 from the keyboard) must not keep the focus, or Enter would press that button again.
+  const dropFocus = (e: MouseEvent) => {
+    if (e.detail > 0 && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  }
+
   // Both slots stay, so OK does not jump when End Turn appears or combat opens.
   return (
-    <div ref={root} key={shake} className={`lk-text ${shake ? 'shell-shake' : ''}`} style={{ position: 'relative', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: 8, width: '100%', height: '100%' }}>
+    <div ref={root} key={shake} onClick={dropFocus} className={`lk-text ${shake ? 'shell-shake' : ''}`} style={{ position: 'relative', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: 8, width: '100%', height: '100%' }}>
       {settling && <span key={change} aria-hidden className="settle-bar" style={{ position: 'absolute', left: 0, right: 0, top: -6, height: 2, borderRadius: 1, background: 'var(--lk-gold)', transformOrigin: 'left', animation: `settle ${SETTLE_MS}ms linear forwards` }} />}
       <PassMenu />
       <PassAhead />
       {showCancel ? (
         <button type="button" disabled={!cancel.enabled} onClick={() => settled() && send({ t: 'cancel' })} style={{ ...plateButton(false), opacity: cancel.enabled ? (settling ? 0.6 : 1) : 0.4, cursor: cancel.enabled ? 'pointer' : 'default' }}>
           {cancel.label || 'Cancel'}
-          {cancel.enabled && <span style={{ fontWeight: 500, opacity: 0.55 }}>Esc</span>}
+          {cancel.enabled && escCancels(cancel.label) && <span style={{ fontWeight: 500, opacity: 0.55 }}>Esc</span>}
         </button>
       ) : <div style={{ minHeight: 34 }} />}
       {showOk ? (
