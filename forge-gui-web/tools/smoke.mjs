@@ -15,7 +15,7 @@
 // of the same prompt); otherwise a selectable player; otherwise Cancel; with nothing enabled at all, click our
 // own player. While declaring blockers it first assigns one legal block from the `blockers` assist and checks
 // that the combat assist follows it.
-// Checks (protocol v2): hello version and caps, the log arrives append-only, `blockers` assists are sane (and match
+// Checks: every message against the protocol and for hidden cards given away (tools/protocol.mjs); hello version and caps, the log arrives append-only, `blockers` assists are sane (and match
 // the expectations below for the blockers-*.txt fixtures), and reports the largest state message for a one-card change.
 // --format commander starts a Commander match from commander precons (default: random precons, 3 opponents) and
 // checks 40 starting life, a commander in every command zone, and that casts/tax only go up (tax higher after a recast).
@@ -24,6 +24,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { controlHeaders, endMatch, exit, onCrash } from "./finish.mjs";
+import { Wire } from "./protocol.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
@@ -145,6 +146,7 @@ function checkCommanderCasts(p) {
   }
 }
 
+const wire = new Wire("Smoke");
 const counts = {};
 const askKinds = {};
 let maxState = 0, stateBytes = 0, states = 0, errors = 0, idProblems = 0, seqProblems = 0;
@@ -451,6 +453,7 @@ function act() {
   }
   const key = game ? `${game.turn}:${game.phase}` : "";
   if (key !== triedKey) {
+    if (game && !triedKey.startsWith(`${game.turn}:`)) send({ t: "undoPoints" }); // the history, once a turn, to check it
     triedKey = key;
     tried = new Set();
   }
@@ -516,14 +519,8 @@ function act() {
 
 ws.onmessage = (ev) => {
   const raw = typeof ev.data === "string" ? ev.data : String(ev.data);
-  let m;
-  try {
-    m = JSON.parse(raw);
-  } catch {
-    console.log("bad json from server");
-    errors++;
-    return;
-  }
+  const m = wire.receive(raw);
+  if (!m) return;
   counts[m.t] = (counts[m.t] || 0) + 1;
   lastMsgAt = Date.now();
   if (saveFile) saved.push(m);
@@ -715,9 +712,6 @@ ws.onmessage = (ev) => {
       errors++;
       console.log("ERROR from server:", m.message);
       break;
-    default:
-      errors++;
-      console.log("unknown message type", m.t);
   }
 };
 
@@ -781,24 +775,23 @@ function finish(code) {
   if (Object.keys(fieldSamples).length) console.log("samples:", JSON.stringify(fieldSamples));
   if (commander) console.log(`commander: start ${cmdrStartChecked ? "checked" : "NOT CHECKED"}, casts ${cmdrCasts}, recasts ${cmdrRecasts}, problems ${cmdrProblems}`);
   console.log(`unknown ids: ${idProblems}, seq gaps: ${seqProblems}, errors: ${errors}`);
-  let rc = code;
-  if (commander && (!cmdrStartChecked || cmdrProblems > 0)) rc = 1;
-  if (errors > 0 || states === 0 || seqProblems > 0 || logProblems > 0 || blockersProblems > 0 || idProblems > 0 || extraProblems > 0) rc = 1;
-  if (stateFile && PLAYER_TARGET_EXPECT[stateFile]) {
-    console.log(`fixture ${stateFile}: player targets ${playerTargetSeen ? "as expected" : "NOT SEEN"}`);
-    if (!playerTargetSeen) rc = 1;
+  let failed = 0;
+  const check = (ok, what) => {
+    console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
+    if (!ok) failed++;
+  };
+  check(code === 0, "the game was played to its end");
+  wire.report(check);
+  check(states > 0 && idProblems + seqProblems + errors === 0, `${states} states: ${idProblems} unknown ids, ${seqProblems} gaps, ${errors} errors`);
+  check(logProblems === 0, `the log arrives append-only (${logProblems} problems)`);
+  check(blockersProblems === 0, `blockers assists (${blockersSeen}, ${blockersProblems} problems)`);
+  check(extraProblems === 0, `optional fields and mana (${extraProblems} problems)`);
+  if (commander) check(cmdrStartChecked && !cmdrProblems, `commanders: start ${cmdrStartChecked ? "checked" : "NOT CHECKED"}, ${cmdrProblems} problems`);
+  if (PLAYER_TARGET_EXPECT[stateFile]) check(playerTargetSeen, `${stateFile}: the player targets`);
+  if (STACK_ORDER_EXPECT[stateFile]) {
+    check(stackOrderSeen && stackTopChecked && !stackOrderProblems, `${stateFile}: stack order ${stackOrderSeen ? "seen" : "NOT SEEN"}, top ${stackTopChecked ? "checked" : "NOT CHECKED"}, ${stackOrderProblems} problems`);
   }
-  if (stateFile && STACK_ORDER_EXPECT[stateFile]) {
-    console.log(`fixture ${stateFile}: stack order ${stackOrderSeen ? "seen" : "NOT SEEN"}, top ${stackTopChecked ? "checked" : "NOT CHECKED"}, problems ${stackOrderProblems}`);
-    if (!stackOrderSeen || !stackTopChecked || stackOrderProblems) rc = 1;
-  }
-  if (stateFile && FIELD_EXPECT[stateFile]) {
-    console.log(`fixture ${stateFile}: fields ${fieldsChecked ? "checked" : "NOT CHECKED"}, mana ${manaChecked ? "checked" : "NOT CHECKED"}`);
-    if (!fieldsChecked || !manaChecked) rc = 1;
-  }
-  if (stateFile && BLOCKER_EXPECT[stateFile] && !expectChecked) {
-    console.log(`fixture ${stateFile}: no blockers assist arrived`);
-    rc = 1;
-  }
-  cleanUp().then(() => exit(rc));
+  if (FIELD_EXPECT[stateFile]) check(fieldsChecked && manaChecked, `${stateFile}: fields ${fieldsChecked ? "checked" : "NOT CHECKED"}, mana ${manaChecked ? "checked" : "NOT CHECKED"}`);
+  if (BLOCKER_EXPECT[stateFile]) check(expectChecked, `${stateFile}: the blockers assist ${expectChecked ? "arrived" : "NEVER ARRIVED"}`);
+  cleanUp().then(() => exit(failed ? 1 : 0));
 }

@@ -8,6 +8,7 @@
 //    saying why and pointing at the Shock, and he is asked.
 // 4. Ben passes "until Ann's end step" again; Ann passes her turn on: Ben is next asked at Ann's end step.
 import { controlHeaders, endMatch, exit, onCrash } from "./finish.mjs";
+import { Wire } from "./protocol.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
@@ -31,7 +32,7 @@ if (res.status !== 201) {
 }
 
 function client(name, ticket) {
-  const c = { name, msgs: [], players: new Map(), cards: new Map(), stack: [], game: null, prompt: "", buttons: null, selPlayers: [], auto: null, caps: [] };
+  const c = { name, wire: new Wire(name), msgs: [], players: new Map(), cards: new Map(), stack: [], game: null, prompt: "", buttons: null, selPlayers: [], auto: null, caps: [] };
   c.ws = new WebSocket(`ws://127.0.0.1:${port}/ws?ticket=${ticket}`);
   c.send = (o) => {
     if (verbose) console.log(`${name} >>`, JSON.stringify(o));
@@ -39,7 +40,8 @@ function client(name, ticket) {
     c.ws.send(JSON.stringify(o));
   };
   c.ws.onmessage = (ev) => {
-    const m = JSON.parse(String(ev.data));
+    const m = c.wire.receive(String(ev.data));
+    if (!m) return;
     m.at = Date.now();
     c.msgs.push(m);
     if (verbose && m.t !== "state") console.log(`${name} <<`, JSON.stringify(m).slice(0, 220));
@@ -193,6 +195,7 @@ ben.send({ t: "ok" });
 
 await sleep(500);
 check(!ann.msgs.some((m) => m.t === "autopass" && m.yield), "Ann was sent nothing about Ben's yields");
+for (const c of [ann, ben]) c.wire.report(check);
 console.log(failures ? `${failures} FAILED` : "all passed");
 await cleanUp();
 exit(failures ? 1 : 0);
