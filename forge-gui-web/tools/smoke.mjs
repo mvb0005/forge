@@ -205,7 +205,7 @@ function checkPlayer(p) {
   }
 }
 // At our first question once the board is up: its decision point has read the board facts and flushed them. (An assist
-// alone doesn't say so: since f308d652f7d combat events send assists too, without reading the facts.)
+// alone doesn't say so: combat events send assists too, without reading the facts.)
 function checkFieldExpect() {
   const expect = stateFile && FIELD_EXPECT[stateFile];
   if (!expect || fieldsChecked) return;
@@ -657,7 +657,8 @@ ws.onmessage = (ev) => {
       break;
     case "playable":
       playable = m.cardIds;
-      checkIds("playable", m.cardIds);
+      // after we concede a game that others play on, one last playable can name the hand that left with us
+      if (!game?.gameOver) checkIds("playable", m.cardIds);
       break;
     case "reveal":
       checkIds("reveal", m.cardIds);
