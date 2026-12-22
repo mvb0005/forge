@@ -52,7 +52,7 @@ export function StackList() {
   const { W, H } = useSize(box)
   // The only item shows its whole card, as big as the height left after the headings and its targets (a chip is about 42px).
   const only = casting == null && stack.length === 1 ? stack[0] : undefined
-  const targets = only ? only.targets.length : 0
+  const targets = only ? only.targets.length + (only.targetStackIds?.length ?? 0) : 0
   const cardW = Math.floor(Math.min(W - 24, (H - 92 - (targets ? 26 + 42 * targets : 0)) / CARD_RATIO))
 
   // Something new on top is what matters now, wherever you had scrolled to.
@@ -143,7 +143,7 @@ function StackItem({ item, next, cardW }: { item: StackItemDto; next: boolean; c
   const kind = item.isTrigger ? 'Trigger' : item.isAbility ? 'Ability' : 'Spell'
   const tone = item.isTrigger ? 'var(--lk-gold)' : item.isAbility ? 'var(--lk-frost)' : 'var(--lk-parchment)'
   const text = itemText(item, source?.name, Object.values(players).map((p) => p.name))
-  const onStack: number[] = []
+  const onStack = item.targetStackIds ?? []
   const own = item.isAbility || item.isTrigger
   const aimed = item.targets.length + onStack.length > 0
   const label = (

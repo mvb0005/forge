@@ -119,6 +119,25 @@ describe('the stack', () => {
     expect(host.querySelector('[data-targets]')).toBeNull()
     expect(host.textContent).toMatch(/Target.*Steel Leaf Champion/)
   })
+
+  it('names the spell a counterspell targets', () => {
+    for (const s of [LAPTOP, DESKTOP]) {
+      size = s
+      show(() => ({ stack: [item(5, 'Counterspell', { targetStackIds: [4] }), item(4, 'Swords to Plowshares')] }))
+      expect(chips(row(5))).toEqual(['→ Swords to Plowshares · on the stack'])
+      // the target has left the stack
+      act(() => useForge.setState((x) => ({ stack: x.stack.slice(0, 1) })))
+      expect(row(5).textContent).not.toContain('Swords')
+      act(() => root!.unmount())
+      host.remove()
+    }
+    show()
+  })
+
+  it('calls a targeted ability by its card', () => {
+    show(() => ({ stack: [item(5, 'Counterspell', { targetStackIds: [3, 2] }), trigger(3, 'Bitterblossom', 'x'), { ...trigger(2, 'Phyrexian Arena', 'A nameless ability'), sourceCardId: null }] }))
+    expect(chips(row(5))).toEqual(['→ Bitterblossom · on the stack', '→ A nameless ability · on the stack'])
+  })
 })
 
 describe('the spell you are casting', () => {
