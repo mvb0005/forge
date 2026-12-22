@@ -38,6 +38,12 @@ function itemText(item: StackItemDto, source: string | undefined, players: strin
   return abilityText(bare(item.text, players).replace(/(?:\s*\[[A-Z][A-Za-z ]*: [^\]]*\])+\s*$/, ''), source).text
 }
 
+/** In a row there's space for what a trigger does, not for what set it off: the timeline and its card say that. */
+const effect = (text: string) => {
+  const m = text.match(/^(?:At the beginning of|When(?:ever)?) .+?, (.+)$/s)
+  return m ? m[1][0].toUpperCase() + m[1].slice(1) : text
+}
+
 /** What it targets so far: the engine marks what's been picked. It marks cards picked to pay a cost too, so only while it asks for targets or mana. */
 function pickedTargets(message: string | undefined, highlighted: Set<string>, castId: number): EntityRef[] {
   if (!message || !/^Pay Mana Cost|\btarget/i.test(splitPrompt(message).instruction)) return []
@@ -68,20 +74,20 @@ export function StackList() {
   }, [top])
 
   // No arrow starts from a row that's scrolled out of sight (Arrows skips data-ghost).
-  const mark = () => {
+  const mark = (moved: boolean) => {
     const el = list.current
     if (!el) return
     const view = el.getBoundingClientRect()
+    let changed = moved
     for (const row of el.children as Iterable<HTMLElement> & HTMLCollection) {
       const r = row.getBoundingClientRect()
-      row.toggleAttribute('data-ghost', r.top + r.height / 2 > view.bottom || r.top + r.height / 2 < view.top)
+      const out = r.top + r.height / 2 > view.bottom || r.top + r.height / 2 < view.top
+      if (row.hasAttribute('data-ghost') !== out) changed = true
+      row.toggleAttribute('data-ghost', out)
     }
+    if (changed) useBoardUi.setState((s) => ({ settled: s.settled + 1 })) // the arrows measure again
   }
-  useLayoutEffect(mark)
-  const onScroll = () => {
-    mark()
-    useBoardUi.setState((s) => ({ settled: s.settled + 1 })) // the arrows measure again
-  }
+  useLayoutEffect(() => mark(false))
 
   const n = stack.length
   return (
@@ -91,7 +97,7 @@ export function StackList() {
         <span style={{ fontSize: 11.5, color: 'var(--lk-parchment-mute)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n ? 'top resolves first' : casting != null ? 'not cast yet' : 'nothing to resolve'}</span>
       </div>
       {n || casting != null ? (
-        <div ref={list} data-stack="" onScroll={onScroll} className="bf-scroll" style={{ overflowY: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 5, paddingRight: 2 }}>
+        <div ref={list} data-stack="" onScroll={() => mark(true)} className="bf-scroll" style={{ overflowY: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 5, paddingRight: 2 }}>
           {casting != null && <CastingRow key={`c${casting}`} id={casting} />}
           {stack.map((item, i) => <StackItem key={item.id} item={item} next={i === 0} cardW={only && cardW >= CARD_MIN ? cardW : 0} dense={dense} />)}
         </div>
@@ -108,10 +114,12 @@ export function StackList() {
 function Row({ card, name, aside, tone, label, lines, text, children }: { card?: CardDto; name: string; aside?: ReactNode; tone: string; label?: ReactNode; lines: number; text: string; children?: ReactNode }) {
   const peek = usePeek({ kind: 'card', id: card?.id ?? -1 })
   const w = label ? 30 : 25
+  const h = w * CARD_RATIO
   return (
     <div style={{ display: 'flex', gap: 7, alignItems: 'flex-start' }}>
-      <div {...(card ? peek : {})} style={{ flex: 'none', width: w, overflow: 'hidden', borderRadius: 3, cursor: card ? 'help' : undefined, boxShadow: '0 0 0 1px var(--lk-metal-line)' }}>
-        {card ? <CardImage card={card} width={w} bare /> : <div style={{ width: w, height: w * CARD_RATIO, background: 'var(--lk-ink-3)' }} />}
+      <div {...(card ? peek : {})} style={{ flex: 'none', width: w, height: h * 0.8, marginTop: 1, overflow: 'hidden', borderRadius: 3, cursor: card ? 'help' : undefined, boxShadow: '0 0 0 1px var(--lk-metal-line)' }}>
+        {/* the art: the name at the top of so small a card can't be read */}
+        {card ? <div style={{ marginTop: -h * 0.2 }}><CardImage card={card} width={w} bare /></div> : <div style={{ height: '100%', background: 'var(--lk-ink-3)' }} />}
       </div>
       <div style={{ minWidth: 0, flex: 1 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 5, lineHeight: 1.2, whiteSpace: 'nowrap' }}>
@@ -119,7 +127,7 @@ function Row({ card, name, aside, tone, label, lines, text, children }: { card?:
           {aside}
         </div>
         {label && <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5, lineHeight: 1.3, color: tone, whiteSpace: 'nowrap', overflow: 'hidden' }}>{label}</div>}
-        {text && lines > 0 && <div title={text} style={{ ...clamp(lines), marginTop: 1, fontSize: 12, lineHeight: 1.3, color: 'var(--lk-parchment-dim)', wordBreak: lines === 1 ? 'break-all' : undefined }}>{text}</div>}
+        {text && lines > 0 && <div title={text} style={{ ...clamp(lines), marginTop: 1, fontSize: 12, lineHeight: 1.3, color: 'var(--lk-parchment-dim)', wordBreak: lines === 1 ? 'break-all' : undefined }}>{effect(text)}</div>}
         {children}
       </div>
     </div>

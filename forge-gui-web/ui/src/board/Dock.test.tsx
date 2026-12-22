@@ -6,6 +6,7 @@ import type { CardDto, StackItemDto } from '../protocol'
 import { useForge, type ForgeState } from '../store'
 import { FIXTURES } from './fixtures'
 import { SidePanel } from './Preview'
+import { useBoardUi } from './uiStore'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -93,7 +94,10 @@ describe('the stack', () => {
     show(() => ({ stack: five() }))
     expect(row(5).textContent).toContain('Counter target spell.')
     expect(row(5).textContent).not.toContain('(71)')
-    expect(row(3).textContent).toContain('you lose 1 life.')
+    // a trigger's row says what it does; the whole of it is on hover
+    expect(row(3).textContent).toContain('You lose 1 life.')
+    expect(row(3).textContent).not.toContain('At the beginning')
+    expect(row(3).querySelector('[title^="At the beginning of your upkeep"]')).not.toBeNull()
     expect(row(3).textContent).not.toContain('[')
   })
 
@@ -115,6 +119,12 @@ describe('the stack', () => {
     })
     act(() => { list.dispatchEvent(new Event('scroll', { bubbles: true })) })
     expect(rows().map((r) => r.hasAttribute('data-ghost'))).toEqual([false, false, true, true, true])
+    // and they come back, with the arrows measured again, when the list gets its height
+    const before = useBoardUi.getState().settled
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(() => new DOMRect(0, 0, 180, 40))
+    act(() => useForge.setState((s) => ({ stack: [...s.stack] })))
+    expect(rows().some((r) => r.hasAttribute('data-ghost'))).toBe(false)
+    expect(useBoardUi.getState().settled).toBe(before + 1)
     vi.restoreAllMocks()
   })
 
