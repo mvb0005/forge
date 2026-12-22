@@ -29,8 +29,8 @@ export async function endMatch(controlPort, matchId, ms = 20000) {
 }
 
 /**
- * Exits with this code once the open sockets have closed; `await` it to stop there. process.exit() right after a fetch or a WebSocket aborts
- * node on Windows (libuv "UV_HANDLE_CLOSING", exit 127), so it's only the fallback.
+ * Exits with this code once the open sockets have closed; `await` it to stop there. process.exit() right after a
+ * fetch or a WebSocket aborts node on Windows (libuv "UV_HANDLE_CLOSING", exit 127), so it's only the fallback.
  */
 export function exit(code) {
   process.once("beforeExit", () => process.exit(code));
