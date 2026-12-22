@@ -47,4 +47,58 @@ describe('combatStory', () => {
     expect(combatStory({ ...base, phase: 'COMBAT_DECLARE_ATTACKERS', combat: null, assist: null })!.lines).toEqual(['AI 1 is choosing attackers'])
     expect(combatStory({ ...base, activeId: 1, phase: 'COMBAT_DECLARE_ATTACKERS', combat: null, assist: null })!.lines).toEqual(['Choose attackers'])
   })
+
+  // One combat, state by state, as the server sends it. The memo is the store's: the same object from blocks on.
+  const memo = (): CombatMemo => ({ turn: 4, attackerId: 2, life: { 1: 20, 2: 20 }, ids: [10, 11, 20], names: { 10: 'Serra Angel', 11: 'Hill Giant', 20: 'Grizzly Bears' } })
+  const blocks: CombatDto = { bands: [{ ...attack.bands[0], attackerIds: [11], blockerIds: [20] }, { ...attack.bands[0], attackerIds: [10] }] }
+  const hurt = { ...players, 1: player(1, 'Matt', 16) }
+  const bearsDied = { ...cards, 20: card(20, 'Grizzly Bears', 'graveyard') }
+  const lines = (m: CombatMemo, x: Partial<Parameters<typeof combatStory>[0]>) => combatStory({ ...base, combat: blocks, assist: null, memo: m, ...x })!.lines
+
+  it.fails('keeps the recap as it was when combat ended, whatever happens later', () => {
+    for (const seenTheEnd of [true, false]) {
+      const m = memo()
+      lines(m, { phase: 'COMBAT_DECLARE_BLOCKERS' })
+      lines(m, { phase: 'COMBAT_DAMAGE', players: hurt, cards: bearsDied })
+      if (seenTheEnd) lines(m, { phase: 'COMBAT_END', players: hurt, cards: bearsDied })
+      const recap = ['You: 20 → 16', 'Died: Grizzly Bears']
+      expect(lines(m, { phase: 'MAIN2', combat: null, players: hurt, cards: bearsDied })).toEqual(['Last combat', ...recap])
+      // the Angel is exiled and someone gains life in the second main phase
+      const later = { players: { 1: player(1, 'Matt', 19), 2: player(2, 'AI 1', 23) }, cards: { ...bearsDied, 10: card(10, 'Serra Angel', 'exile') } }
+      expect(lines(m, { phase: 'MAIN2', combat: null, ...later })).toEqual(['Last combat', ...recap])
+      expect(lines(m, { phase: 'MAIN1', turn: 5, activeId: 1, combat: null, ...later })).toEqual(['Last combat · AI 1’s turn', ...recap])
+      // a combat without attacks on the next turn doesn't touch it either
+      expect(lines(m, { phase: 'COMBAT_END', turn: 5, activeId: 1, combat: null, ...later })).toEqual(['No attacks'])
+      expect(lines(m, { phase: 'MAIN2', turn: 5, activeId: 1, combat: null, ...later })).toEqual(['Last combat · AI 1’s turn', ...recap])
+    }
+  })
+
+  it('recaps a second combat in the same turn anew', () => {
+    const m = memo()
+    lines(m, { phase: 'COMBAT_END', players: hurt })
+    lines(m, { phase: 'MAIN2', combat: null, players: hurt })
+    lines(m, { phase: 'COMBAT_DECLARE_ATTACKERS', combat: attack, players: hurt })
+    const twice = { ...players, 1: player(1, 'Matt', 9) }
+    lines(m, { phase: 'COMBAT_END', combat: attack, players: twice })
+    expect(lines(m, { phase: 'MAIN2', combat: null, players: twice })).toEqual(['Last combat', 'You: 20 → 9', 'No creatures died'])
+  })
+
+  it.fails('says damage is being assigned until some has been dealt', () => {
+    const m = memo()
+    // an attack trigger took a life before any damage
+    const pinged = { ...players, 1: player(1, 'Matt', 19) }
+    lines(m, { phase: 'COMBAT_DECLARE_BLOCKERS', players: pinged })
+    expect(lines(m, { phase: 'COMBAT_FIRST_STRIKE_DAMAGE', players: pinged })).toEqual(['Assigning damage'])
+    expect(lines(m, { phase: 'COMBAT_DAMAGE', players: pinged })).toEqual(['Assigning damage'])
+    // damage that only marks a creature is damage dealt
+    const marked = { ...cards, 11: { ...cards[11], damage: 2 } }
+    expect(lines(m, { phase: 'COMBAT_DAMAGE', players: pinged, cards: marked })).toEqual(['Damage dealt', 'You: 20 → 19', 'No creatures died'])
+    // and a combat that dealt none says so once it's over
+    expect(lines(m, { phase: 'COMBAT_END' })).toEqual(['Damage dealt', 'No one lost life', 'No creatures died'])
+  })
+
+  it.fails('says so too when the damage step is the first thing seen', () => {
+    expect(lines(memo(), { phase: 'COMBAT_DAMAGE' })).toEqual(['Assigning damage'])
+    expect(lines(memo(), { phase: 'COMBAT_DAMAGE', players: hurt })).toEqual(['Damage dealt', 'You: 20 → 16', 'No creatures died'])
+  })
 })
