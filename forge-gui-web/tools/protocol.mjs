@@ -205,8 +205,8 @@ const MEANING = {
     w.players(m.playerIds ?? [], "selectables");
   },
   highlight(w, m) { m.entities.forEach((e) => w.ref(e, "highlight")); },
-  // after we concede a game that others play on, one last playable can name the hand that left with us
-  playable(w, m) { if (!w.game?.gameOver) w.cards(m.cardIds, "playable"); },
+  // after we concede, the old playable can come again, naming the hand that left with us
+  playable(w, m) { if (!w.game?.gameOver && !w.hasLost()) w.cards(m.cardIds, "playable"); },
   notice(w, m) { if (m.stackId != null) w.onStack(m.stackId, "notice"); },
   milestone(w, m) {
     w.card(m.cardId, "milestone");
@@ -320,6 +320,7 @@ export class Wire {
     if (this.leaks <= 20) console.log(`LEAK ${this.name}: ${what}`);
   }
   nameOf(id) { return this.cardsById.get(id)?.name || `#${id}`; }
+  hasLost() { return [...this.playersById.values()].some((p) => p.hasLost && this.isMine(p.id)); }
   isMine(playerId) { return !!this.game?.localPlayerIds.includes(playerId); }
   card(id, what) { if (id != null) this.is(this.cardsById.has(id), `${what}: unknown card ${id}`); }
   cards(ids, what) { ids.forEach((id) => this.card(id, what)); }

@@ -655,8 +655,8 @@ ws.onmessage = (ev) => {
       break;
     case "playable":
       playable = m.cardIds;
-      // after we concede a game that others play on, one last playable can name the hand that left with us
-      if (!game?.gameOver) checkIds("playable", m.cardIds);
+      // after we concede, the old playable can come again, naming the hand that left with us
+      if (!game?.gameOver && !wire.hasLost()) checkIds("playable", m.cardIds);
       break;
     case "reveal":
       checkIds("reveal", m.cardIds);
