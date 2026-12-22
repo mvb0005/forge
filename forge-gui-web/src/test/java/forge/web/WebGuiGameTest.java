@@ -1,0 +1,215 @@
+package forge.web;
+
+import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertNotNull;
+import static org.testng.Assert.assertTrue;
+
+import java.io.File;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
+
+import org.testng.annotations.BeforeClass;
+import org.testng.annotations.Test;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import forge.StaticData;
+import forge.ai.LobbyPlayerAi;
+import forge.deck.Deck;
+import forge.game.Game;
+import forge.game.GameObject;
+import forge.game.GameRules;
+import forge.game.GameStage;
+import forge.game.GameType;
+import forge.game.Match;
+import forge.game.card.Card;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.player.RegisteredPlayer;
+import forge.game.spellability.SpellAbility;
+import forge.game.zone.ZoneType;
+import forge.gamemodes.match.HostedMatch;
+import forge.gui.GuiBase;
+import forge.localinstance.properties.ForgePreferences.FPref;
+import forge.model.FModel;
+import forge.player.LobbyPlayerHuman;
+import forge.player.PlayerControllerHuman;
+
+/**
+ * What a human seat's session sends, on a real game set up in place with a recording channel instead of a socket.
+ * Needs forge-gui/res; point APPDATA/LOCALAPPDATA at a scratch folder.
+ */
+public class WebGuiGameTest {
+    private static boolean initialized;
+
+    @BeforeClass
+    public void initModel() {
+        if (initialized) {
+            return;
+        }
+        initialized = true;
+        String assets = Path.of("..", "forge-gui").toAbsolutePath().normalize() + File.separator;
+        GuiBase.setInterface(new WebMain.HeadlessGui(assets));
+        FModel.initialize(null, prefs -> {
+            prefs.setPref(FPref.LOAD_CARD_SCRIPTS_LAZILY, true);
+            prefs.setPref(FPref.UI_LANGUAGE, "en-US");
+            return null;
+        });
+    }
+
+    /** A game with "Me" as the human seat and AIs after it, and every message the seat was sent. */
+    private static final class Table implements ClientChannel {
+        final Game game;
+        final Player me;
+        final Player ann;
+        final PlayerControllerHuman controller;
+        final WebGuiGame session;
+        final List<JsonObject> sent = new CopyOnWriteArrayList<>();
+        Function<JsonObject, JsonElement> answers;
+
+        Table(int players) {
+            List<RegisteredPlayer> regs = new ArrayList<>();
+            regs.add(new RegisteredPlayer(new Deck()).setPlayer(new LobbyPlayerHuman("Me")));
+            for (String n : List.of("Ann", "Ben", "Cat").subList(0, players - 1)) {
+                regs.add(new RegisteredPlayer(new Deck()).setPlayer(new LobbyPlayerAi(n, null)));
+            }
+            GameRules rules = new GameRules(GameType.Constructed);
+            game = new Game(regs, rules, new Match(rules, regs, "Test"));
+            game.setAge(GameStage.Play);
+            game.getPhaseHandler().devModeSet(PhaseType.MAIN1, game.getPlayers().get(0));
+            me = game.getPlayers().get(0);
+            ann = game.getPlayers().get(1);
+            controller = (PlayerControllerHuman) me.getController();
+            session = new WebGuiGame(new HostedMatch() {
+                @Override
+                public Game getGame() {
+                    return game;
+                }
+            });
+            controller.setGui(session);
+            session.setGameView(game.getView());
+            session.setOriginalGameController(me.getView(), controller);
+            session.onConnect(this);
+        }
+
+        @Override
+        public void send(JsonObject m) {
+            sent.add(m.deepCopy());
+            if (answers != null && "ask".equals(m.get("t").getAsString())) {
+                JsonObject a = new JsonObject();
+                a.addProperty("t", "answer");
+                a.add("id", m.get("id"));
+                a.add("value", answers.apply(m));
+                session.onClientMessage(a);
+            }
+        }
+
+        @Override
+        public void close(int code, String reason) {
+        }
+
+        JsonObject last(String type) {
+            JsonObject found = null;
+            for (JsonObject m : sent) {
+                if (type.equals(m.get("t").getAsString())) {
+                    found = m;
+                }
+            }
+            return found;
+        }
+    }
+
+    /** Runs on a thread the engine takes for the game's. */
+    private static void onGameThread(Runnable r) {
+        Throwable[] failed = new Throwable[1];
+        Thread t = new Thread(r, "Game test");
+        t.setUncaughtExceptionHandler((x, e) -> failed[0] = e);
+        t.start();
+        try {
+            t.join(60_000);
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+        assertFalse(t.isAlive(), "the game thread is stuck");
+        if (failed[0] != null) {
+            throw new AssertionError(failed[0]);
+        }
+    }
+
+    private static Card add(String name, Player p, ZoneType zone) {
+        if (FModel.getMagicDb().getCommonCards().getCard(name) == null) {
+            StaticData.instance().attemptToLoadCard(name);
+        }
+        Card c = Card.fromPaperCard(FModel.getMagicDb().getCommonCards().getCard(name), p);
+        c.setGameTimestamp(p.getGame().getNextTimestamp());
+        p.getZone(zone).add(c);
+        return c;
+    }
+
+    private static SpellAbility cast(Game game, Player who, String name, GameObject target) {
+        SpellAbility sa = add(name, who, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(who);
+        sa.getTargets().add(target);
+        game.getStack().add(sa);
+        return sa;
+    }
+
+    // ------------------------------------------------------------------ a spell aimed at your spell
+
+    @Test
+    public void aCounterspellOnYourSpellEndsYourYield() {
+        Table t = new Table(2);
+        SpellAbility bolt = cast(t.game, t.me, "Lightning Bolt", t.ann);
+        JsonObject yield = new JsonObject();
+        yield.addProperty("t", "yield");
+        yield.addProperty("kind", "turn");
+        t.session.onClientMessage(yield);
+        assertTrue(t.controller.getYieldController().isYieldActive());
+        cast(t.game, t.ann, "Counterspell", bolt);
+        onGameThread(t.session::stackGrew);
+        assertFalse(t.controller.getYieldController().isYieldActive());
+        assertEquals(t.last("threat").get("targeting").getAsString(), "your Lightning Bolt");
+        assertEquals(t.last("autopass").get("stopped").getAsString(), "Ann cast Counterspell targeting your Lightning Bolt");
+    }
+
+    @Test
+    public void aCounterspellSaysWhichStackItemItTargets() {
+        Table t = new Table(2);
+        SpellAbility bolt = cast(t.game, t.me, "Lightning Bolt", t.ann);
+        int boltItem = t.game.getStack().peek().getId();
+        cast(t.game, t.ann, "Counterspell", bolt);
+        t.session.flush();
+        JsonObject state = t.last("state");
+        assertNotNull(state.get("stack"), state.toString());
+        JsonObject counter = state.getAsJsonArray("stack").get(0).getAsJsonObject();
+        JsonObject under = state.getAsJsonArray("stack").get(1).getAsJsonObject();
+        assertEquals(counter.getAsJsonArray("targets").size(), 0, "stack ids are not card ids, so they never go in targets");
+        assertNotNull(counter.get("targetStackIds"), counter.toString());
+        assertEquals(counter.getAsJsonArray("targetStackIds").toString(), "[" + boltItem + "]");
+        assertFalse(under.has("targetStackIds"), "Lightning Bolt targets a player");
+    }
+
+    @Test
+    public void aTargetInALaterPartOfTheSpellCounts() {
+        // Cryptic Command and other modal spells: the mode that counters is a sub-ability of the spell
+        Table t = new Table(2);
+        SpellAbility bolt = cast(t.game, t.me, "Lightning Bolt", t.ann);
+        int boltItem = t.game.getStack().peek().getId();
+        SpellAbility first = add("Opt", t.ann, ZoneType.Hand).getFirstSpellAbility();
+        SpellAbility counter = add("Counterspell", t.ann, ZoneType.Hand).getFirstSpellAbility();
+        assertNotNull(first.getSubAbility(), "Opt scries, then draws");
+        first.setActivatingPlayer(t.ann);
+        first.getSubAbility().setTargetRestrictions(counter.getTargetRestrictions());
+        first.getSubAbility().getTargets().add(bolt);
+        t.game.getStack().add(first);
+        t.session.flush();
+        JsonObject top = t.last("state").getAsJsonArray("stack").get(0).getAsJsonObject();
+        assertNotNull(top.get("targetStackIds"), top.toString());
+        assertEquals(top.getAsJsonArray("targetStackIds").toString(), "[" + boltItem + "]");
+    }
+}

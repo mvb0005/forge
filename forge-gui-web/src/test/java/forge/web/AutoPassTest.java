@@ -304,6 +304,31 @@ public class AutoPassTest {
     }
 
     @Test
+    public void aCounterspellOnYourSpellTargetsYou() {
+        Game g = game(3);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1), ben = g.getPlayers().get(2);
+        at(g, PhaseType.MAIN1, me);
+        SpellAbility bolt = cast(g, me, "Lightning Bolt", ann);
+        assertNull(Threats.of(g, me), "my own spell");
+        cast(g, ann, "Counterspell", bolt);
+        Threats.Threat threat = Threats.of(g, me);
+        assertEquals(threat.targeting(), "your Lightning Bolt");
+        assertTrue(threat.any(), "asked, untimed, and a yield ends");
+        assertFalse(Threats.of(g, ben).any(), "Ben has nothing in it");
+        assertEquals(Yields.why(g, me), "Ann cast Counterspell targeting your Lightning Bolt");
+    }
+
+    @Test
+    public void aCounterspellOnSomeoneElsesSpellDoesNot() {
+        Game g = game(3);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1), ben = g.getPlayers().get(2);
+        SpellAbility bolt = cast(g, ben, "Lightning Bolt", me);
+        cast(g, ann, "Counterspell", bolt);
+        assertFalse(Threats.of(g, me).any(), "it stops the Bolt aimed at me");
+        assertEquals(Threats.of(g, ben).targeting(), "your Lightning Bolt");
+    }
+
+    @Test
     public void whyNamesTheAttacker() {
         Game g = game(3);
         Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
