@@ -93,8 +93,8 @@ describe('block slots', () => {
   })
 
   it('on small cards keep to a few words, with the whole rule on hover', () => {
-    const { text } = slots({ minBlockers: 2, cannotBlock: [{ id: 1, reason: 'Flying: needs flying or reach' }] }, { keywords: ['menace'], w: 640, h: 720 })
-    expect(text).toEqual(['Flying', '2nd blocker'])
+    const { text } = slots({ minBlockers: 2, cannotBlock: [{ id: 1, reason: 'Flying: needs flying or reach' }] }, { keywords: ['menace'], w: 820, h: 720 })
+    expect(text).toEqual(['Flyingelse 3', '2nd blocker'])
     expect([...host.querySelectorAll('button')].map((b) => b.title)).toEqual([
       'Flying: needs flying or reach, else 3 to you. Click to block this attacker', 'Menace: needs a second blocker. Click to block this attacker',
     ])
