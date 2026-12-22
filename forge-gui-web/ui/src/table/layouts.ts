@@ -1,5 +1,5 @@
 import { orderedHand } from '../board/handOrder'
-import { CARD_RATIO, buildGroups, combatRoles } from '../board/layout'
+import { CARD_RATIO, buildGroups, combatRoles, type Group } from '../board/layout'
 import { layoutTable, PAD, type SideLayout } from '../board/fieldLayout'
 import { isShelfCard, shelfWidth, trayGroups } from '../board/lands'
 import type { CardDto, PhaseName, PlayerDto } from '../protocol'
@@ -141,9 +141,12 @@ function paintSide(
   }
 }
 
+/** The part of a placement that says it stands for a group of identical cards. */
+const stackOf = (g: Group) => ({ count: g.ids.length > 1 ? g.ids.length : undefined, memberIds: g.ids.length > 1 ? g.ids.slice(1) : undefined })
+
 /**
  * A fight in the attacked player's band (3-4 players): one row per attacker (identical unblocked ones as one
- * tile), the attacker facing the player's border with its blockers standing between them, so an unblocked
+ * tile), the attacker facing the player's border with its blockers (identical ones as one tile) standing between them, so an unblocked
  * attacker has nothing in its way. The rows sit at the left of the band, against the border; more attackers
  * than rows wrap into another column. Publishes `engage:<player>` (the fight, for its ring and the callout
  * beside it), `lane:col:<attacker>` and `slot:<attacker>` (where a blocker would stand, for the block slots).
@@ -160,11 +163,16 @@ function engage(
   put: (id: number, p: Placement) => void,
 ): Set<number> {
   const combat = input.combat!
-  const groups = buildGroups(attackers, combatRoles(combat), input.highlighted)
-  const mineIds = new Set(row.map((c) => c.id))
-  const fights = groups.map((g) => {
-    const ids = new Set(g.ids)
-    const blockers = [...new Set(combat.bands.filter((b) => b.attackerIds.some((a) => ids.has(a))).flatMap((b) => [...b.blockerIds, ...b.plannedBlockerIds]))].filter((id) => mineIds.has(id))
+  const roles = combatRoles(combat)
+  const mine = new Map(row.map((c) => [c.id, c]))
+  const used = new Set<number>()
+  const fights = buildGroups(attackers, roles, input.highlighted).map((g) => {
+    const ids = [...new Set(combat.bands.filter((b) => b.attackerIds.some((a) => g.ids.includes(a))).flatMap((b) => [...b.blockerIds, ...b.plannedBlockerIds]))].filter((id) => mine.has(id))
+    // Identical blockers share a tile, in the order they were assigned. One that blocks several attackers stands with the first.
+    const blockers = buildGroups(ids.filter((id) => !used.has(id)).map((id) => mine.get(id)!), roles, input.highlighted)
+    const order = (b: Group) => Math.min(...b.ids.map((id) => ids.indexOf(id)))
+    blockers.sort((a, b) => order(a) - order(b))
+    for (const id of ids) used.add(id)
     return { g, blockers }
   })
   const pad = 6
@@ -178,7 +186,6 @@ function engage(
   const cardH = Math.min(H / perCol - (perCol > 1 ? gap : 0), ENGAGE_MAX_W * CARD_RATIO)
   const w = cardH / CARD_RATIO
   const cellW = (spots + 1) * (w + gap)
-  const used = new Set<number>()
   const who = input.game.localPlayerIds.includes(defender) ? 'You' : (input.players[defender]?.name ?? 'them')
   fights.forEach(({ g, blockers }, i) => {
     const c = Math.floor(i / perCol)
@@ -189,13 +196,11 @@ function engage(
     const head = g.ids[0]
     put(head, {
       kind: 'field', x: ax, y, w, rot: 0, z: 2000 + i * 10, edge: 'bottom',
-      count: g.ids.length > 1 ? g.ids.length : undefined,
-      memberIds: g.ids.length > 1 ? g.ids.slice(1) : undefined,
+      ...stackOf(g),
       tag: `Attacking ${who}`,
     })
-    blockers.forEach((id, k) => {
-      used.add(id)
-      put(id, { kind: 'field', x: ax + (k + 1) * (w + gap), y, w, rot: 0, z: 2000 + i * 10 + 1 + k, edge: 'top' })
+    blockers.forEach((b, k) => {
+      put(b.ids[0], { kind: 'field', x: ax + (k + 1) * (w + gap), y, w, rot: 0, z: 2000 + i * 10 + 1 + k, edge: 'top', ...stackOf(b) })
     })
     regions[`lane:col:${head}`] = { x: cellRight - cellW + gap, y, w: cellW - gap, h: cardH }
     regions[`slot:${head}`] = { x: ax + (blockers.length + 1) * (w + gap), y, w, h: cardH }

@@ -76,12 +76,18 @@ function verdictOf(s: ForgeState, id: number): 'dies' | 'survives' | null {
 
 type MaybeBase = { basePower?: number | null; baseToughness?: number | null }
 
+/** A stack of identical cards dies if any of them would, and survives only if all do. */
+function groupVerdict(s: ForgeState, ids: number[]) {
+  const all = ids.map((id) => verdictOf(s, id))
+  return all.includes('dies') ? 'dies' : all[0]
+}
+
 /** How a card (or a group, by its ids) is drawn right now, mapped from the store. Every value is a primitive. */
 export function useCardLook(ids: number[], card: CardDto | undefined) {
   const hs = useBoardUi((s) => s.hoverStackId)
   const highlight = useForge((s) => highlightOf(s, ids, hs))
   const dim = useForge((s) => cantBlock(s, ids[0]) ?? notAChoice(s, ids))
-  const verdict = useForge((s) => verdictOf(s, ids[0]))
+  const verdict = useForge((s) => groupVerdict(s, ids))
   const choosingTargets = useForge((s) => s.selectable.cardIds.size > 0)
   const bp = (card as MaybeBase | undefined)?.basePower
   const bt = (card as MaybeBase | undefined)?.baseToughness
