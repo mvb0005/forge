@@ -29,6 +29,7 @@ import forge.game.GameStage;
 import forge.game.GameType;
 import forge.game.Match;
 import forge.game.card.Card;
+import forge.game.event.GameEventTurnPhase;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
@@ -286,5 +287,61 @@ public class WebGuiGameTest {
         JsonObject over = t.last("gameOver");
         assertTrue(over.get("winner").isJsonNull(), over.toString());
         assertEquals(over.get("summary").getAsString(), "The game is a draw");
+    }
+
+    // ------------------------------------------------------------------ board facts in combat
+
+    /** Whether the card's last DTO before message {@code end} says it can't be blocked (a board fact). */
+    private static boolean saysUnblockable(Table t, Card c, int end) {
+        boolean says = false;
+        for (JsonObject m : t.sent.subList(0, end)) {
+            if (m.get("t").getAsString().equals("state") && m.has("cards")) {
+                for (JsonElement e : m.getAsJsonArray("cards")) {
+                    if (e.getAsJsonObject().get("id").getAsInt() == c.getId()) {
+                        says = e.getAsJsonObject().get("keywords").toString().contains("t be blocked");
+                    }
+                }
+            }
+        }
+        return says;
+    }
+
+    private static void step(Table t, PhaseType phase) {
+        onGameThread(() -> {
+            t.game.getPhaseHandler().devModeSet(phase, t.ann, false);
+            t.game.fireEvent(new GameEventTurnPhase(t.ann, phase, ""));
+        });
+    }
+
+    @Test
+    public void aCombatStepReadsTheBoardFactsBeforeItSends() {
+        Table t = new Table(2);
+        decision(t);
+        Card warrior = add("Phantom Warrior", t.ann, ZoneType.Battlefield);
+        add("Island", t.me, ZoneType.Battlefield); // the mana assist changes, so the step sends at once
+        int from = t.sent.size();
+        step(t, PhaseType.COMBAT_BEGIN);
+        int assist = from;
+        while (assist < t.sent.size() && !t.sent.get(assist).get("t").getAsString().equals("assist")) {
+            assist++;
+        }
+        assertTrue(assist < t.sent.size(), "no assist was sent");
+        assertTrue(saysUnblockable(t, warrior, assist), "the state before the assist has the old facts");
+    }
+
+    @Test
+    public void aCombatStepSendsNewFactsWhenNoAssistChanged() throws InterruptedException {
+        Table t = new Table(2);
+        decision(t);
+        Card warrior = add("Phantom Warrior", t.ann, ZoneType.Battlefield);
+        t.session.flush();
+        assertFalse(saysUnblockable(t, warrior, t.sent.size()), "not read yet");
+        int from = t.sent.size();
+        step(t, PhaseType.COMBAT_BEGIN);
+        for (int i = 0; i < 100 && !saysUnblockable(t, warrior, t.sent.size()); i++) {
+            Thread.sleep(20); // the state goes out with the next flush
+        }
+        assertTrue(saysUnblockable(t, warrior, t.sent.size()));
+        assertFalse(t.sent.subList(from, t.sent.size()).stream().anyMatch(m -> m.get("t").getAsString().equals("assist")));
     }
 }
