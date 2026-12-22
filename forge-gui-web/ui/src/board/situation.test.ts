@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Ask, CardDto, GameDto } from '../protocol'
 import { useForge, type ForgeState } from '../store'
-import { abilityText, PRIORITY_SETTLE_MS, promptText, threatLine, useHolder, usePrompt, useRespondCountdown } from './situation'
+import { abilityText, askParts, PRIORITY_SETTLE_MS, promptText, splitPrompt, threatLine, useHolder, usePrompt, useRespondCountdown } from './situation'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -45,6 +45,67 @@ describe('promptText', () => {
 
   it('leaves a real instruction alone', () => {
     expect(promptText('Choose target creature', 'Go for the Throat', ALL)).toBe('Choose target creature')
+  })
+})
+
+// Every kind of prompt seen in recorded games (cards are real, players are not): what to do, and what goes under it.
+describe('splitPrompt', () => {
+  const PLAYERS = ['Ann', 'Bo (2)']
+  const cases: [string, string, Omit<ReturnType<typeof splitPrompt>, 'instruction'>][] = [
+    ['Path to Exile (109) - Exile target creature. Its controller may search their library. \n\nSelect target creature', 'Select target creature',
+      { card: 'Path to Exile', rules: 'Exile target creature. Its controller may search their library.' }],
+    ['Blood Artist (58) - Whenever a creature dies, target player loses 1 life. [Zone Changer: Reassembling Skeleton (40)]\n\nSelect target player', 'Select target player',
+      { card: 'Blood Artist', rules: 'Whenever a creature dies, target player loses 1 life.' }],
+    ['Casualties of War (79) - Destroy target land.\n\nSelect target land\nParent Targeted:[Kumena, Tyrant of Orazca (595), Arcane Signet (552)]', 'Select target land',
+      { picked: 'Kumena, Tyrant of Orazca, Arcane Signet', card: 'Casualties of War', rules: 'Destroy target land.' }],
+    ['Ms. Bumbleflower (100) -   \n\nSelect target creature\nParent Targeted:[Bo (2)]', 'Select target creature', { picked: 'Bo (2)', card: 'Ms. Bumbleflower', rules: undefined }],
+    ['Whirlwind Technique (62) - Draw two cards.\n\nSelect target creature\nTargeted: \nWood Elves (55)\nParent Targeted:[Ann]\n(1 more can be targeted)', 'Select target creature',
+      { notes: ['1 more can be targeted'], picked: 'Wood Elves, Ann', card: 'Whirlwind Technique', rules: 'Draw two cards.' }],
+    ['Arcane Signet\n\nPay Mana Cost: {2}', 'Pay Mana Cost: {2}', { card: undefined, rules: 'Arcane Signet' }],
+    ['Casualties of War (79) -  Destroy target artifact. (Targeting: Arcane Signet (552)) Destroy target land. (Targeting: Bo (2))\n\nPay Mana Cost: {2}{B}{B}', 'Pay Mana Cost: {2}{B}{B}',
+      { picked: 'Arcane Signet, Bo (2)', card: 'Casualties of War', rules: 'Destroy target artifact. Destroy target land.' }],
+    ['Duress (3) - Look at a hand. (Targeting: [[Ann]])\n\nPay Mana Cost: {B}', 'Pay Mana Cost: {B}', { picked: 'Ann', card: 'Duress', rules: 'Look at a hand.' }],
+    ["Marath, Will of the Wild (100) - {X}: Choose one. X can't be 0.\r\n• Put counters on it.\r\n\r\n Put counters on it.\n\nPay Mana Cost: {1}", 'Pay Mana Cost: {1}',
+      { card: 'Marath, Will of the Wild', rules: "{X}: Choose one. X can't be 0.\r\n• Put counters on it.\r\n\r\n Put counters on it." }],
+    ['Dismember (9) - Shrink it.\n\nPay Mana Cost: {1}{B/P}\n(Click on your life total to pay life for phyrexian mana.)', 'Pay Mana Cost: {1}{B/P}',
+      { notes: ['Click on your life total to pay life for phyrexian mana.'], card: 'Dismember', rules: 'Shrink it.' }],
+    ['Cleanup Phase\nSelect 1 card(s) to discard to bring your hand down to the maximum of 7 cards.', 'Select 1 card(s) to discard to bring your hand down to the maximum of 7 cards.',
+      { card: undefined, rules: 'Cleanup Phase' }],
+    ['Fling (79)\n - As an additional cost, sacrifice a creature.\n\nFling deals damage.\nSelect creature to sacrifice (1 left)', 'Select creature to sacrifice (1 left)',
+      { card: 'Fling', rules: 'As an additional cost, sacrifice a creature.\n\nFling deals damage.' }],
+    ['Butcher of Malakir (346)\n\nSelect 1 creature(s) to sacrifice.', 'Select 1 creature(s) to sacrifice.', { card: 'Butcher of Malakir', rules: undefined }],
+    ['Kappa Cannoneer (96)\n - Kappa Cannoneer - Creature 4 / 4\nChoose artifact to tap for Improvise.\nRemaining mana cost is {5}{U}', 'Choose artifact to tap for Improvise.',
+      { notes: ['Remaining mana cost is {5}{U}'], card: 'Kappa Cannoneer', rules: 'Kappa Cannoneer - Creature 4 / 4' }],
+    ['Use triggered ability of Fecundity (40)?\nTriggered by: Egg Token (753)', 'Use triggered ability of Fecundity?', { notes: ['Triggered by: Egg Token'] }],
+    ['Apply replacement effect of Clone?\r\nYou may have Clone enter as a copy of a creature.', 'Apply replacement effect of Clone?', { rules: 'You may have Clone enter as a copy of a creature.' }],
+    ['Ann is going first.\nBo (2), you are going 2nd.\n\nDo you want to keep your hand?', 'Do you want to keep your hand?', { card: undefined, rules: 'Ann is going first.\nBo (2), you are going 2nd.' }],
+    ['Select creatures to block Zacama, Primal Calamity (106) or select another attacker to declare blockers for.', 'Select creatures to block Zacama, Primal Calamity', { notes: ['or pick another attacker'] }],
+    ['Select creatures to attack Bo (2) or select player/card you wish to attack.', 'Select creatures to attack Bo (2)', { notes: ['or pick another player or card to attack'] }],
+    ['Select creatures to attack null or select player/card you wish to attack.', 'Select creatures to attack', { notes: ['or pick another player or card to attack'] }],
+    ['Ann, you have won the coin toss.\n\nWho would you like to start this game? (Click on the portrait.)', 'Who would you like to start this game? (Click on the portrait.)',
+      { card: undefined, rules: 'Ann, you have won the coin toss.' }],
+    ['Do you want to pay 1 life?', 'Do you want to pay 1 life?', {}],
+  ]
+  it.each(cases)('%j', (message, instruction, rest) => {
+    expect(splitPrompt(message, PLAYERS)).toEqual({ instruction, ...rest })
+  })
+
+  it('shows the whole message when it can’t tell which part is the instruction', () => {
+    const vote = "Council's Judgment (396)\n - Each player votes.\nCouncil's Judgment (396) Vote:"
+    expect(splitPrompt(vote)).toEqual({ instruction: "Council's Judgment\n - Each player votes.\nCouncil's Judgment Vote:" })
+  })
+})
+
+describe('askParts', () => {
+  const cards = { 5: { id: 5, name: 'Hill Giant' } } as unknown as Record<number, CardDto>
+  const parts = (ask: object) => askParts({ t: 'ask', id: 1, message: '', items: [], ...ask } as unknown as Ask, cards)
+  it('says each kind of dialog', () => {
+    expect(parts({ kind: 'ability', cardId: 5 })).toEqual({ instruction: 'Choose what to play', card: 'Hill Giant' })
+    expect(parts({ kind: 'damage', attackerId: 5, damage: 3 })).toEqual({ instruction: 'Assign 3 combat damage', card: 'Hill Giant' })
+    expect(parts({ kind: 'amount', sourceCardId: null, amount: 4, label: '' }).instruction).toBe('Distribute 4')
+    expect(parts({ kind: 'confirm', title: 'Clone (5)', message: 'Copy it?' }).instruction).toBe('Copy it?')
+    expect(parts({ kind: 'choose', title: 'Tivit, Seller of Secrets (547) Vote: ' }).instruction).toBe('Tivit, Seller of Secrets Vote')
+    expect(parts({ kind: 'arrange', title: '' }).instruction).toBe('Make a choice')
   })
 })
 
@@ -99,7 +160,7 @@ describe('whose move it is', () => {
   }
 
   it('the prompt offers what the engine says is playable', () => {
-    expect(offered('Instant')).toEqual({ text: 'Cast a spell, use an ability, or pass', waiting: false, passing: null, stopped: null })
+    expect(offered('Instant')).toMatchObject({ text: 'Cast a spell, use an ability, or pass', waiting: false, passing: null, stopped: null })
   })
 
   it('the prompt offers to play a land when a land is playable', () => {
@@ -158,6 +219,9 @@ describe('whose move it is', () => {
     expect(asks(looking, { reveal: reveal(['Swamp', 'Shock', 'Duress', 'Opt']) }).now.text).toBe('Ann reveals 4 cards from their hand')
     unmount()
     expect(asks("Looking at cards in Chris' hand", { reveal: reveal(['Swamp']) }).now.text).toBe('Chris reveals cards from their hand')
+    unmount()
+    const peek = [{ id: 7, text: "You looks at Ann's hand. You draws a card.", sourceCardId: null, targets: [] }] as unknown as ForgeState['stack']
+    expect(asks(looking, { reveal: reveal(['Swamp']), stack: peek }).now.text).toBe('You look at Ann’s hand: Swamp')
   })
 
   it('a running yield speaks for itself, except over a real question', () => {

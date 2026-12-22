@@ -26,7 +26,7 @@ const STATUS_H = 256
 const clamp = (n: number) => ({ display: '-webkit-box', WebkitLineClamp: n, WebkitBoxOrient: 'vertical' as const, overflow: 'hidden' })
 
 export function Status() {
-  const { text, waiting, passing, stopped } = usePrompt()
+  const { text, instruction, waiting, passing, stopped, head, refused, notes, picked, card, rules } = usePrompt()
   const left = useRespondCountdown()
   const threat = useThreatLine()
   const game = useForge((s) => s.game)
@@ -37,6 +37,7 @@ export function Status() {
   const local = game?.localPlayerIds ?? []
   const yourTurn = activeId != null && local.includes(activeId)
   const yours = !waiting
+  const todo = instruction || text || 'The table is quiet'
   const combat = isCombat(game?.phase ?? null)
   const accent = combat ? 'var(--lk-ember-light)' : 'var(--lk-gold)'
   const words = stepWords(game?.phase ?? null)
@@ -73,16 +74,30 @@ export function Status() {
             className={yours ? 'lk-breathe' : undefined}
             style={{ width: 9, height: 9, borderRadius: 99, flex: 'none', background: yours ? 'var(--lk-gold)' : 'var(--lk-parchment-mute)', boxShadow: yours ? '0 0 9px var(--lk-gold)' : undefined }}
           />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{passing ? 'Passing' : yours ? (game?.priorityPlayerId != null && local.includes(game.priorityPlayerId) ? 'Your priority' : 'Your move') : prio && !local.includes(prio.id) ? `${prio.name} has priority` : activeName && !yourTurn ? `Waiting on ${activeName}` : 'Waiting'}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{passing ? 'Passing' : yours ? head ?? (game?.priorityPlayerId != null && local.includes(game.priorityPlayerId) ? 'Your priority' : 'Your move') : prio && !local.includes(prio.id) ? `${prio.name} has priority` : 'Waiting'}</span>
           {left != null && !waiting && <span style={{ marginLeft: 'auto', color: left <= 3 ? 'var(--lk-ember-light)' : 'var(--lk-parchment-dim)', fontVariantNumeric: 'tabular-nums' }}>{left}s</span>}
           {left != null && !waiting && <MoreTime />}
         </div>
-        <div title={[text, threat, stopped && `Stopped passing: ${stopped}`].filter(Boolean).join(' · ')} style={{ flex: 1, minHeight: 0, overflow: 'hidden', padding: '8px 12px 10px', textAlign: 'center' }}>
-          <div className="lk-title" style={{ ...clamp(threat || stopped ? 2 : 4), fontWeight: 700, fontSize: waiting ? 14.5 : 16, lineHeight: 1.25, color: waiting ? 'var(--lk-parchment-dim)' : 'var(--lk-parchment)' }}>
-            {text || 'The table is quiet'}
+        {/* What to do comes first and is never cut: what doesn't fit scrolls. The card's own words come last, a few lines of them. */}
+        <div
+          key={text}
+          className="bf-scroll"
+          title={[text, ...(notes ?? []), picked && `Targeted so far: ${picked}`, threat, stopped && `Stopped passing: ${stopped}`, card, rules].filter(Boolean).join(' · ')}
+          style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 12px 10px', textAlign: 'center' }}
+        >
+          <div data-instruction="" className="lk-title" style={{ fontWeight: 700, fontSize: waiting || todo.length > 80 ? 14.5 : 16, lineHeight: 1.25, whiteSpace: 'pre-line', color: waiting ? 'var(--lk-parchment-dim)' : 'var(--lk-parchment)' }}>
+            {todo}
           </div>
+          {refused && <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.3, color: 'var(--lk-ember-light)' }}>{refused}</div>}
+          {picked && <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.3, color: 'var(--lk-parchment)' }}><span style={{ color: 'var(--lk-parchment-dim)' }}>Targeted so far:</span> {picked}</div>}
+          {notes?.map((n) => <div key={n} style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.3, color: 'var(--lk-parchment-dim)' }}>{n}</div>)}
           {threat && <div style={{ maxHeight: 64, overflow: 'hidden', textAlign: 'left' }}><ThreatNote text={threat} size={12} /></div>}
           {stopped && <div style={{ ...clamp(1), marginTop: 3, fontSize: 12, color: 'var(--lk-ember-light)' }}>Stopped passing: {stopped}</div>}
+          {(card || rules) && (
+            <div style={{ ...clamp(3), marginTop: 5, fontSize: 12, lineHeight: 1.3, color: 'var(--lk-parchment-mute)' }}>
+              {card && <b>{card}</b>}{card && rules && ' · '}{rules}
+            </div>
+          )}
         </div>
       </div>
     </div>
