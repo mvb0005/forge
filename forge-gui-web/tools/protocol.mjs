@@ -267,6 +267,7 @@ const MEANING = {
 // Bugs the tools meet and don't fail on. Fixed: delete the entry and make its knownBug() a leak() or a problem().
 const KNOWN = {
   B10: "scry and the like send the ids of the whole library, in order (WebGuiGame.manipulateCardList)",
+  DEFENDER: "combat names the card -1 as defender once the battle (or planeswalker) under attack has left the battlefield",
   BLANK: "a state holds an empty card with no owner (mostly one that just died), the next one brings the real one (the flush reads the views while the game writes them)",
   STACK: "a state's stack names a card the state doesn't hold, the next one brings it (ViewProjector.stackCards is read before stack)",
 };
@@ -417,7 +418,8 @@ export class Wire {
     }
     for (const b of m.combat?.bands ?? []) {
       this.cards([...b.attackerIds, ...b.blockerIds, ...b.plannedBlockerIds], "combat");
-      this.ref(b.defender, "combat");
+      if (b.defender?.kind === "card" && b.defender.id === -1) this.knownBug("DEFENDER", `attacked by ${b.attackerIds.map((id) => this.nameOf(id)).join(", ")}`);
+      else this.ref(b.defender, "combat");
     }
     const awaited = this.awaitedStackIds;
     this.awaitedStackIds = [];

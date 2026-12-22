@@ -113,6 +113,12 @@ test("a card may be empty for one state (known bug BLANK), not two", () => {
   assert.ok(sent({ ...blank, cards: [card(3, { ownerId: null })] }).problems > 0, "a real card without an owner");
 });
 
+test("a defender that left is card -1 (known bug DEFENDER); any other unknown one is a problem", () => {
+  const combat = (id) => ({ t: "state", seq: 2, full: false, combat: { bands: [{ attackerIds: [1], defender: { kind: "card", id }, blockerIds: [], plannedBlockerIds: [] }] } });
+  assert.deepEqual([sent(combat(-1)).problems, sent(combat(-1)).known.DEFENDER], [0, 1]);
+  assert.equal(sent(combat(99)).problems, 1);
+});
+
 test("a type added to protocol.ts or PROTOCOL.md alone stops the tools", () => {
   const added = ts.replace("export type ServerMessage =", "export type ServerMessage =\n  | { t: 'surprise'; n: number }");
   assert.throws(() => loadProtocol(added, md), /"surprise", which tools\/protocol\.mjs doesn't check/);
