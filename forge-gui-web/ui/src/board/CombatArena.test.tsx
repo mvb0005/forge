@@ -36,7 +36,7 @@ function slots(entry: Entry, { n = 1, damage = 3, blocked = 0, keywords = [] as 
   const combat: CombatDto = { bands: attackers.map((a) => ({ attackerIds: [a.id], defender: walker ? { kind: 'card', id: jace.id } : { kind: 'player', id: 1 }, blockerIds: [], plannedBlockerIds: mine.slice(0, blocked).map((c) => c.id) })) }
   const game = { turn: 3, phase: 'COMBAT_DECLARE_BLOCKERS' as const, activePlayerId: 2, priorityPlayerId: 1, localPlayerIds: [1], gameOver: false, winner: null, log: [] }
   const highlighted = new Set(focus ? [`card:${attackers[0].id}`] : [])
-  const layout = LAYOUTS.combat({ mode: 'combat', viewport: { w, h }, meId: 1, focusId: 2, ...t, game, combat, highlighted, stack: [] })
+  const layout = LAYOUTS.combat({ mode: 'combat', viewport: { w, h }, meId: 1, focusId: 2, ...t, game, combat, highlighted, stack: [], minBlockers: Object.fromEntries(attackers.map((a) => [a.id, entry.minBlockers ?? 1])) })
   useForge.setState({
     ...initial, ...t, game, combat, highlighted,
     blockersAssist: { attackers: attackers.map((a) => ({ attackerId: a.id, canBlock: mine.map((c) => c.id), cannotBlock: [], minBlockers: 1, ...entry })) },
@@ -98,6 +98,18 @@ describe('block slots', () => {
     expect([...host.querySelectorAll('button')].map((b) => b.title)).toEqual([
       'Flying: needs flying or reach, else 3 to you. Click to block this attacker', 'Menace: needs a second blocker. Click to block this attacker',
     ])
+  })
+
+  it('an attacker that needs two or three blockers without menace has a slot for each one missing', () => {
+    const count = (minBlockers: number, blocked: number) => {
+      const { text } = slots({ minBlockers }, { blocked, damage: 0 })
+      act(() => root.unmount())
+      host.remove()
+      return text
+    }
+    expect([0, 1, 2].map((b) => count(2, b))).toEqual([['Block', 'Needs a second blocker'], ['Needs a second blocker'], []])
+    expect([0, 1, 2].map((b) => count(3, b))).toEqual([['Block', 'Blocker 2 of 3', 'Blocker 3 of 3'], ['Blocker 2 of 3', 'Blocker 3 of 3'], ['Blocker 3 of 3']])
+    slots({})
   })
 
   it('go once the attacker is blocked', () => {

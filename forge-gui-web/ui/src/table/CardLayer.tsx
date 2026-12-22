@@ -12,7 +12,7 @@ import { grownRect } from '../popover/place'
 import { peekTimer, usePopover } from '../popover/store'
 import { usePeek } from '../popover/usePeek'
 import type { CardDto } from '../protocol'
-import { useForge } from '../store'
+import { useForge, type ForgeState } from '../store'
 import { peekKey } from './peek'
 import type { LayoutResult, Placement } from './contract'
 import { tableFrame } from './frame'
@@ -33,6 +33,8 @@ export type View = { w: number; h: number }
 
 const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
+const minBlockers = (s: ForgeState) => s.blockersAssist ? Object.fromEntries(s.blockersAssist.attackers.map((a) => [a.attackerId, a.minBlockers])) : undefined
+
 /** Layout for the table: recomputed only when the structural signature or the viewport changes. */
 export function useTableLayout(viewport: View) {
   const userFocus = useBoardUi((s) => s.focus)
@@ -45,7 +47,7 @@ export function useTableLayout(viewport: View) {
     const s = useForge.getState()
     if (!s.game || meId == null) return { placements: new Map(), regions: { ...tableFrame(viewport, false, 0) } as LayoutResult['regions'] }
     const mode = tableMode(s.combat, s.game.phase)
-    return LAYOUTS[mode]({ mode, viewport, meId, focusId, game: s.game, players: s.players, cards: s.cards, combat: s.combat, highlighted: s.highlighted, stack: s.stack, selectable: s.selectable.cardIds, handOrder, handStart, openLands })
+    return LAYOUTS[mode]({ mode, viewport, meId, focusId, game: s.game, players: s.players, cards: s.cards, combat: s.combat, highlighted: s.highlighted, minBlockers: minBlockers(s), stack: s.stack, selectable: s.selectable.cardIds, handOrder, handStart, openLands })
     // sig stands for everything structural in the store, so the rest is read through getState.
   }, [sig, viewport.w, viewport.h, meId, focusId, handOrder, handStart, openLands])
   return { layout, meId, focusId }

@@ -44,6 +44,8 @@ export const COMMAND = { gap: 6, pad: 8, chipH: 34, maxW: 132 }
 const ENGAGE_MIN_H = 72 // shortest card in a fight row before the attackers wrap into another column
 const ENGAGE_MAX_W = 220 // as large as the rest of the board: the fight is what matters now
 const ENGAGE_MIN_W = 44 // smallest card in a fight: past this its cards overlap instead
+const ENGAGE_STRIP = 16 // the least of an overlapped card left in view
+export const MAX_SPOTS = 3 // free block slots drawn beside one attacker at most
 const ENGAGE_PAD = 6
 const ENGAGE_GAP = 6
 const HOME_W = 64 // width kept per card for the defender's creatures that aren't in the fight
@@ -158,13 +160,14 @@ function paintSide(
  * The largest cards that fit these fights in W x H. `units` is how many cards wide each fight is (attacker,
  * blockers and free spots); `tall` is a row's height in card heights (attachments stick out above). Fights stack
  * in rows and wrap into another column when the rows get too short; when the cards would be too narrow, fewer
- * columns are tried, and at the smallest size the cards of a row overlap.
+ * columns are tried, and at the smallest size the cards of a row overlap. A fight too big even for that gets
+ * smaller cards still, so that a strip of every card stays in view.
  */
 function fitFights(units: number[], tall: number, W: number, H: number) {
   const n = units.length
   let most = 1
   while (most < n && H / Math.ceil(n / most) / tall < ENGAGE_MIN_H) most++
-  let best: { cols: number; perCol: number; w: number; step: number; sep: number } | null = null
+  let best = { score: -1, cols: 1, perCol: n, w: 0, step: 0, sep: 0 }
   for (let cols = most; cols >= 1; cols--) {
     const perCol = Math.ceil(n / cols)
     const widest = Array.from({ length: Math.ceil(n / perCol) }, (_, c) => Math.max(...units.slice(c * perCol, (c + 1) * perCol)))
@@ -173,13 +176,15 @@ function fitFights(units: number[], tall: number, W: number, H: number) {
     const seps = widest.length - 1
     const high = Math.min((H / perCol - (perCol > 1 ? ENGAGE_GAP : 0)) / CARD_RATIO / tall, ENGAGE_MAX_W)
     const wide = (W - seps * 3 * ENGAGE_GAP - steps * ENGAGE_GAP) / cells
-    const w = Math.min(high, Math.max(wide, ENGAGE_MIN_W))
+    let w = Math.min(high, Math.max(wide, ENGAGE_MIN_W))
+    if (wide < w) w = Math.max(8, Math.min(w, (W - seps * ENGAGE_GAP - steps * ENGAGE_STRIP) / widest.length))
     const overlaps = wide < w
     const sep = overlaps ? ENGAGE_GAP : 3 * ENGAGE_GAP
     const step = overlaps ? Math.min(w + ENGAGE_GAP, (W - seps * sep - widest.length * w) / Math.max(1, steps)) : w + ENGAGE_GAP
-    if (!best || w > best.w + 0.01 || (w > best.w - 0.01 && step > best.step + 0.01)) best = { cols: widest.length, perCol, w, step, sep }
+    const score = w + step + (w > ENGAGE_MIN_W - 0.01 ? 1000 : 0)
+    if (score > best.score + 0.01) best = { score, cols: widest.length, perCol, w, step, sep }
   }
-  return best!
+  return best
 }
 
 /** The width the defender's other creatures keep beside a fight, so they can still be seen and chosen as blockers. */
@@ -226,7 +231,9 @@ function engage(
     for (const id of ids) used.add(id)
     return { g, blockers, members: ids.length }
   })
-  const free = (f: (typeof fights)[number]) => Math.max(f.members ? 0 : 1, f.g.top.keywords.includes('menace') ? 2 - f.members : 0)
+  // How many blockers an attacker needs is the engine's word; its keyword stands in until that arrives.
+  const needs = (g: Group) => input.minBlockers?.[g.ids[0]] ?? (g.top.keywords.includes('menace') ? 2 : 1)
+  const free = (f: (typeof fights)[number]) => Math.min(MAX_SPOTS, Math.max(0, needs(f.g) - f.members))
   const units = fights.map((f) => 1 + f.blockers.length + free(f))
   const pad = ENGAGE_PAD
   const gap = ENGAGE_GAP

@@ -412,6 +412,14 @@ describe('table layouts', () => {
     expect(sig).not.toBe(theirs)
   })
 
+  it('signature changes when the engine says an attacker needs more blockers', () => {
+    const s = fixture('pod') as ForgeState
+    const id = s.combat!.bands[0].attackerIds[0]
+    const assist = (minBlockers: number) => ({ ...s, blockersAssist: { attackers: [{ attackerId: id, canBlock: [], cannotBlock: [], minBlockers }] } }) as ForgeState
+    expect(tableSignature(assist(1), 1, 2)).toBe(tableSignature(s, 1, 2))
+    expect(tableSignature(assist(2), 1, 2)).not.toBe(tableSignature(s, 1, 2))
+  })
+
   it('leaves room for a second blocker in a menace lane', () => {
     const s = fixture('pod')
     const i = input(s)

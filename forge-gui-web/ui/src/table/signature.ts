@@ -22,7 +22,7 @@ export function seatIds(s: ForgeState, userFocus: Focus) {
 let last: { deps: unknown[]; sig: string } | null = null
 
 export function tableSignature(s: ForgeState, meId: number | null, focusId: number | null): string {
-  const deps = [s.cards, s.players, s.combat, s.game?.phase, s.highlighted, s.stack, s.selectable, s.game?.activePlayerId, s.game?.turnOrder, s.game?.localPlayerIds, meId, focusId]
+  const deps = [s.cards, s.players, s.combat, s.game?.phase, s.highlighted, s.stack, s.selectable, s.blockersAssist, s.game?.activePlayerId, s.game?.turnOrder, s.game?.localPlayerIds, meId, focusId]
   if (last && last.deps.every((d, i) => d === deps[i])) return last.sig
   const sig = compute(s, meId, focusId)
   last = { deps, sig }
@@ -68,6 +68,7 @@ function compute(s: ForgeState, meId: number | null, focusId: number | null) {
   out.push(`cmd:${s.players[meId]?.commanders?.map((c) => c.cardId).join(',') ?? ''}`)
   if (every) for (const id of opps) field(s.players[id])
   else if (focusId != null) field(s.players[focusId])
+  for (const a of s.blockersAssist?.attackers ?? []) if (a.minBlockers !== (s.cards[a.attackerId]?.keywords.includes('menace') ? 2 : 1)) out.push(`min${a.attackerId}:${a.minBlockers}`)
   for (const item of s.stack) out.push(`s${item.id}:${item.sourceCardId}:${item.sourceCardId != null ? s.cards[item.sourceCardId]?.zone : ''}`)
   return out.join(' ')
 }

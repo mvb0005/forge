@@ -100,8 +100,9 @@ Pace setting: Cinematic / Brisk / Instant (AI turns follow it, Q-12).
   attackers: damage, counters, keywords or being chosen split a card off. A click acts on one member,
   shift-click on all of them.
 - **A fight fits its band.** Rows are as wide as their own blockers and end at the defender's seat. The cards
-  shrink to fit beside the creatures that stay home, and overlap only at the smallest size (44 px). Auras and
-  equipment go with the creature they're on. Only an attack on a planeswalker is labelled on the card.
+  shrink to fit beside the creatures that stay home, and overlap only at 44 px wide. A strip of every card
+  stays in view: a fight too big for that gets smaller cards. Auras and equipment go with the creature
+  they're on. Only an attack on a planeswalker is labelled on the card.
 - **Combat strip** (under the turn line in the dock, whenever there is combat). Attack › Block › Damage, the
   current step lit. Below it, in words: who attacks whom with how many, how many are blocked, the engine's
   life prediction ("You: 20 → 13 if unblocked", "· lethal"), and what it says would die. After damage it

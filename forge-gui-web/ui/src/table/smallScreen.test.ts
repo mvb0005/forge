@@ -97,6 +97,13 @@ describe('card and band sizes today', () => {
 
   it('30 different attackers at one player stay on screen', () => {
     expect(offScreen(BIG_FIGHT)).toEqual([0, 0, 0, 0])
+    for (const v of VIEWS) {
+      const r = lay(BIG_FIGHT, v)
+      const ring = r.regions['engage:1']
+      expect(within(ring, r.regions['field:1'])).toBe(true)
+      for (const [k, g] of Object.entries(r.regions)) if (/^(lane:col|slot):/.test(k)) expect(within(g, ring), k).toBe(true)
+      expect(overlapping(BIG_FIGHT.combat!.bands.flatMap((b) => r.placements.get(b.attackerIds[0]) ?? []))).toBe(0)
+    }
   })
 
   it('an opponent who is not active gets a band this tall with four players', () => {

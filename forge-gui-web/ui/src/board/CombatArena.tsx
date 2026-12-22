@@ -3,6 +3,7 @@ import { Icon, MARK_GLYPH } from '../look/glyphs'
 import { send } from '../net'
 import type { LayoutResult } from '../table/contract'
 import { useForge } from '../store'
+import { MAX_SPOTS } from '../table/layouts'
 import { CARD_RATIO } from './layout'
 import { PAD } from './fieldLayout'
 
@@ -54,10 +55,11 @@ export function BlockSlots({ layout }: { layout: LayoutResult }) {
       : { attackerId: entry.attackerId, y: bottom.y + PAD + 1, w: p.w, h, laneX: p.x, laneY: p.y, laneW: lane.w, through }
     // Menace lanes always show two slots (D-11); the second one says what it's for.
     const n = Math.max(1, entry.minBlockers)
-    for (let i = have; i < n; i++) {
-      const x = spot ? spot.x + (n - have > 1 ? ((i - have) * (spot.w - p.w)) / (n - have - 1) : 0) : n > 1 ? p.x + (i * (lane.w - p.w)) / (n - 1) : p.x
+    const shown = Math.min(n - have, spot ? MAX_SPOTS : n)
+    for (let i = have; i < have + shown; i++) {
+      const x = spot ? spot.x + (shown > 1 ? ((i - have) * (spot.w - p.w)) / (shown - 1) : 0) : n > 1 ? p.x + (i * (lane.w - p.w)) / (n - 1) : p.x
       if (spot && i > have && spot.w <= p.w) break // room for one slot only
-      slots.push({ ...base, key: `${entry.attackerId}:${i}`, x, ...(i === 0 ? { rule, short: rule.split(':')[0] } : entry.minBlockers === 2 ? { rule: 'Menace: needs a second blocker', short: '2nd blocker' } : { rule: `Blocker ${i + 1} of ${n}`, short: `${i + 1} of ${n}` }), through: i === 0 ? base.through : null })
+      slots.push({ ...base, key: `${entry.attackerId}:${i}`, x, ...(i === 0 ? { rule, short: rule.split(':')[0] } : entry.minBlockers === 2 ? { rule: cards[head]?.keywords.includes('menace') ? 'Menace: needs a second blocker' : 'Needs a second blocker', short: '2nd blocker' } : { rule: `Blocker ${i + 1} of ${n}`, short: `${i + 1} of ${n}` }), through: i === 0 ? base.through : null })
     }
   }
   return (

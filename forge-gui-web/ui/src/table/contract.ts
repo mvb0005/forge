@@ -43,6 +43,7 @@ export type LayoutInput = {
   cards: Record<number, CardDto>
   combat: CombatDto | null
   highlighted: Set<string>
+  minBlockers?: Record<number, number> // attacker id -> how many must block it together (blockers assist)
   stack: StackItemDto[]
   selectable?: Set<number> // card ids you may choose now (lands unfold from the shelf when one is)
   openLands?: number[] // players whose land shelf you opened: their lands are drawn on the battlefield

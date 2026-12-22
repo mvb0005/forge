@@ -141,7 +141,7 @@ const within = (a: Region, b: Region) => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 &&
 const overlap = (a: Region, b: Region) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5
 
 /** Every tile, attachment and free block slot is on your battlefield, clear of the land shelf, and the fight is clear of the rest. */
-function expectFits(r: LayoutResult, fighting: CardDto[], home: CardDto[], what: string) {
+function expectFits(r: LayoutResult, fighting: CardDto[], home: CardDto[], what: string, least = 43.9) {
   const field = r.regions['field:1']
   const band = { ...field, w: r.regions['ribbon:1'].x - field.x }
   const ring = r.regions['engage:1']
@@ -149,7 +149,7 @@ function expectFits(r: LayoutResult, fighting: CardDto[], home: CardDto[], what:
   for (const c of fighting) {
     const p = r.placements.get(c.id)
     if (p) expect(within(rect(p), ring), `${what}: ${c.name} in the ring`).toBe(true)
-    if (p) expect(p.w, `${what}: ${c.name} readable`).toBeGreaterThanOrEqual(43.9)
+    if (p) expect(p.w, `${what}: ${c.name} readable`).toBeGreaterThanOrEqual(least)
   }
   for (const [k, g] of Object.entries(r.regions)) if (/^(lane:col|slot):/.test(k)) expect(within(g, ring), `${what}: ${k}`).toBe(true)
   for (const c of home) {
@@ -173,6 +173,21 @@ describe('a fight fits its band', () => {
             expectFits(r, [a, ...mine], home, `${n} blockers, ${homes} home`)
             const xs = [a, ...mine].map((c) => r.placements.get(c.id)!.x)
             for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1], `${n} blockers: a strip of each to click`).toBeGreaterThan(15)
+          }
+        }
+      })
+
+      it(`up to 30 fights of all kinds, with equipment and creatures at home: smaller cards, never hidden ones (${where})`, () => {
+        for (const n of [17, 20, 24, 27, 30]) {
+          for (const geared of [false, true]) {
+            const attackers = beasts(n)
+            const mine = many(n, soldier)
+            const home = beasts(8, ['flying'])
+            const gear = geared ? [spell('Gear', '{1}', '', 'Artifact — Equipment', '')] : []
+            for (const g of gear) attach(g, attackers[0])
+            const r = fight({ attackers: [...attackers, ...gear], mine: [...mine, ...home], bands: attackers.map((a, i) => attack(a.id, i % 3 ? [mine[i].id] : [])), seats, view })
+            expectFits(r, [...attackers, ...mine.filter((_, i) => i % 3), ...gear], home, `${n} fights`, 20)
+            for (let i = 0; i < n; i++) if (i % 3) expect(r.placements.get(mine[i].id)!.x - r.placements.get(attackers[i].id)!.x, `${n} fights: a strip of attacker ${i}`).toBeGreaterThan(15)
           }
         }
       })
