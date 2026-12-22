@@ -13,7 +13,7 @@ export function SidePanel() {
     <div ref={ref} className="lk-text flex h-full min-h-0 flex-col px-4 py-4" style={{ gap: COLUMN_GAP, background: 'linear-gradient(90deg, #120e0a, #0d0a07)', boxShadow: 'inset 1px 0 0 var(--lk-metal-line)', color: 'var(--lk-parchment)' }}>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden" style={{ margin: -2, padding: 2 }}>
         <div data-timeline="" className="flex flex-1 flex-col" style={{ minHeight: TIMELINE_MIN }}>
-          <Timeline />
+          <Timeline short={short} />
         </div>
         <CombatStrip short={short} />
       </div>

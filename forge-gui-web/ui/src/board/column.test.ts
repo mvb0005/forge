@@ -16,7 +16,7 @@ describe('the right-hand column', () => {
     for (const h of [720, 768, 900]) {
       const c = at(h)
       expect(c.short).toBe(true)
-      expect(c.timeline).toBeGreaterThanOrEqual(TIMELINE_MIN + COLUMN_GAP + 100)
+      expect(c.timeline).toBeGreaterThanOrEqual(TIMELINE_MIN + COLUMN_GAP + 80)
       expect(c.stack).toBeGreaterThanOrEqual(180)
     }
   })

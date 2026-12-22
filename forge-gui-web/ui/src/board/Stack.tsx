@@ -39,9 +39,13 @@ function itemText(item: StackItemDto, source: string | undefined, players: strin
 }
 
 /** In a row there's space for what a trigger does, not for what set it off: the timeline and its card say that. */
-const effect = (text: string) => {
-  const m = text.match(/^(?:At the beginning of|When(?:ever)?) .+?, (.+)$/s)
-  return m ? m[1][0].toUpperCase() + m[1].slice(1) : text
+export function effect(text: string, name: string) {
+  const own = '\u0001' // the card's own name may have a comma in it
+  const m = text.replaceAll(name, own).match(/^(?:At the beginning of|When(?:ever)?) [^,]+, (.+)$/s)
+  // "an artifact, instant, or sorcery spell, …": that comma was a list's, so where the effect starts isn't clear
+  if (!m || /^(?:[^,.]+, )*(?:or|and) /.test(m[1])) return text
+  const does = m[1].replaceAll(own, name)
+  return does[0].toUpperCase() + does.slice(1)
 }
 
 /** What it targets so far: the engine marks what's been picked. It marks cards picked to pay a cost too, so only while it asks for targets or mana. */
@@ -127,7 +131,7 @@ function Row({ card, name, aside, tone, label, lines, text, children }: { card?:
           {aside}
         </div>
         {label && <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5, lineHeight: 1.3, color: tone, whiteSpace: 'nowrap', overflow: 'hidden' }}>{label}</div>}
-        {text && lines > 0 && <div title={text} style={{ ...clamp(lines), marginTop: 1, fontSize: 12, lineHeight: 1.3, color: 'var(--lk-parchment-dim)', wordBreak: lines === 1 ? 'break-all' : undefined }}>{effect(text)}</div>}
+        {text && lines > 0 && <div title={text} style={{ ...clamp(lines), marginTop: 1, fontSize: 12, lineHeight: 1.3, color: 'var(--lk-parchment-dim)', wordBreak: lines === 1 ? 'break-all' : undefined }}>{effect(text, name)}</div>}
         {children}
       </div>
     </div>

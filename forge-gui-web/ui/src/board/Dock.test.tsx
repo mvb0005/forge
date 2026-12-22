@@ -6,6 +6,7 @@ import type { CardDto, StackItemDto } from '../protocol'
 import { useForge, type ForgeState } from '../store'
 import { FIXTURES } from './fixtures'
 import { SidePanel } from './Preview'
+import { effect } from './Stack'
 import { useBoardUi } from './uiStore'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -156,6 +157,35 @@ describe('the stack', () => {
   it('calls a targeted ability by its card', () => {
     show(() => ({ stack: [item(5, 'Counterspell', { targetStackIds: [3, 2] }), trigger(3, 'Bitterblossom', 'x'), { ...trigger(2, 'Phyrexian Arena', 'A nameless ability'), sourceCardId: null }] }))
     expect(chips(row(5))).toEqual(['→ Bitterblossom · on the stack', '→ A nameless ability · on the stack'])
+  })
+})
+
+describe('what a trigger does', () => {
+  it('starts after what set it off', () => {
+    expect(effect('At the beginning of your upkeep, you draw a card and you lose 1 life.', 'Phyrexian Arena')).toBe('You draw a card and you lose 1 life.')
+    expect(effect('Counter target spell.', 'Counterspell')).toBe('Counter target spell.')
+  })
+
+  it('is not cut inside a name with a comma', () => {
+    const name = 'Thalia, Guardian of Thraben'
+    expect(effect(`When ${name} enters the battlefield, draw a card.`, name)).toBe('Draw a card.')
+    expect(effect(`Whenever a creature dies, ${name} gets +1/+1.`, name)).toBe(`${name} gets +1/+1.`)
+  })
+
+  it('is left whole when the first comma is a list’s', () => {
+    for (const t of ['Whenever you cast an artifact, instant, or sorcery spell, draw a card.', 'Whenever you cast an instant, or sorcery spell, draw a card.']) expect(effect(t, 'Archmage')).toBe(t)
+  })
+})
+
+describe('the timeline', () => {
+  it('leaves what is now to the turn box in a short column', () => {
+    show()
+    expect(host.textContent).not.toContain('Now: ')
+    act(() => root!.unmount())
+    host.remove()
+    size = DESKTOP
+    show()
+    expect(host.textContent).toContain('Now: Your turn · Main Phase')
   })
 })
 

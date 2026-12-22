@@ -92,7 +92,8 @@ function RevealRow({ r }: { r: Reveal }) {
   )
 }
 
-export function Timeline() {
+/** `short`: a laptop's column, where the turn box right under it says what's now and the lines are few. */
+export function Timeline({ short = false }: { short?: boolean }) {
   const log = useForge((s) => s.game?.log)
   const players = useForge((s) => s.players)
   const phase = useForge((s) => s.game?.phase ?? null)
@@ -165,7 +166,7 @@ export function Timeline() {
             })}
           </section>
         ))}
-        {now && (
+        {now && !short && (
           <div className="lk-title" style={{ display: 'flex', gap: 6, alignItems: 'baseline', paddingTop: 2, color: 'var(--lk-gold)', fontSize: 13 }}>
             <span aria-hidden style={{ width: 9, height: 9, borderRadius: 99, background: 'var(--lk-gold)', flex: 'none', boxShadow: '0 0 8px var(--lk-gold-soft)' }} />
             Now: {now}

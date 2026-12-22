@@ -2,8 +2,8 @@
 // turn box, the stack. It depends on the window alone, never on what is in the parts, so nothing moves as a game goes on.
 
 export const COLUMN_GAP = 8
-/** The timeline never gets less than this: its heading and about five lines. The combat box gives way and scrolls. */
-export const TIMELINE_MIN = 128
+/** The timeline never gets less than this: its heading, the turn's and four lines. The combat box gives way and scrolls. */
+export const TIMELINE_MIN = 144
 
 export type Column = { short: boolean; timeline: number; status: number; stack: number }
 
