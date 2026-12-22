@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setSendTap } from '../net'
+import type { Ask, ClientMessage, GameDto } from '../protocol'
+import { useBoardUi } from '../board/uiStore'
+import { MoreTime } from '../board/Callouts'
+import { useForge } from '../store'
+import { PromptBar } from './PromptBar'
+
+;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+// The control panel as it is: what its buttons are called, which keys press them, and the moment after a change
+// when neither does (a click aimed at the old question must not answer the new one).
+
+const SETTLE = 451
+const initial = useForge.getState()
+let root: Root
+let host: HTMLDivElement
+let sent: ClientMessage[]
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  sent = []
+  setSendTap((m) => { sent.push(m) })
+  useForge.setState({
+    ...initial, inMatch: true, caps: ['autopass'],
+    game: { turn: 4, phase: 'MAIN1', activePlayerId: 1, priorityPlayerId: 1, localPlayerIds: [1], gameOver: false } as unknown as GameDto,
+    players: { 1: { id: 1, name: 'You' }, 2: { id: 2, name: 'Ann' } } as never,
+  }, true)
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  act(() => root.render(<><PromptBar /><MoreTime /></>))
+  act(() => { vi.advanceTimersByTime(SETTLE) })
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  setSendTap(null)
+  useBoardUi.setState({ hoverStackId: null, zoneView: null })
+  vi.useRealTimers()
+})
+
+const buttons = (ok: string, cancel: string, okOn = true, cancelOn = true) =>
+  act(() => useForge.getState().apply({ t: 'buttons', playerId: 1, ok: { label: ok, enabled: okOn }, cancel: { label: cancel, enabled: cancelOn }, focusOk: true }))
+const settle = () => act(() => { vi.advanceTimersByTime(SETTLE) })
+const labels = () => [...host.querySelectorAll('button')].map((b) => b.textContent)
+const click = (text: string) => {
+  const b = [...host.querySelectorAll<HTMLElement>('button, [role=menuitem], label')].find((el) => el.textContent?.startsWith(text))
+  if (!b) throw new Error(`no "${text}" in ${labels().join(' | ')}`)
+  act(() => (b.querySelector('input') ?? b).click())
+}
+const press = (key: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) })
+
+describe('the control panel', () => {
+  it('shows the engine’s own labels, each with its key, Cancel above OK', () => {
+    buttons('OK', 'End Turn')
+    expect(labels()).toEqual(['Pass until… ▲', 'End TurnEsc', 'OKSpace', 'In response'])
+    buttons('', '', true, true)
+    expect(labels().slice(1, 3)).toEqual(['CancelEsc', 'OKSpace'])
+  })
+
+  it('keeps a switched-off button in its slot without its key, and drops one with no label', () => {
+    buttons('OK', '', false, false)
+    expect(labels()).toEqual(['Pass until… ▲', 'OK', 'In response'])
+  })
+
+  it('Space and Enter press OK, Esc presses Cancel (End Turn too)', () => {
+    buttons('OK', 'End Turn')
+    settle()
+    press(' ')
+    press('Enter')
+    press('Escape')
+    expect(sent.map((m) => m.t)).toEqual(['ok', 'ok', 'cancel'])
+  })
+
+  it('takes neither clicks nor keys for 450 ms after the question changes', () => {
+    buttons('OK', 'End Turn')
+    click('OK')
+    press(' ')
+    press('Escape')
+    expect(sent).toEqual([])
+    settle()
+    click('OK')
+    click('End Turn')
+    expect(sent.map((m) => m.t)).toEqual(['ok', 'cancel'])
+  })
+
+  it('leaves the keys to a dialog, and Esc to an open zone viewer', () => {
+    buttons('OK', 'Cancel')
+    settle()
+    act(() => useForge.setState({ ask: { t: 'ask', id: 1, kind: 'option' } as unknown as Ask }))
+    press(' ')
+    press('Escape')
+    act(() => useForge.setState({ ask: null }))
+    act(() => useBoardUi.setState({ zoneView: { playerId: 1, zone: 'graveyard' } }))
+    press('Escape')
+    expect(sent).toEqual([])
+  })
+
+  it('Z opens the undo dialog', () => {
+    press('z')
+    expect(useForge.getState().undoOpen).toBe(true)
+  })
+
+  it('gives a spectator the way back instead of buttons', () => {
+    act(() => useForge.setState((s) => ({ game: { ...s.game!, localPlayerIds: [] }, returnUrl: '/play' })))
+    expect(host.textContent).toContain('Spectating')
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/play')
+    act(() => useForge.setState((s) => ({ game: { ...s.game!, gameOver: true } })))
+    expect(host.textContent).toContain('Game over')
+  })
+
+  it('"In response" stops the timer at once', () => {
+    click('In response')
+    expect(sent).toEqual([{ t: 'moreTime' }])
+  })
+})
+
+describe('pass until…', () => {
+  it('sends the choice and closes; Esc closes it without pressing Cancel', () => {
+    buttons('OK', 'End Turn')
+    settle()
+    click('Pass until')
+    expect([...host.querySelectorAll('[role=menuitem]')].map((b) => b.textContent)).toEqual(['Until end of turn', 'Until Ann’s end step', 'Until my next turn'])
+    press('Escape')
+    expect(host.querySelector('[role=menu]')).toBeNull()
+    expect(sent).toEqual([])
+    click('Pass until')
+    click('Until Ann')
+    expect(host.querySelector('[role=menu]')).toBeNull()
+    expect(sent).toEqual([{ t: 'yield', kind: 'endStep', playerId: 2 }])
+  })
+
+  it('holds priority after your own spells from the same menu', () => {
+    click('Pass until')
+    click('Hold priority after my spells')
+    expect(sent).toEqual([{ t: 'holdPriority', on: true }])
+  })
+
+  it('while one runs, says what it waits for, with Stop in place of the menu', () => {
+    act(() => useForge.getState().apply({ t: 'autopass', yield: { kind: 'endStep', label: 'Passing until Ann’s end step', playerId: 2 }, hold: false }))
+    expect(host.textContent).toContain('Passing until Ann’s end step')
+    expect(labels()).not.toContain('Pass until… ▲')
+    click('Stop')
+    expect(sent).toEqual([{ t: 'unyield' }])
+  })
+
+  it('points at what stopped it for a moment', () => {
+    act(() => useForge.getState().apply({ t: 'autopass', yield: null, hold: false, stopped: 'Ann cast Shock targeting you', stackId: 7 }))
+    expect(useBoardUi.getState().hoverStackId).toBe(7)
+    act(() => { vi.advanceTimersByTime(3500) })
+    expect(useBoardUi.getState().hoverStackId).toBeNull()
+  })
+
+  it('needs the server’s autopass cap', () => {
+    act(() => useForge.setState({ caps: [] }))
+    expect(labels()).not.toContain('Pass until… ▲')
+  })
+})
+
+describe('pass ahead', () => {
+  const offer = (round: number, passed = false) => act(() => useForge.getState().apply({ t: 'ahead', round, open: !passed, passed }))
+
+  it('is offered while someone else decides, and Space takes it once it has settled', () => {
+    buttons('OK', 'Cancel', false, false)
+    offer(4)
+    expect(labels()).toContain('Pass aheadSpace')
+    press(' ')
+    expect(sent).toEqual([])
+    settle()
+    press(' ')
+    expect(sent).toEqual([{ t: 'passAhead', round: 4 }])
+  })
+
+  it('once passed, says so and can be taken back', () => {
+    buttons('OK', 'Cancel', false, false)
+    offer(4, true)
+    expect(host.textContent).toContain('Passed aheadcancelled if anyone acts first')
+    click('Undo')
+    expect(sent).toEqual([{ t: 'unpassAhead' }])
+  })
+
+  it('goes away when the decision is yours', () => {
+    offer(4)
+    buttons('OK', 'End Turn')
+    expect(labels().join()).not.toContain('Pass ahead')
+  })
+
+  it('points at what cancelled it', () => {
+    act(() => useForge.getState().apply({ t: 'notice', level: 'info', title: 'Pass cancelled', message: 'Ann cast Shock', stackId: 12 }))
+    expect(useBoardUi.getState().hoverStackId).toBe(12)
+  })
+})
