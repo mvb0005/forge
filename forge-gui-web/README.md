@@ -133,7 +133,7 @@ the hook. A new pod is ready in about 30 s. Dev pods don't touch the `forge` nam
 
 ```
 cd forge-gui-web/ui && npx tsc -p tsconfig.app.json --noEmit && npm run test
-mvn -o -pl forge-gui-web -am -Dtest=AutoPassTest -Dsurefire.failIfNoSpecifiedTests=false test   # stops and yields on a real game (APPDATA/LOCALAPPDATA at a scratch folder)
+mvn -o -pl forge-gui-web -am '-Dtest=AutoPassTest,CardCountsTest,CardStatsTest,WebGuiGameTest,ControlServerTest' -Dsurefire.failIfNoSpecifiedTests=false test   # real games on the engine (APPDATA/LOCALAPPDATA at a scratch folder)
 node forge-gui-web/tools/smoke.mjs                      # a full game, random decks, started through the control API
 node forge-gui-web/tools/smoke.mjs --state token-pod-turn12.txt
 node forge-gui-web/tools/smoke.mjs --format commander --tracker-deck reign-of-dragons.txt --curated neyali,jeleva
