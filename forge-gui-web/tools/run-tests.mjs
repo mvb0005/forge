@@ -3,7 +3,8 @@
 // usage: node tools/run-tests.mjs --pod [--quick]                      this branch's dev pod (tools/dev.mjs up)
 //        node tools/run-tests.mjs --port 7777 --control-port 7790 [--ui http://127.0.0.1:5173/] [--quick] [--logs DIR]
 //   --quick   without the full random game (that one takes 0.5 to 4 minutes)
-//   --logs    keep each tool's output there (default: a new temp folder); a failed tool's output is printed as well
+//   --logs    keep each tool's output there (default: a new temp folder); a failed tool's output is printed as well.
+//             The full game's messages are there too (full-game.jsonl), since its decks are random
 // KNOWN in the summary counts bugs the tools know of and don't fail on (tools/protocol.mjs names them): look at them.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -35,6 +36,8 @@ if (args.includes("--pod")) {
 }
 if (!port || !controlPort) await stop("say which server: --pod, or --port and --control-port");
 
+const logs = opt("logs", null) ?? mkdtempSync(join(tmpdir(), "forge-tests-"));
+mkdirSync(logs, { recursive: true });
 const smoke = (state) => ({ name: `smoke ${state}`, run: ["smoke.mjs", "--turns", "5", "--state", `${state}.txt`], limit: 180 });
 const TOOLS = [
   { name: "protocol", run: ["--test", "--test-reporter=tap", "protocol.test.mjs"], limit: 60, offline: true },
@@ -47,7 +50,7 @@ const TOOLS = [
   { name: "undo", run: ["undo.mjs"], limit: 180 },
   // the saved boards smoke has expected values for
   ...["blockers-evasion", "blockers-menace", "fields-badges", "stack-order", "targets-hexproof"].map(smoke),
-  ...(args.includes("--quick") ? [] : [{ name: "smoke, a full game", run: ["smoke.mjs"], limit: 660 }]),
+  ...(args.includes("--quick") ? [] : [{ name: "smoke, a full game", run: ["smoke.mjs", "--save", join(logs, "full-game.jsonl")], limit: 660 }]),
 ];
 
 const match = async () => (await fetch(`http://127.0.0.1:${controlPort}/match`, { headers: controlHeaders() })).json();
@@ -68,8 +71,6 @@ function play(tool) {
   });
 }
 
-const logs = opt("logs", null) ?? mkdtempSync(join(tmpdir(), "forge-tests-"));
-mkdirSync(logs, { recursive: true });
 const rows = [];
 const t0 = Date.now();
 let stuck = false;
