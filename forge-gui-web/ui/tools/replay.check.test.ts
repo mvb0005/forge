@@ -6,18 +6,19 @@ import { checkReplay } from '../src/replayCheck'
 import { useForge } from '../src/store'
 
 // A real game's replay rebuilds its final board, and seeking lands where playing through does:
+// tools/replays holds a short recorded duel, always run (how it was made: replay.compare.test.ts). Another game:
 // FORGE_REPLAY=<file.jsonl.gz> npx vitest run tools/replay.check.test.ts
-const file = process.env.FORGE_REPLAY
-const read = () => parseReplay(gunzipSync(readFileSync(file!)).toString('utf8'))
+const file = process.env.FORGE_REPLAY ?? new URL('./replays/seat.jsonl.gz', import.meta.url)
+const read = () => parseReplay(gunzipSync(readFileSync(file)).toString('utf8'))
 
-it.skipIf(!file)('rebuilds a recorded game', () => {
+it('rebuilds a recorded game', () => {
   const r = read()
   const states = r.lines.filter((l) => l.m.t === 'state').length
   console.log(`${r.header.matchId} seat ${r.header.seat}: ${r.lines.length} messages, ${states} states, ${Math.round((r.end?.ms ?? 0) / 1000)} s, result ${r.end?.result.status}, log ${r.end?.result.log?.length ?? 0} lines`)
   checkReplay(r, expect)
 })
 
-it.skipIf(!file)('seeks a recorded game', () => {
+it('seeks a recorded game', () => {
   const r = read()
   const initial = useForge.getState()
   let t = performance.now()

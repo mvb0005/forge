@@ -9,10 +9,12 @@ import { useForge } from '../src/store'
 // prompt the seat got it knows the same cards and sees the same of each, and at the end the whole board is the
 // same. (The recording reads the board for a prompt a moment after the seat's own read, so the step, priority or
 // a card's tapped and sick may have moved on.)
-// FORGE_REPLAY=<projected seat N> FORGE_REPLAY_LIVE=<what seat N received, smoke.mjs --save> npx vitest run tools/replay.compare.test.ts
-const file = process.env.FORGE_REPLAY
-const live = process.env.FORGE_REPLAY_LIVE
-const read = (f: string) => {
+// tools/replays holds one short duel both ways (2026-12-21), always run: smoke.mjs --turns 6 --replay-url … --save live.jsonl
+// with tools/receive.mjs beside the server, then mtg-tracker's `python -m mtgtracker.play.replays <received> 0 seat.jsonl.gz`.
+// Another game: FORGE_REPLAY=<projected seat N> FORGE_REPLAY_LIVE=<what seat N received, smoke.mjs --save> npx vitest run tools/replay.compare.test.ts
+const file = process.env.FORGE_REPLAY ?? new URL('./replays/seat.jsonl.gz', import.meta.url)
+const live = process.env.FORGE_REPLAY_LIVE ?? new URL('./replays/live.jsonl.gz', import.meta.url)
+const read = (f: string | URL) => {
   const b = readFileSync(f)
   return parseReplay((b[0] === 0x1f && b[1] === 0x8b ? gunzipSync(b) : b).toString('utf8'))
 }
@@ -62,9 +64,10 @@ function boards(r: Replay) {
 
 const prompts = (r: Replay) => r.lines.filter((l) => l.m.t === 'prompt').map((l) => (l.m as { message: string }).message)
 
-it.skipIf(!file || !live)('a projected seat sees what that seat did live', () => {
-  const projected = read(file!)
-  const seat = read(live!)
+// a game given without its live side has nothing to compare with
+it.skipIf(process.env.FORGE_REPLAY && !process.env.FORGE_REPLAY_LIVE)('a projected seat sees what that seat did live', () => {
+  const projected = read(file)
+  const seat = read(live)
   const a = boards(projected)
   const b = boards(seat)
   const n = b.length - 1
