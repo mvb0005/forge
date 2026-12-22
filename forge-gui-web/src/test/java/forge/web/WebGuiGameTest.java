@@ -8,14 +8,18 @@ import static org.testng.Assert.assertTrue;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.Function;
 
+import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -29,6 +33,7 @@ import forge.game.GameStage;
 import forge.game.GameType;
 import forge.game.Match;
 import forge.game.card.Card;
+import forge.game.card.CardCollection;
 import forge.game.event.GameEventTurnPhase;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -343,5 +348,100 @@ public class WebGuiGameTest {
         }
         assertTrue(saysUnblockable(t, warrior, t.sent.size()));
         assertFalse(t.sent.subList(from, t.sent.size()).stream().anyMatch(m -> m.get("t").getAsString().equals("assist")));
+    }
+
+    // ------------------------------------------------------------------ scry
+
+    private static final List<String> LIBRARY = List.of("Island", "Opt", "Forest", "Shock", "Swamp", "Duress", "Plains", "Grizzly Bears");
+
+    private static CardCollection library(Table t, int n) {
+        for (String name : LIBRARY.subList(0, n)) {
+            add(name, t.me, ZoneType.Library);
+        }
+        return new CardCollection(t.me.getCardsIn(ZoneType.Library));
+    }
+
+    private static ImmutablePair<CardCollection, CardCollection> scry(Table t, CardCollection cards) {
+        List<ImmutablePair<CardCollection, CardCollection>> out = new ArrayList<>();
+        onGameThread(() -> out.add(t.controller.arrangeForScry(cards)));
+        return out.get(0);
+    }
+
+    private static JsonArray ids(Card... cards) {
+        JsonArray a = new JsonArray();
+        for (Card c : cards) {
+            a.add(c.getId());
+        }
+        return a;
+    }
+
+    private static JsonObject arranged(JsonArray top, JsonArray bottom) {
+        JsonObject o = new JsonObject();
+        o.add("top", top);
+        o.add("bottom", bottom);
+        return o;
+    }
+
+    @Test
+    public void aScrySendsOnlyTheCardsYouLookAt() {
+        Table t = new Table(2);
+        CardCollection lib = library(t, 8);
+        t.answers = m -> arranged(ids(), ids(lib.get(0), lib.get(1)));
+        scry(t, new CardCollection(lib.subList(0, 2)));
+        JsonObject ask = t.last("ask");
+        assertEquals(ask.get("kind").getAsString(), "arrange");
+        assertEquals(ask.getAsJsonArray("cardIds"), ids(lib.get(0), lib.get(1)));
+        assertEquals(ask.getAsJsonArray("manipulableIds"), ids(lib.get(0), lib.get(1)));
+        assertEquals(ask.get("rest").getAsInt(), 6);
+        // ids stay with a card as it changes zones, so not even a nameless one may show where it is in the library
+        Set<Integer> hidden = new HashSet<>();
+        lib.subList(2, 8).forEach(c -> hidden.add(c.getId()));
+        for (JsonObject m : t.sent) {
+            if (m.has("cards")) {
+                for (JsonElement c : m.getAsJsonArray("cards")) {
+                    assertFalse(hidden.contains(c.getAsJsonObject().get("id").getAsInt()), "a state holds " + c);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void aScryPutsCardsWhereYouSay() {
+        Table t = new Table(2);
+        CardCollection lib = library(t, 8);
+        CardCollection three = new CardCollection(lib.subList(0, 3));
+        t.answers = m -> arranged(ids(lib.get(2)), ids(lib.get(1), lib.get(0)));
+        ImmutablePair<CardCollection, CardCollection> got = scry(t, new CardCollection(three));
+        assertEquals(List.copyOf(got.getLeft()), List.of(lib.get(2)));
+        assertEquals(List.copyOf(got.getRight()), List.of(lib.get(1), lib.get(0)));
+    }
+
+    @Test
+    public void aScryAnswerThatIsNotThoseCardsLeavesThemOnTop() {
+        for (int i = 0; i < 4; i++) {
+            Table t = new Table(2);
+            CardCollection lib = library(t, 8);
+            JsonElement[] bad = {
+                arranged(ids(lib.get(0)), ids()), // one missing
+                arranged(ids(lib.get(0)), ids(lib.get(1), lib.get(5))), // one it wasn't shown
+                arranged(ids(lib.get(0)), ids(lib.get(0))), // one twice
+                ids(lib.get(0), lib.get(1)), // the old answer, a plain list
+            };
+            JsonElement answer = bad[i];
+            t.answers = m -> answer;
+            ImmutablePair<CardCollection, CardCollection> got = scry(t, new CardCollection(lib.subList(0, 2)));
+            assertEquals(List.copyOf(got.getLeft()), List.of(lib.get(0), lib.get(1)), answer.toString());
+            assertTrue(got.getRight().isEmpty(), answer.toString());
+        }
+    }
+
+    @Test
+    public void aScryOfTheWholeLibraryHasNoRest() {
+        Table t = new Table(2);
+        CardCollection lib = library(t, 2);
+        t.answers = m -> arranged(ids(lib.get(1)), ids(lib.get(0)));
+        ImmutablePair<CardCollection, CardCollection> got = scry(t, new CardCollection(lib));
+        assertEquals(t.last("ask").get("rest").getAsInt(), 0);
+        assertEquals(List.copyOf(got.getLeft()), List.of(lib.get(1), lib.get(0)), "all of it, in the new order");
     }
 }

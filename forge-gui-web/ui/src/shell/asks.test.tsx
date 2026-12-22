@@ -64,8 +64,8 @@ describe('Enter gives the default answer, Esc none', () => {
     ['input (numeric)', '3'],
     ['damage (trample)', { 'card:12': 3, 'card:13': 2, 'player:2': 1 }], // lethal in order, the rest tramples
     ['damage (no trample)', { 'card:11': 1, 'card:13': 5 }],
-    ['arrange (scry)', [20, 21, 22]],
-    ['arrange (top only)', [24, 25, 20, 21]],
+    ['arrange (scry)', { top: [20, 21, 22], bottom: [] }],
+    ['arrange (top only)', { top: [24, 25], bottom: [] }],
   ]
   for (const [name, want] of cases) {
     it(name, () => {
@@ -131,6 +131,18 @@ describe('arranging cards', () => {
     click('⤓', 0) // the first card
     click('→', 0) // the new first card goes one later
     press('Enter')
-    expect(answers()).toEqual([[22, 21, 20]])
+    expect(answers()).toEqual([{ top: [22, 21], bottom: [20] }])
+  })
+
+  it('draws only the cards that move, and counts the rest', () => {
+    open('arrange (scry)')
+    expect(host.querySelectorAll('[draggable]').length).toBe(3)
+    expect(host.textContent).toContain('The other 87 cards of the pile stay in between')
+  })
+
+  it('an old replay’s whole pile shows as the cards that move and a count', () => {
+    open('arrange (old replay)')
+    expect(host.querySelectorAll('[draggable]').length).toBe(2)
+    expect(host.textContent).toContain('The other 3 cards of the pile stay in between')
   })
 })

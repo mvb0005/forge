@@ -92,9 +92,10 @@ export const asks: { name: string; make: () => Ask }[] = [
   { name: 'damage (trample)', make: () => a({ kind: 'damage', attackerId: 10, blockerIds: [12, 13], damage: 6, defender: { kind: 'player', id: 2 }, overrideOrder: true, maySkip: false }) },
   { name: 'damage (no trample)', make: () => a({ kind: 'damage', attackerId: 10, blockerIds: [11, 13], damage: 6, defender: null, overrideOrder: false, maySkip: true }) },
   { name: 'amount', make: () => a({ kind: 'amount', sourceCardId: 20, amount: 5, atLeastOne: true, label: 'Distribute damage', items: cardItems([11, 12, 13]) }) },
-  { name: 'arrange (scry)', make: () => a({ kind: 'arrange', title: 'Scry 3', cardIds: [20, 21, 22], manipulableIds: [20, 21, 22], toTop: true, toBottom: true, toAnywhere: false }) },
-  { name: 'arrange (anywhere)', make: () => a({ kind: 'arrange', title: 'Rearrange the top of your library', cardIds: [20, 21, 22, 23, 24], manipulableIds: [21, 23], toTop: true, toBottom: true, toAnywhere: true }) },
-  { name: 'arrange (top only)', make: () => a({ kind: 'arrange', title: 'Put cards on top', cardIds: [24, 25, 20, 21], manipulableIds: [24, 25], toTop: true, toBottom: false, toAnywhere: false }) },
+  { name: 'arrange (scry)', make: () => a({ kind: 'arrange', title: 'Scry 3', cardIds: [20, 21, 22], manipulableIds: [20, 21, 22], rest: 87, toTop: true, toBottom: true, toAnywhere: false }) },
+  // a replay from before the server sent only the movable cards: the whole pile, unseen cards included
+  { name: 'arrange (old replay)', make: () => a({ kind: 'arrange', title: 'Scry 2', cardIds: [21, 23, 901, 902, 903], manipulableIds: [21, 23], toTop: true, toBottom: true, toAnywhere: false }) },
+  { name: 'arrange (top only)', make: () => a({ kind: 'arrange', title: 'Put cards on top', cardIds: [24, 25], manipulableIds: [24, 25], rest: 2, toTop: true, toBottom: false, toAnywhere: false }) },
 ]
 
 export const extras: { name: string; msgs: () => ServerMessage[] }[] = [
