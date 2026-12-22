@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { basic, buildTable, creature, many, player, spell } from '../board/fixtures/factory'
+import { attach, basic, buildTable, creature, many, player, spell } from '../board/fixtures/factory'
 import type { CardDto, CombatDto } from '../protocol'
 import { CARD_RATIO } from '../board/layout'
 import type { LayoutResult, Region } from './contract'
@@ -208,5 +208,79 @@ describe('a fight fits its band', () => {
     const lanes = attackers.map((a) => r.regions[`lane:col:${a.id}`])
     expect(lanes[1].x + lanes[1].w).toBeCloseTo(lanes[0].x + lanes[0].w)
     expect(lanes[1].w).toBeLessThan(lanes[0].w / 2)
+  })
+})
+
+describe('an attacker says what it attacks', () => {
+  const jace = () => spell('Jace', '{3}{U}', 'U', 'Legendary Planeswalker — Jace', '', { loyalty: 3 })
+
+  it('only when that is a planeswalker: the seat already says who is attacked', () => {
+    const attackers = beasts(3)
+    const walker = jace()
+    const guard = many(1, soldier)
+    const r = fight({ attackers, mine: [walker, ...guard], bands: [attack(attackers[0].id), attack(attackers[1].id, [], { kind: 'card', id: walker.id }), attack(attackers[2].id, [guard[0].id], { kind: 'card', id: walker.id })] })
+    expect(attackers.map((a) => r.placements.get(a.id)!.tag)).toEqual([undefined, 'Attacking Jace', 'Attacking Jace'])
+  })
+
+  it('and "Choose a player" is only on a chosen attacker that has no one to attack yet', () => {
+    const attackers = beasts(2)
+    const t = buildTable([
+      { player: player({ id: 1, name: 'You' }), battlefield: attackers },
+      { player: player({ id: 2, name: 'Ann' }) },
+      { player: player({ id: 3, name: 'Bob' }) },
+    ])
+    const r = LAYOUTS.combat({
+      mode: 'combat', viewport: { w: 1280, h: 720 }, meId: 1, focusId: 2, ...t, combat: { bands: [attack(attackers[0].id, [], { kind: 'player', id: 2 })] },
+      highlighted: new Set(attackers.map((a) => `card:${a.id}`)), stack: [],
+      game: { turn: 3, phase: 'COMBAT_DECLARE_ATTACKERS', activePlayerId: 1, priorityPlayerId: 1, localPlayerIds: [1], gameOver: false, winner: null, log: [] },
+    })
+    expect(attackers.map((a) => r.placements.get(a.id)!.tag)).toEqual([undefined, 'Choose a player'])
+  })
+})
+
+describe('auras and equipment in a fight', () => {
+  const gear = (host: CardDto, n: number) => many(n, (i) => {
+    const e = spell(`Gear ${i}`, '{1}', '', 'Artifact — Equipment', '')
+    attach(e, host)
+    return e
+  })
+
+  for (const seats of [2, 4]) {
+    for (const view of LAPTOPS) {
+      it(`go with the attacker and the blocker, tucked behind them, inside the ring (${view.join('x')}, ${seats} players)`, () => {
+        const attackers = beasts(3)
+        const mine = beasts(2)
+        const home = beasts(2)
+        const theirs = gear(attackers[0], 3)
+        const ours = gear(mine[0], 1)
+        const r = fight({ attackers: [...attackers, ...theirs], mine: [...mine, ...ours, ...home], bands: [attack(attackers[0].id, mine.map((c) => c.id)), attack(attackers[1].id), attack(attackers[2].id)], seats, view })
+        for (const [host, gs] of [[attackers[0], theirs], [mine[0], ours]] as const) {
+          const h = r.placements.get(host.id)!
+          for (const g of gs) {
+            const p = r.placements.get(g.id)!
+            expect(p).toMatchObject({ kind: 'attach', x: h.x, w: h.w })
+            expect(p.y).toBeLessThan(h.y)
+            expect(p.z).toBeLessThan(h.z)
+          }
+        }
+        expect(r.placements.get(theirs[1].id)!.more).toBe(1)
+        expectFits(r, [...attackers, ...mine, ...theirs, ...ours], home, 'geared')
+        const zs = [...attackers, ...mine, ...theirs.slice(0, 2), ...ours].map((c) => r.placements.get(c.id)!.z)
+        expect(new Set(zs).size, 'no two at the same depth').toBe(zs.length)
+      })
+    }
+  }
+
+  it("go along when they belong to someone else, and leave no gap on their owner's board", () => {
+    const [a] = beasts(1)
+    const mine = beasts(2)
+    const [aura] = gear(a, 1)
+    const bands = [attack(a.id)]
+    const r = fight({ attackers: [a], mine: [...mine, aura], bands })
+    expect(r.placements.get(aura.id)).toMatchObject({ kind: 'attach', x: r.placements.get(a.id)!.x })
+    a.attachmentIds = []
+    const without = fight({ attackers: [a], mine, bands })
+    const gap = (x: LayoutResult) => x.placements.get(mine[1].id)!.x - x.placements.get(mine[0].id)!.x - x.placements.get(mine[0].id)!.w
+    expect(gap(r)).toBeCloseTo(gap(without), 0)
   })
 })
