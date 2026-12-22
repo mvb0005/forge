@@ -33,6 +33,19 @@ function list(names: string[]) {
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
+// What was seen of each combat (its memo is one object from blocks on): the board before damage, to tell when some has
+// been dealt, and the recap as combat ended, so what happens later in the turn isn't put down to it.
+const seen = new WeakMap<CombatMemo, { before?: string; recap?: string[] }>()
+
+/** All that combat damage changes: life, poison and counters, damage marked, who is still there, loyalty. */
+function board(x: In, memo: CombatMemo) {
+  return JSON.stringify([
+    Object.values(x.players).map((p) => [p.id, p.life, p.poison, p.counters]),
+    memo.ids.map((id) => [x.cards[id]?.zone, x.cards[id]?.damage, x.cards[id]?.counters]),
+    Object.values(x.cards).filter((c) => c.loyalty != null || c.defense != null).map((c) => [c.id, c.zone, c.loyalty, c.defense]),
+  ])
+}
+
 export function combatStory(x: In): Story | null {
   const step = x.phase != null && x.phase in AT ? AT[x.phase]! : null
   // Out of combat: the last combat's recap, until the next combat begins (the store keeps it that long).
@@ -52,13 +65,24 @@ export function combatStory(x: In): Story | null {
     const memo = x.memo
     // In this turn's damage steps, the memo is this combat's; one from an earlier turn means nothing attacked now.
     if (!memo?.ids.length || (!after && memo.turn !== x.turn)) return { steps, lines: ['No attacks'], over: after }
-    for (const [id, before] of Object.entries(memo.life)) {
-      const life = x.players[Number(id)]?.life
-      if (life != null && life !== before) lines.push(`${who(Number(id))}: ${before} → ${life}`)
+    const known = seen.get(memo)
+    // Over once out of combat, and a later combat this turn with no attacks doesn't reopen it.
+    const frozen = after || (now === 3 && !bands.length) ? known?.recap : undefined
+    if (frozen) lines.push(...frozen)
+    else {
+      for (const [id, before] of Object.entries(memo.life)) {
+        const life = x.players[Number(id)]?.life
+        if (life != null && life !== before) lines.push(`${who(Number(id))}: ${before} → ${life}`)
+      }
+      const gone = memo.ids.filter((id) => x.cards[id]?.zone !== 'battlefield').map((id) => memo.names[id] ?? x.cards[id]?.name).filter((n): n is string => !!n)
+      if (now === 2) {
+        const dealt = known?.before != null ? board(x, memo) !== known.before : lines.length > 0 || gone.length > 0 || memo.ids.some((id) => x.cards[id]?.damage)
+        if (!dealt) return { steps, lines: ['Assigning damage'], over: false }
+      }
+      if (!lines.length) lines.push('No one lost life')
+      lines.push(gone.length ? `Died: ${list(gone)}` : 'No creatures died')
+      if (now === 3) seen.set(memo, { ...known, recap: [...lines] })
     }
-    if (!lines.length) lines.push('No one lost life')
-    const gone = memo.ids.filter((id) => x.cards[id]?.zone !== 'battlefield').map((id) => memo.names[id] ?? x.cards[id]?.name).filter((n): n is string => !!n)
-    lines.push(gone.length ? `Died: ${list(gone)}` : 'No creatures died')
     const title = !after ? 'Damage dealt' : memo.turn === x.turn ? 'Last combat' : `Last combat · ${memo.attackerId != null && you(memo.attackerId) ? 'your' : `${who(memo.attackerId)}’s`} turn`
     return { steps, lines: [title, ...lines], over: after }
   }
@@ -69,6 +93,8 @@ export function combatStory(x: In): Story | null {
     lines.push(now === 0 ? (attacker === 'You' ? 'Choose attackers' : `${attacker} is choosing attackers`) : 'No attacks')
     return { steps, lines, over: false }
   }
+
+  if (x.memo?.turn === x.turn) seen.set(x.memo, { before: board(x, x.memo) })
 
   // Grouped by what is attacked: a player, or a planeswalker or battle (its controller's name stands for it).
   const groups = new Map<string, { name: string; n: number; blocked: number }>()

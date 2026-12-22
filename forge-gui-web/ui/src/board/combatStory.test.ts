@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CardDto, CombatAssist, CombatDto, PlayerDto } from '../protocol'
+import type { CardDto, CombatAssist, CombatDto, PhaseName, PlayerDto } from '../protocol'
 import { combatStory, type CombatMemo } from './combatStory'
 
 const player = (id: number, name: string, life: number) => ({ id, name, life }) as PlayerDto
@@ -53,9 +53,9 @@ describe('combatStory', () => {
   const blocks: CombatDto = { bands: [{ ...attack.bands[0], attackerIds: [11], blockerIds: [20] }, { ...attack.bands[0], attackerIds: [10] }] }
   const hurt = { ...players, 1: player(1, 'Matt', 16) }
   const bearsDied = { ...cards, 20: card(20, 'Grizzly Bears', 'graveyard') }
-  const lines = (m: CombatMemo, x: Partial<Parameters<typeof combatStory>[0]>) => combatStory({ ...base, combat: blocks, assist: null, memo: m, ...x })!.lines
+  const lines = (m: CombatMemo, x: Partial<Parameters<typeof combatStory>[0]> & { phase: PhaseName }) => combatStory({ ...base, combat: blocks, assist: null, memo: m, ...x })!.lines
 
-  it.fails('keeps the recap as it was when combat ended, whatever happens later', () => {
+  it('keeps the recap as it was when combat ended, whatever happens later', () => {
     for (const seenTheEnd of [true, false]) {
       const m = memo()
       lines(m, { phase: 'COMBAT_DECLARE_BLOCKERS' })
@@ -83,7 +83,7 @@ describe('combatStory', () => {
     expect(lines(m, { phase: 'MAIN2', combat: null, players: twice })).toEqual(['Last combat', 'You: 20 → 9', 'No creatures died'])
   })
 
-  it.fails('says damage is being assigned until some has been dealt', () => {
+  it('says damage is being assigned until some has been dealt', () => {
     const m = memo()
     // an attack trigger took a life before any damage
     const pinged = { ...players, 1: player(1, 'Matt', 19) }
@@ -97,7 +97,7 @@ describe('combatStory', () => {
     expect(lines(m, { phase: 'COMBAT_END' })).toEqual(['Damage dealt', 'No one lost life', 'No creatures died'])
   })
 
-  it.fails('says so too when the damage step is the first thing seen', () => {
+  it('says so too when the damage step is the first thing seen', () => {
     expect(lines(memo(), { phase: 'COMBAT_DAMAGE' })).toEqual(['Assigning damage'])
     expect(lines(memo(), { phase: 'COMBAT_DAMAGE', players: hurt })).toEqual(['Damage dealt', 'You: 20 → 16', 'No creatures died'])
   })
