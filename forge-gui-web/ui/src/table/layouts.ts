@@ -43,6 +43,11 @@ export const PILE_X = [0, 78, 156] // library, graveyard, exile/command inside t
 export const COMMAND = { gap: 6, pad: 8, chipH: 34, maxW: 132 }
 const ENGAGE_MIN_H = 72 // shortest card in a fight row before the attackers wrap into another column
 const ENGAGE_MAX_W = 220 // as large as the rest of the board: the fight is what matters now
+const ENGAGE_MIN_W = 44 // smallest card in a fight: past this its cards overlap instead
+const ENGAGE_PAD = 6
+const ENGAGE_GAP = 6
+const HOME_W = 64 // width kept per card for the defender's creatures that aren't in the fight
+const HOME_MAX = 0.4 // but no more than this share of the field
 /** Card width for a slot in a field this tall. */
 const commandCardW = (fieldH: number) => Math.max(36, Math.min(COMMAND.maxW, (fieldH - 2 * COMMAND.pad - COMMAND.chipH) / CARD_RATIO))
 /** How much of the field's left edge the slots take: the widest player's, so every field starts at the same x. */
@@ -141,15 +146,52 @@ function paintSide(
   }
 }
 
+/**
+ * The largest cards that fit these fights in W x H. `units` is how many cards wide each fight is (attacker,
+ * blockers and free spots). Fights stack in rows and wrap into another column when the rows get too short; when
+ * the cards would be too narrow, fewer columns are tried, and at the smallest size the cards of a row overlap.
+ */
+function fitFights(units: number[], W: number, H: number) {
+  const n = units.length
+  let most = 1
+  while (most < n && H / Math.ceil(n / most) < ENGAGE_MIN_H) most++
+  let best: { cols: number; perCol: number; w: number; step: number; sep: number } | null = null
+  for (let cols = most; cols >= 1; cols--) {
+    const perCol = Math.ceil(n / cols)
+    const widest = Array.from({ length: Math.ceil(n / perCol) }, (_, c) => Math.max(...units.slice(c * perCol, (c + 1) * perCol)))
+    const cells = widest.reduce((a, b) => a + b, 0)
+    const steps = cells - widest.length
+    const seps = widest.length - 1
+    const tall = Math.min((H / perCol - (perCol > 1 ? ENGAGE_GAP : 0)) / CARD_RATIO, ENGAGE_MAX_W)
+    const wide = (W - seps * 3 * ENGAGE_GAP - steps * ENGAGE_GAP) / cells
+    const w = Math.min(tall, Math.max(wide, ENGAGE_MIN_W))
+    const overlaps = wide < w
+    const sep = overlaps ? ENGAGE_GAP : 3 * ENGAGE_GAP
+    const step = overlaps ? Math.min(w + ENGAGE_GAP, (W - seps * sep - widest.length * w) / Math.max(1, steps)) : w + ENGAGE_GAP
+    if (!best || w > best.w + 0.01 || (w > best.w - 0.01 && step > best.step + 0.01)) best = { cols: widest.length, perCol, w, step, sep }
+  }
+  return best!
+}
+
+/** The width the defender's other creatures keep beside a fight, so they can still be seen and chosen as blockers. */
+function homeWidth(rest: CardDto[], field: Region, highlighted: Set<string>) {
+  const ids = new Set(rest.map((c) => c.id))
+  const n = buildGroups(rest.filter((c) => c.attachedToId == null || !ids.has(c.attachedToId)), new Map(), highlighted).length
+  if (!n) return 0
+  const rows = Math.max(1, Math.floor((field.h - 2 * PAD) / (HOME_W * CARD_RATIO * 1.2)))
+  return Math.min(field.w * HOME_MAX, Math.ceil(n / rows) * HOME_W * 1.16 + 2 * PAD + COL_GAP)
+}
+
 /** The part of a placement that says it stands for a group of identical cards. */
 const stackOf = (g: Group) => ({ count: g.ids.length > 1 ? g.ids.length : undefined, memberIds: g.ids.length > 1 ? g.ids.slice(1) : undefined })
 
 /**
  * A fight in the attacked player's band (3-4 players): one row per attacker (identical unblocked ones as one
  * tile), the attacker facing the player's border with its blockers (identical ones as one tile) standing between them, so an unblocked
- * attacker has nothing in its way. The rows sit at the left of the band, against the border; more attackers
- * than rows wrap into another column. Publishes `engage:<player>` (the fight, for its ring and the callout
- * beside it), `lane:col:<attacker>` and `slot:<attacker>` (where a blocker would stand, for the block slots).
+ * attacker has nothing in its way. The rows end at the border, each as wide as its own blockers, and the cards are
+ * sized so that every row fits the band beside the defender's other creatures (fitFights). Publishes
+ * `engage:<player>` (the fight, for its ring), `lane:col:<attacker>` and `slot:<attacker>` (the free spots where
+ * blockers would stand, for the block slots; none once it has enough).
  * Each attacker is tagged with who it is attacking. The row faces the seat, which is the right edge of the band.
  * Returns the defender's cards it placed as blockers.
  */
@@ -173,41 +215,38 @@ function engage(
     const order = (b: Group) => Math.min(...b.ids.map((id) => ids.indexOf(id)))
     blockers.sort((a, b) => order(a) - order(b))
     for (const id of ids) used.add(id)
-    return { g, blockers }
+    return { g, blockers, members: ids.length }
   })
-  const pad = 6
-  const gap = 6
+  const free = (f: (typeof fights)[number]) => Math.max(f.members ? 0 : 1, f.g.top.keywords.includes('menace') ? 2 - f.members : 0)
+  const units = fights.map((f) => 1 + f.blockers.length + free(f))
+  const pad = ENGAGE_PAD
+  const gap = ENGAGE_GAP
   const n = fights.length
-  const spots = Math.max(1, ...fights.map((f) => Math.max(f.blockers.length, f.g.ids.some((id) => input.cards[id]?.keywords.includes('menace')) ? 2 : 1)))
-  const H = field.h - 2 * pad
-  let cols = 1
-  while (cols < n && H / Math.ceil(n / cols) < ENGAGE_MIN_H) cols++
-  const perCol = Math.ceil(n / cols)
-  const cardH = Math.min(H / perCol - (perCol > 1 ? gap : 0), ENGAGE_MAX_W * CARD_RATIO)
-  const w = cardH / CARD_RATIO
-  const cellW = (spots + 1) * (w + gap)
+  const { cols, perCol, w, step, sep } = fitFights(units, field.w - 2 * pad - homeWidth(row.filter((c) => !used.has(c.id)), field, input.highlighted), field.h - 2 * pad)
+  const cardH = w * CARD_RATIO
   const who = input.game.localPlayerIds.includes(defender) ? 'You' : (input.players[defender]?.name ?? 'them')
-  fights.forEach(({ g, blockers }, i) => {
-    const c = Math.floor(i / perCol)
-    const r = i % perCol
-    const y = field.y + pad + r * (cardH + gap)
-    const cellRight = field.x + field.w - pad - c * (cellW + gap * 2)
-    const ax = cellRight - w - spots * (w + gap)
-    const head = g.ids[0]
-    put(head, {
-      kind: 'field', x: ax, y, w, rot: 0, z: 2000 + i * 10, edge: 'bottom',
-      ...stackOf(g),
-      tag: `Attacking ${who}`,
+  let right = field.x + field.w - pad
+  let left = right
+  let z = 2000
+  for (let c = 0; c < cols; c++) {
+    fights.slice(c * perCol, (c + 1) * perCol).forEach((f, r) => {
+      const { g, blockers } = f
+      const y = field.y + pad + r * (cardH + gap)
+      const laneW = w + (units[c * perCol + r] - 1) * step
+      const ax = right - laneW
+      const head = g.ids[0]
+      put(head, { kind: 'field', x: ax, y, w, rot: 0, z: z++, edge: 'bottom', ...stackOf(g), tag: `Attacking ${who}` })
+      blockers.forEach((b, k) => put(b.ids[0], { kind: 'field', x: ax + (k + 1) * step, y, w, rot: 0, z: z++, edge: 'top', ...stackOf(b) }))
+      regions[`lane:col:${head}`] = { x: ax, y, w: laneW, h: cardH }
+      const spots = free(f)
+      if (spots) regions[`slot:${head}`] = { x: ax + (blockers.length + 1) * step, y, w: w + (spots - 1) * step, h: cardH }
+      left = Math.min(left, ax)
     })
-    blockers.forEach((b, k) => {
-      put(b.ids[0], { kind: 'field', x: ax + (k + 1) * (w + gap), y, w, rot: 0, z: 2000 + i * 10 + 1 + k, edge: 'top', ...stackOf(b) })
-    })
-    regions[`lane:col:${head}`] = { x: cellRight - cellW + gap, y, w: cellW - gap, h: cardH }
-    regions[`slot:${head}`] = { x: ax + (blockers.length + 1) * (w + gap), y, w, h: cardH }
-  })
+    right = left - sep
+  }
   const rows = Math.min(n, perCol)
-  const fightW = pad + cols * (cellW + gap * 2) - gap
-  regions[`engage:${defender}`] = { x: field.x + field.w - fightW, y: field.y, w: fightW, h: 2 * pad + rows * cardH + (rows - 1) * gap }
+  const x = left - pad
+  regions[`engage:${defender}`] = { x, y: field.y, w: field.x + field.w - x, h: 2 * pad + rows * cardH + (rows - 1) * gap }
   return used
 }
 

@@ -90,7 +90,7 @@ describe('card and band sizes today', () => {
       'token pod, main': [71, 76, 92, 113],
       'token pod, combat': [47, 51, 62, 77],
       'four players, main': [59, 65, 80, 101],
-      'four players, combat': [56, 57, 58, 101],
+      'four players, combat': [56, 58, 59, 101],
       'Commander, 600 cards, main': [44, 44, 44, 44],
     })
   })
