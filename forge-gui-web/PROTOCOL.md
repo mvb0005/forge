@@ -198,9 +198,9 @@ every state change); assist kind `blockers`. Anything added after that is an opt
 one of the caps above. A client that doesn't know the cap ignores the field.
 
 **Board facts.** Some fields need the game model, which the state flush never reads: base P/T,
-`can't be blocked`, `colorIdentity`, `turnOrder` and `CardDto.stats`. The server reads them at each decision point
-(when it computes assists) and the next state carries them, so between decision points (most of an
-AI turn) they can lag the board. They are absent until the first decision point of a match.
+`can't be blocked`, `colorIdentity`, `turnOrder` and `CardDto.stats`. The server reads them whenever it computes
+assists, at each decision point and on the combat events (each step included), and the next state carries them,
+so within a step they can lag the board. They are absent until the first decision point of a match.
 
 ### `state`
 ```ts

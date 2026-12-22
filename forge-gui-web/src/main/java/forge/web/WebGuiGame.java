@@ -485,7 +485,15 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         }
     }
 
-    /** On the game thread (where the events fire): the assists, sent if they changed. */
+    private void updateFacts(Game game) {
+        try {
+            facts.update(game);
+        } catch (RuntimeException e) {
+            System.err.println("Board facts failed: " + e);
+        }
+    }
+
+    /** On the game thread (where the events fire): the board facts, and the assists, sent if they changed. */
     private void refreshAssists() {
         if (disposed || !ThreadUtil.isGameThread()) {
             return;
@@ -497,6 +505,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         }
         Object input = seat.getController() instanceof PlayerControllerHuman h ? h.getInputQueue().getInput() : null;
         List<JsonObject> out;
+        updateFacts(game);
         try {
             out = assists.update(game, seat, Assists.decisionKey(game, seat, input));
         } catch (RuntimeException e) {
@@ -504,6 +513,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
             return;
         }
         if (out.isEmpty()) {
+            dirty(); // a fact may have changed on its own
             return;
         }
         synchronized (io) {
@@ -925,11 +935,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         }
         List<JsonObject> out;
         List<Integer> players;
-        try {
-            facts.update(game);
-        } catch (RuntimeException e) {
-            System.err.println("Board facts failed: " + e);
-        }
+        updateFacts(game);
         try {
             out = assists.update(game, seat, Assists.decisionKey(game, seat, input));
             players = selectablePlayers(game, input);

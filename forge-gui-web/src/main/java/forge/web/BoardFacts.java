@@ -18,9 +18,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Card and player facts the views don't carry, read from the game at decision points (by the thread that
- * owns the game) so the state flush can project them without touching the model. They lag the game
- * between decision points.
+ * Card and player facts the views don't carry, read from the game at decision points and at each step (by the
+ * thread that owns the game) so the state flush can project them without touching the model. They lag the game
+ * in between.
  */
 final class BoardFacts {
     private static final ZoneType[] OWNED_ZONES = {ZoneType.Library, ZoneType.Hand, ZoneType.Battlefield, ZoneType.Graveyard,
