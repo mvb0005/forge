@@ -134,14 +134,30 @@ the hook. A new pod is ready in about 30 s. Dev pods don't touch the `forge` nam
 ```
 cd forge-gui-web/ui && npx tsc -p tsconfig.app.json --noEmit && npm run test
 mvn -o -pl forge-gui-web -am '-Dtest=AutoPassTest,CardCountsTest,CardStatsTest,WebGuiGameTest,ControlServerTest' -Dsurefire.failIfNoSpecifiedTests=false test   # real games on the engine (APPDATA/LOCALAPPDATA at a scratch folder)
-node forge-gui-web/tools/smoke.mjs                      # a full game, random decks, started through the control API
-node forge-gui-web/tools/smoke.mjs --state token-pod-turn12.txt
-node forge-gui-web/tools/smoke.mjs --format commander --tracker-deck reign-of-dragons.txt --curated neyali,jeleva
-node forge-gui-web/tools/lifecycle.mjs                  # the control API: seats, tickets, 409, ending a match (on a dev pod add --ui <its UI URL>)
-node forge-gui-web/tools/passahead.mjs [--three]        # passing ahead with two human seats
-node forge-gui-web/tools/autopass.mjs                   # pass after your own spell, "pass until …" yields and why they stop
+node forge-gui-web/tools/run-tests.mjs --pod            # every game test, on this branch's dev pod (which must run your last commit)
+node forge-gui-web/tools/run-tests.mjs --port 7777 --control-port 7790 [--ui URL]   # or on any server
 ```
 
-Tracker decklist exports for `--tracker-deck` live in `tools/decks/` (`node tools/smoke.mjs --format commander
---tracker-deck reign-of-dragons.txt --curated neyali,jeleva`). Saved boards for the smoke test live in `tools/states/`, including `fields-badges.txt` (base P/T,
-keyword labels, colour identity).
+`run-tests.mjs` runs the tools below one after another, ends a match one leaves behind, prints one table and exits
+non-zero if anything failed. It retries nothing. `--quick` leaves out the full random game (0.5 to 4 minutes). Each
+tool also runs alone, with `--port` and `--control-port`:
+
+| Tool | What it checks |
+|---|---|
+| `node --test tools/protocol.test.mjs` | The wire checks themselves, without a server |
+| `lifecycle.mjs [--ui URL]` | The control API: seats, tickets, 409, ending a match (`--ui`: a dev pod's Vite serves the page) |
+| `passahead.mjs [--three]` | Passing ahead with two human seats |
+| `autopass.mjs` | Passing after your own spell, "pass until …" yields and why they stop |
+| `hidden.mjs` | No seat, nor a spectator, is sent the name of a card it can't know |
+| `undo.mjs` | Undo: ask, decline, withdraw, accept, a seat in a choice, a seat that left, bots; the board comes back exactly |
+| `smoke.mjs --turns 5 --state FILE` | The five saved boards smoke has expected values for |
+| `smoke.mjs` | A full game with random decks against the AI |
+
+**The wire.** Every tool passes each message through `tools/protocol.mjs`: its shape is what `ui/src/protocol.ts` says
+(a field that isn't there is an error), its ids are ones the seat was sent, and it gives no hidden card away. A new
+message type, or a new kind of `ask` or `assist`, needs its section in PROTOCOL.md, its type in `protocol.ts` and an
+entry in `protocol.mjs`; until it has all three, every tool stops with what is missing. `KNOWN` lines are bugs the tools
+have met and don't fail on, listed under `KNOWN` in that file: fix one, then delete its entry there.
+
+More `smoke.mjs` games: `--format commander --tracker-deck reign-of-dragons.txt --curated neyali,jeleva` (tracker decklist
+exports live in `tools/decks/`), `--state token-pod-turn12.txt` (saved boards live in `tools/states/`).
