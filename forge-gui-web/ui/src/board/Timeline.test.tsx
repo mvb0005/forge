@@ -98,3 +98,15 @@ describe('the timeline follows the game', () => {
     expect(size.top).toBe(end())
   })
 })
+
+describe('a timeline line', () => {
+  it('names the targets, with the cards among them hoverable, and draws mana', () => {
+    act(() => useForge.getState().apply({ t: 'state', seq: ++seq, full: false, cards: [{ id: 95, name: 'Elephant Token', zone: 'battlefield' }] } as unknown as ServerMessage))
+    say('AI 1 cast Chaos Warp targeting [Elephant Token (95), You]')
+    expect(host.textContent).toContain('AI 1 cast Chaos Warp targeting Elephant Token, You')
+    expect([...host.querySelectorAll('span')].some((e) => e.style.cursor === 'help' && e.textContent === 'Elephant Token')).toBe(true)
+    say('AI 1 picked {R}')
+    expect(host.querySelector('[title="{R}"]')).not.toBeNull()
+    expect(host.textContent).not.toContain('{R}')
+  })
+})

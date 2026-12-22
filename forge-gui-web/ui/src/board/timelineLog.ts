@@ -33,13 +33,17 @@ export const kindOf = (type: string) => {
 
 type Turn = { key: number; title: string; who: string | null; events: ({ i: number; e: LogEntry } | { i: string; r: Reveal })[] }
 
-/** The log split at its TURN entries ("Turn 9 (Krenko AI)"); events before the first turn are the opening. */
+const LOG_KEPT = 200 // the store and the server keep the last 200 entries
+
+/** The log split at its TURN entries ("Turn 9 (Krenko AI)"); events before the first turn are the opening, or a turn
+ * whose heading has scrolled off a full log. */
 export function byTurn(log: LogEntry[], all: boolean, reveals: Reveal[] = []): Turn[] {
-  const turns: Turn[] = [{ key: -1, title: 'Opening', who: null, events: [] }]
+  const trimmed = log.length >= LOG_KEPT && !/^Turn 1\b/.test(log.find((e) => kindOf(e.type) === 'TURN')?.message ?? '')
+  const turns: Turn[] = [{ key: -1, title: trimmed ? 'Earlier' : 'Opening', who: null, events: [] }]
   // Each reveal goes after the log entry that was newest when it came (dropped once that entry scrolls off the log).
   const after = new Map<LogEntry | null, Reveal[]>()
   for (const r of reveals) after.set(r.after, [...(after.get(r.after) ?? []), r])
-  for (const r of after.get(null) ?? []) turns[0].events.push({ i: `r${r.key}`, r })
+  if (!trimmed) for (const r of after.get(null) ?? []) turns[0].events.push({ i: `r${r.key}`, r })
   log.forEach((e, i) => {
     const kind = kindOf(e.type)
     if (kind === 'TURN') {
@@ -53,7 +57,16 @@ export function byTurn(log: LogEntry[], all: boolean, reveals: Reveal[] = []): T
   return turns.filter((t) => t.key >= 0 || t.events.length)
 }
 
-/** What the log says, minus engine bookkeeping: "[Zone Changer: ...]" tails, "Life: " and "39 > 35". */
+// The engine's sentences are written for a name: "You gains 3 life."
+const YOU_VERBS = /\bYou (has|is|chooses|controls|creates|discards|draws|exiles|gains|gets|loses|looks|mills|puts|receives|removes|reveals|sacrifices|scries|searches|shuffles|surveils|takes)\b/g
+const youVerb = (v: string) => ({ has: 'have', is: 'are', scries: 'scry', searches: 'search' })[v] ?? v.slice(0, -1)
+
+/** What the log says, minus engine bookkeeping: "[Zone Changer: ...]" tails (not a spell's targets, also in
+ * brackets), hidden cards' ids, a creature spell's "- Creature 4 / 4", "Life: " and "39 > 35". */
 export function tidy(text: string) {
-  return text.replace(/\s*\[[^\]]*\]\s*$/g, '').replace(/^Life: /, '').replace(/(\d+) > (-?\d+)/g, '$1 → $2')
+  const targets = / targeting \[(.*)\]\s*$/s.exec(text)
+  const said = targets
+    ? `${text.slice(0, targets.index)} targeting ${targets[1].replaceAll('] [', ', ')}`
+    : text.replace(/\s*\[[^\]]*\]\s*$/g, '').replace(/\(Targeting: \[\[([^\]]*)\]\]\)/g, '(Targeting: $1)').replace(/ - Creature \S+ \/ \S+$/, '')
+  return said.replace(/ \(H\d+\)/g, '').replace(/^Life: /, '').replace(/(\d+) > (-?\d+)/g, '$1 → $2').replace(YOU_VERBS, (_, v: string) => `You ${youVerb(v)}`)
 }

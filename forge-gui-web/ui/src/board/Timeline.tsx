@@ -3,6 +3,7 @@ import { usePeek } from '../popover/usePeek'
 import type { PlayerDto } from '../protocol'
 import { NO_IDS, useForge, type Reveal } from '../store'
 import { CardImage } from './CardImage'
+import { Sym } from './mana'
 import { revealHeadline } from './RevealFlyout'
 import { stepWords } from '../look/phase'
 import { byTurn, KINDS, kindOf, OTHER, tidy } from './timelineLog'
@@ -47,7 +48,14 @@ function Message({ text, names }: { text: string; names: string[] }) {
   return <>{parts}</>
 }
 
+const MANA = /\{(\d+|[WUBRGCXSTQE](?:\/[WUBRGCP2])*)\}/
+
+/** Mana symbols drawn ("{R}"), and in the words between them the players' names. */
 function withNames(text: string, names: string[], k: number): ReactNode[] {
+  return text.split(MANA).flatMap<ReactNode>((s, i) => (i % 2 ? [<Sym key={`${k}m${i}`} s={s} size={13} />] : boldNames(s, names, `${k}-${i}`)))
+}
+
+function boldNames(text: string, names: string[], k: string): ReactNode[] {
   if (!names.length || !text) return [text]
   const re = new RegExp(`(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g')
   return text.split(re).map((s, i) => (i % 2 ? <b key={`${k}n${i}`} className="lk-title" style={{ color: 'var(--lk-parchment)' }}>{s}</b> : s))
