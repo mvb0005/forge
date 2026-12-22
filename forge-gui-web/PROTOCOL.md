@@ -324,6 +324,7 @@ type StackItemDto = {
   isAbility: boolean;
   isTrigger: boolean;
   targets: EntityRef[];
+  targetStackIds?: number[];         // the spells and abilities on the stack it targets (a counterspell), as StackItemDto ids; absent when none
 };
 
 type CombatDto = {
@@ -470,7 +471,7 @@ or ends, when `hold` changes, and on connect. While `yield` is set every priorit
 `label` is what to show ("Passing until Ann's end step"), `playerId` the player whose step it waits for. It ends at its
 target (end of turn: cleanup; `nextTurn`: your upkeep; `endStep`: that player's end step; `stack`: the stack is empty)
 or when an interrupt fires: attackers declared against you or your planeswalkers, a spell or ability targeting you or
-something you control, or a mass removal spell. Then `stopped` says why ("Ann cast Shock targeting your Llanowar
+something you control (a spell or ability of yours on the stack included), or a mass removal spell. Then `stopped` says why ("Ann cast Shock targeting your Llanowar
 Elves", "Ben attacks you") and `stackId` points at the stack item; `stopped` is sent until the step changes or the
 prompt after the one it stopped at. A yield you end yourself has no `stopped`. Only priority is ever passed: targets,
 choices, attackers, blockers and every `ask` wait for you as always. `hold`: after you cast a spell or activate an

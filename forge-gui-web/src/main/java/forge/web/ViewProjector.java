@@ -448,6 +448,19 @@ final class ViewProjector {
                 }
             }
             o.add("targets", targets);
+            JsonArray onStack = new JsonArray();
+            for (StackItemView s = si; s != null; s = s.getSubInstance()) {
+                if (s.getTargetStackItems() != null) {
+                    for (StackItemView t : s.getTargetStackItems()) {
+                        if (stack.contains(t)) { // a target that left the stack has no item to point at
+                            onStack.add(t.getId());
+                        }
+                    }
+                }
+            }
+            if (!onStack.isEmpty()) {
+                o.add("targetStackIds", onStack);
+            }
             a.add(o);
         }
         return a;

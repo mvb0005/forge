@@ -100,6 +100,7 @@ export type StackItemDto = {
   isAbility: boolean
   isTrigger: boolean
   targets: EntityRef[]
+  targetStackIds?: number[] // the stack items it targets (a counterspell); absent when none
 }
 
 export type CombatBand = {

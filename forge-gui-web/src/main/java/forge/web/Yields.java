@@ -112,7 +112,8 @@ final class Yields {
         return "";
     }
 
-    /** "you" or "your X" when the ability (or one of its sub-abilities) targets the seat or something it controls. */
+    /** "you" or "your X" when the ability (or one of its sub-abilities) targets the seat or something it controls:
+     * a permanent, or a spell or ability on the stack. */
     static String targeting(SpellAbility sa, Player seat) {
         for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
             TargetChoices tc = s.getTargets();
@@ -125,6 +126,10 @@ final class Yields {
                 }
                 if (e instanceof Card c && c.getController() == seat) {
                     return "your " + c.getName();
+                }
+                if (e instanceof SpellAbility on && on.getActivatingPlayer() == seat
+                        && seat.getGame().getStack().getInstanceMatchingSpellAbilityID(on) != null) {
+                    return "your " + on.getHostCard().getName();
                 }
             }
         }
