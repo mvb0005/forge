@@ -80,7 +80,7 @@ for (const view of VIEWS) {
   })
 }
 
-describe('today, too small or off the table', () => {
+describe('card and band sizes today', () => {
   const smallest = (b: Board) => VIEWS.map((v) => Math.round(Math.min(...field(lay(b, v)).map(([, p]) => p.w))))
   const offScreen = (b: Board) => VIEWS.map(([w, h]) => field(lay(b, [w, h])).filter(([, p]) => !within(upright(p), { x: 0, y: 0, w, h })).length)
 
@@ -95,8 +95,8 @@ describe('today, too small or off the table', () => {
     })
   })
 
-  it('30 different attackers at one player: the fight runs off the left of every laptop window', () => {
-    expect(offScreen(BIG_FIGHT)).toEqual([24, 15, 15, 0])
+  it('30 different attackers at one player stay on screen', () => {
+    expect(offScreen(BIG_FIGHT)).toEqual([0, 0, 0, 0])
   })
 
   it('an opponent who is not active gets a band this tall with four players', () => {

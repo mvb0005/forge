@@ -47,7 +47,7 @@ function slots(entry: Entry, { n = 1, damage = 3, blocked = 0, keywords = [] as 
   document.body.appendChild(host)
   root = createRoot(host)
   act(() => root.render(<BlockSlots layout={layout} />))
-  return { attackers, text: [...host.querySelectorAll('button')].map((b) => b.textContent) }
+  return { attackers, layout, text: [...host.querySelectorAll('button')].map((b) => b.textContent) }
 }
 
 describe('block slots', () => {
@@ -74,6 +74,17 @@ describe('block slots', () => {
     act(() => root.unmount())
     host.remove()
     expect(slots({ minBlockers: 2 }, { keywords: ['menace'], blocked: 1 }).text).toEqual(['Menace · needs a second blocker'])
+  })
+
+  it('both menace slots stand clear of the attacker, inside its lane', () => {
+    const { attackers, layout } = slots({ minBlockers: 2 }, { keywords: ['menace'] })
+    const lane = layout.regions[`lane:col:${attackers[0].id}`]
+    const at = layout.placements.get(attackers[0].id)!
+    const xs = [...host.querySelectorAll('button')].map((b) => [parseFloat(b.style.left), parseFloat(b.style.width)])
+    expect(xs).toHaveLength(2)
+    expect(xs[0][0]).toBeGreaterThanOrEqual(at.x + at.w)
+    expect(xs[1][0]).toBeGreaterThanOrEqual(xs[0][0] + xs[0][1])
+    expect(xs[1][0] + xs[1][1]).toBeLessThanOrEqual(lane.x + lane.w + 0.5)
   })
 
   it('go once the attacker is blocked', () => {
