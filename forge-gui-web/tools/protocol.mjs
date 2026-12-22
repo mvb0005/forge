@@ -389,10 +389,14 @@ export class Wire {
     return m;
   }
 
+  late(id) {
+    if (!this.lateCards.has(id)) this.lateCards.set(id, 0);
+  }
+
   /** What an earlier state got wrong: a known bug once a later one puts it right, a problem if LATE states don't. */
-  settle(cards, bug, wrong, what) {
+  settle(cards, bug, wrong, what, came = () => true) {
     for (const [id, states] of cards) {
-      if (!wrong(id)) { cards.delete(id); this.knownBug(bug, `card ${id}, put right ${states + 1} states later`); }
+      if (!wrong(id)) { cards.delete(id); this.knownBug(bug, `card ${id}, ${came(id) ? "put right" : "gone, never sent,"} ${states + 1} states later`); }
       else if (states + 1 >= LATE) { cards.delete(id); this.problem(`card ${id} ${what}, ${LATE} states on`); }
       else cards.set(id, states + 1);
     }
@@ -417,7 +421,7 @@ export class Wire {
     if (m.stack) this.stack = m.stack;
     const named = (id) => this.stack.some((s) => s.sourceCardId === id || s.targets.some((r) => r.kind === "card" && r.id === id));
     this.settle(this.blankCards, "BLANK", (id) => this.cardsById.has(id) && isBlank(this.cardsById.get(id)), "is empty");
-    this.settle(this.lateCards, "STACK", (id) => !this.cardsById.has(id) && named(id), "is on the stack but was never sent");
+    this.settle(this.lateCards, "STACK", (id) => !this.cardsById.has(id) && named(id), "is on the stack but was never sent", (id) => this.cardsById.has(id));
 
     if (m.game) this.players([m.game.activePlayerId, m.game.priorityPlayerId, ...m.game.localPlayerIds, ...(m.game.turnOrder ?? [])], "game");
     for (const p of m.players ?? []) {
@@ -432,11 +436,11 @@ export class Wire {
       this.checkHidden(c);
     }
     for (const s of m.stack ?? []) {
-      if (s.sourceCardId != null && !this.cardsById.has(s.sourceCardId)) this.lateCards.set(s.sourceCardId, 0);
+      if (s.sourceCardId != null && !this.cardsById.has(s.sourceCardId)) this.late(s.sourceCardId);
       this.player(s.activatorId, "stack");
       if (s.targetStackIds) this.is(s.targetStackIds.length > 0 && s.targetStackIds.every((id) => id !== s.id && m.stack.some((o) => o.id === id)), `"${s.text.slice(0, 40)}" targets stack items ${s.targetStackIds}, which aren't there`);
       for (const r of s.targets) {
-        if (r.kind === "card" && !this.cardsById.has(r.id)) this.lateCards.set(r.id, 0);
+        if (r.kind === "card" && !this.cardsById.has(r.id)) this.late(r.id);
         else this.ref(r, `target of "${s.text.slice(0, 40)}"`);
       }
     }

@@ -107,6 +107,13 @@ test("a stack item's card may come a state late (known bug STACK), not three", (
   assert.equal(sent({ t: "state", seq: 2, full: false, stack }, next, { ...next, seq: 4 }, { ...next, seq: 5 }).problems, 1);
 });
 
+test("sending the stack again doesn't restart a missing card's count", () => {
+  const stack = [{ ...board.stack[0], sourceCardId: 99 }];
+  const again = [2, 3, 4, 5].map((seq) => ({ t: "state", seq, full: false, stack }));
+  assert.equal(sent(...again.slice(0, 3)).problems, 0);
+  assert.equal(sent(...again).problems, 1);
+});
+
 test("a card may be empty for a state or two (known bug BLANK), not three", () => {
   const blank = { t: "state", seq: 2, full: false, cards: [card(3, { zone: "other", ownerId: null, controllerId: null, name: "" })] };
   const whole = sent(blank, { t: "state", seq: 3, full: false, cards: [card(3, { zone: "graveyard" })] });
