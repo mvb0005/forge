@@ -53,7 +53,7 @@ const life = (id: number) => host.querySelector<HTMLElement>(`[data-entity="play
 vi.setConfig({ testTimeout: 20_000 })
 
 describe('a seat', () => {
-  it.fails('opens your graveyard upward, inside the window, when your seat is at the bottom', () => {
+  it('opens your graveyard upward, inside the window, when your seat is at the bottom', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 935, top: 537, right: 970, bottom: 553, width: 35, height: 16, x: 935, y: 537 } as DOMRect)
     const ids = Object.keys(useForge.getState().cards).slice(0, 10).map(Number)
     seat(1, { zones: { ...useForge.getState().players[1].zones, graveyard: ids } })

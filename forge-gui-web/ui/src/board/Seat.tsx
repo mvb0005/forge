@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type CSSProperties, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { CardFrame, RING } from '../look/CardFrame'
 import type { CommanderHit } from '../look/LifeShield'
@@ -9,13 +9,15 @@ import { LandTray } from './LandTray'
 import { SHELF_INSET, isRock, isShelfCard, rockSym, trayGroups, type TrayGroup } from './lands'
 import { boardIdentity, identity } from '../look/tones'
 import { send } from '../net'
+import type { Rect } from '../popover/place'
 import { usePeek } from '../popover/usePeek'
 import type { CardDto, ManaColor, PlayerDto, ZoneName } from '../protocol'
 import type { Region } from '../table/contract'
 import { COMMAND } from '../table/layouts'
 import { useForge, type ForgeState } from '../store'
 import { CardImage } from './CardImage'
-import { pickFromGroup } from './layout'
+import { CARD_RATIO, pickFromGroup } from './layout'
+import { POPUP_GAP, placePopup } from './seatPlace'
 import { clickCards, useCardLook } from './Tile'
 import { useBoardUi } from './uiStore'
 import { useHolder } from './situation'
@@ -433,6 +435,7 @@ function Pool({ player: p, isMe }: { player: PlayerDto; isMe: boolean }) {
 }
 
 type Zone = 'graveyard' | 'exile' | 'command' | 'hand'
+const VIEWER_HEAD = 50 // the zone viewer's title bar
 const ZONE_TITLE = { graveyard: 'Graveyard', exile: 'Exile', command: 'Command', hand: 'Hand' }
 
 function useZoneMark(ids: number[]) {
@@ -473,7 +476,7 @@ function ZoneLink({ player: p, zone, zero = false }: { player: PlayerDto; zone: 
       >
         {zone === 'graveyard' ? 'GY' : ZONE_TITLE[zone]} <b className="lk-title" style={{ color: 'var(--lk-parchment)' }}>{ids.length}</b>
       </button>
-      {open && <ZoneViewer player={p} zone={zone} up={false} />}
+      {open && <ZoneViewer player={p} zone={zone} prefer="down" />}
     </span>
   )
 }
@@ -610,12 +613,22 @@ function Pile({ n, label, back, player, zone, mini = false }: { n: number; label
         <span style={{ position: 'absolute', left: 0, right: 0, bottom: mini ? 2 : 4, fontWeight: 700, fontSize: mini ? 14 : 18, textShadow: '0 2px 0 rgb(0 0 0 / .8)' }}>{n}</span>
       </button>
       <span className="lk-label" style={{ fontSize: mini ? 10 : 13, color: 'var(--lk-parchment-dim)' }}>{mini ? (label === 'Library' ? 'Lib' : label === 'Graveyard' ? 'GY' : 'Ex') : label}</span>
-      {open && player && zone && <ZoneViewer player={player} zone={zone} up />}
+      {open && player && zone && <ZoneViewer player={player} zone={zone} prefer="up" />}
     </div>
   )
 }
 
-function ZoneViewer({ player, zone, up }: { player: PlayerDto; zone: Zone; up: boolean }) {
+/** Where a popup's anchor is, measured again after every render: the seats move when the turn passes. */
+function useAnchor(anchor: () => Element | null | undefined) {
+  const [at, setAt] = useState<Rect | null>(null)
+  useLayoutEffect(() => {
+    const r = anchor()?.getBoundingClientRect()
+    if (r && !(at && at.x === r.left && at.y === r.top && at.w === r.width && at.h === r.height)) setAt({ x: r.left, y: r.top, w: r.width, h: r.height })
+  })
+  return at
+}
+
+function ZoneViewer({ player, zone, prefer }: { player: PlayerDto; zone: Zone; prefer: 'up' | 'down' }) {
   const cards = useForge((s) => s.cards)
   const mine = useForge((s) => !!s.game?.localPlayerIds.includes(player.id))
   const setZoneView = useBoardUi((s) => s.setZoneView)
@@ -634,12 +647,20 @@ function ZoneViewer({ player, zone, up }: { player: PlayerDto; zone: Zone; up: b
   }, [setZoneView])
   const cw = 120
   const cols = Math.min(5, Math.max(2, list.length))
-  const place: CSSProperties = up ? { right: 0, bottom: '100%', marginBottom: 12 } : { right: 0, top: '100%', marginTop: 8 }
+  const width = cols * (cw + 10) + 30
+  const rows = Math.max(1, Math.ceil(list.length / cols))
+  const root = useRef<HTMLDivElement>(null)
+  const anchor = useAnchor(() => root.current?.parentElement)
+  const p = anchor && placePopup(anchor, { w: width, h: Math.min(640, VIEWER_HEAD + rows * (Math.round(cw * CARD_RATIO) + 10) + 18) }, { w: window.innerWidth, h: window.innerHeight }, prefer)
+  const place: CSSProperties = p
+    ? { left: p.x - anchor.x, maxHeight: p.h, ...(p.side === 'up' ? { bottom: '100%', marginBottom: POPUP_GAP.up } : { top: '100%', marginTop: POPUP_GAP.down }) }
+    : { visibility: 'hidden' }
   return (
     <div
+      ref={root}
       data-zone-viewer
       className="bf-pop lk-text"
-      style={{ position: 'absolute', ...place, zIndex: 60, display: 'flex', flexDirection: 'column', maxHeight: 'min(76vh, 640px)', width: cols * (cw + 10) + 30, borderRadius: 14, background: 'linear-gradient(#211a13, var(--lk-ink-2))', boxShadow: '0 0 0 2px var(--lk-ink), 0 0 0 3.5px var(--lk-metal), 0 16px 34px rgb(0 0 0 / .65)', color: 'var(--lk-parchment)' }}
+      style={{ position: 'absolute', ...place, zIndex: 60, display: 'flex', flexDirection: 'column', width, borderRadius: 14, background: 'linear-gradient(#211a13, var(--lk-ink-2))', boxShadow: '0 0 0 2px var(--lk-ink), 0 0 0 3.5px var(--lk-metal), 0 16px 34px rgb(0 0 0 / .65)', color: 'var(--lk-parchment)' }}
       onClick={(e) => e.stopPropagation()}
     >
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, padding: '12px 16px 8px', borderBottom: '1px solid var(--lk-metal-line)' }}>
