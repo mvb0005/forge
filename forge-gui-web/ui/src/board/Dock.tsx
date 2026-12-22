@@ -89,7 +89,7 @@ export function Status() {
             {todo}
           </div>
           {refused && <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.3, color: 'var(--lk-ember-light)' }}>{refused}</div>}
-          {threat && <div style={{ maxHeight: 64, overflow: 'hidden', textAlign: 'left' }}><ThreatNote text={threat} size={12} /></div>}
+          {threat && <div style={{ textAlign: 'left' }}><ThreatNote text={threat} size={12} /></div>}
           {picked && <div style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.3, color: 'var(--lk-parchment)' }}><span style={{ color: 'var(--lk-parchment-dim)' }}>Targets:</span> {picked}</div>}
           {notes?.map((n) => <div key={n} style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.3, color: 'var(--lk-parchment-dim)' }}>{n}</div>)}
           {stopped && <div style={{ ...clamp(1), marginTop: 3, fontSize: 12, color: 'var(--lk-ember-light)' }}>Stopped passing: {stopped}</div>}

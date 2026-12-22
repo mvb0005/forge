@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Ask, CardDto, GameDto } from '../protocol'
 import { useForge, type ForgeState } from '../store'
+import { Status } from './Dock'
 import { abilityText, askParts, PRIORITY_SETTLE_MS, promptText, splitPrompt, threatLine, useHolder, usePrompt, useRespondCountdown } from './situation'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -211,6 +212,10 @@ describe('whose move it is', () => {
     expect(watch(usePrompt, { game: game(2), buttons: off, players, prompt: { ...prompt, message: 'Priority: You' } }).now).toMatchObject({ text: 'Waiting for Ann…', waiting: true })
   })
 
+  it('is never your move while it says who it waits for', () => {
+    expect(watch(usePrompt, { game: game(2), buttons: on, prompt: { playerId: 1, message: '', cardId: null } }).now).toMatchObject({ text: 'Waiting for Ann…', waiting: true })
+  })
+
   it('words an opponent’s revealed cards as a reveal', () => {
     const reveal = (names: string[]) => ({ key: 1, title: '', cardIds: [], ownerId: 2, after: null, cards: names.map((name) => ({ name })) }) as unknown as ForgeState['reveal']
     const looking = "Looking at cards in Ann's hand"
@@ -220,8 +225,11 @@ describe('whose move it is', () => {
     unmount()
     expect(asks("Looking at cards in Chris' hand", { reveal: reveal(['Swamp']) }).now.text).toBe('Chris reveals cards from their hand')
     unmount()
-    const peek = [{ id: 7, text: "You looks at Ann's hand. You draws a card.", sourceCardId: null, targets: [] }] as unknown as ForgeState['stack']
-    expect(asks(looking, { reveal: reveal(['Swamp']), stack: peek }).now.text).toBe('You look at Ann’s hand: Swamp')
+    const top = (activatorId: number, text: string) => [{ id: 7, text, activatorId, sourceCardId: null, targets: [] }] as unknown as ForgeState['stack']
+    expect(asks(looking, { reveal: reveal(['Swamp']), stack: top(1, "You looks at Ann's hand. You draws a card.") }).now.text).toBe('You look at Ann’s hand: Swamp')
+    unmount()
+    const dig = 'Ann looks at the top five cards of their library. They may reveal a creature card from among them and put it into their hand.'
+    expect(asks(looking, { reveal: reveal(['Hill Giant']), stack: top(2, dig) }).now.text).toBe('Ann reveals Hill Giant')
   })
 
   it('a running yield speaks for itself, except over a real question', () => {
@@ -249,5 +257,37 @@ describe('whose move it is', () => {
     expect(got.now).toBe(0)
     act(() => useForge.getState().apply({ t: 'timer', seconds: null } as never))
     expect(got.now).toBeNull()
+  })
+})
+
+describe('the status box', () => {
+  const initial = useForge.getState()
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  afterEach(() => act(() => root.render(null)))
+  const show = (s: Partial<ForgeState>) => {
+    const players = { 1: { id: 1, name: 'You' }, 2: { id: 2, name: 'Ann' }, 3: { id: 3, name: 'Bo' } } as never
+    const game = { turn: 4, priorityPlayerId: 2, activePlayerId: 3, localPlayerIds: [1], phase: 'MAIN1' } as unknown as GameDto
+    const off = { ok: { label: 'OK', enabled: false }, cancel: { label: '', enabled: false }, focusOk: true }
+    useForge.setState({ ...initial, players, game, buttons: off, ...s }, true)
+    act(() => root.render(createElement(Status)))
+    return { head: host.querySelector('[data-priority]')?.textContent, body: host.querySelector('[data-instruction]')?.parentElement?.textContent, instruction: host.querySelector('[data-instruction]')?.textContent }
+  }
+  const prompt = (message: string) => ({ playerId: 1, message, cardId: null })
+
+  it('names one player to wait for, not the one whose turn it is beside the one with priority', () => {
+    expect(show({ prompt: prompt('Waiting for Bo...') })).toMatchObject({ head: 'Waiting', instruction: 'Waiting for Ann…' })
+  })
+
+  it('says a dialog is your decision', () => {
+    const ask = { t: 'ask', id: 1, kind: 'arrange', title: 'Move cards to top or bottom of library', cardIds: [] } as unknown as Ask
+    expect(show({ ask, prompt: prompt('Waiting for Ann...') })).toMatchObject({ head: 'Your decision', instruction: 'Move cards to top or bottom of library' })
+  })
+
+  it('puts the whole instruction first and the card’s words last', () => {
+    const buttons = { ok: { label: 'OK', enabled: false }, cancel: { label: 'Cancel', enabled: true }, focusOk: false }
+    const { instruction, body } = show({ buttons, prompt: prompt('Shock (4) - Shock deals 2 damage to any target.\n\nSelect any target\n(2 more can be targeted)') })
+    expect(instruction).toBe('Select any target')
+    expect(body).toBe('Select any target2 more can be targetedShock · Shock deals 2 damage to any target.')
   })
 })

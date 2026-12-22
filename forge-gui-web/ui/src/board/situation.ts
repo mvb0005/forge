@@ -153,12 +153,12 @@ export function askParts(ask: Ask, cards: Record<number, CardDto>, players: stri
 // How the engine asks for an OK on another player's cards, whether they revealed them or you may look: what's resolving says which.
 const SHOWN = /^(?:Looking at cards in|Revealing cards drawn from) +(.+?)'s? hand$/
 
-/** "AI 3 reveals Swamp"; `names` are the cards shown, if we know them, and `resolving` the text of the top of the stack. */
-export function shownText(message: string | undefined, names: string[], resolving = '') {
+/** "AI 3 reveals Swamp"; `names` are the cards shown, if we know them, and `yours` the text of your own spell if that's what is resolving. */
+export function shownText(message: string | undefined, names: string[], yours = '') {
   const who = message?.match(SHOWN)?.[1]
   if (!who) return null
   const which = !names.length || names.length > 3 ? null : names.join(', ')
-  if (/\blooks? at\b/i.test(resolving)) return `You look at ${who}’s hand${which ? `: ${which}` : ''}`
+  if (/\blooks? at [^.]*\bhand\b/i.test(yours)) return `You look at ${who}’s hand${which ? `: ${which}` : ''}`
   return `${who} reveals ${which ?? (names.length ? `${names.length} cards from their hand` : 'cards from their hand')}`
 }
 
@@ -174,7 +174,7 @@ export function usePrompt(): Partial<PromptParts> & { text: string; waiting: boo
   const cards = useForge((s) => (s.ask ? s.cards : null))
   const players = useForge((s) => s.players)
   const reveal = useForge((s) => s.reveal)
-  const resolving = useForge((s) => s.stack[0]?.text)
+  const mine = useForge((s) => (s.stack[0]?.activatorId != null && s.game?.localPlayerIds.includes(s.stack[0].activatorId) ? s.stack[0].text : undefined))
   // the question a refused click was an answer to: the engine doesn't say it again
   const [question, setQuestion] = useState(message)
   const yours = useForge((s) => !!(s.buttons?.ok.enabled || s.buttons?.cancel.enabled || s.selectable.cardIds.size || s.selectable.playerIds?.size || s.ask))
@@ -208,10 +208,10 @@ export function usePrompt(): Partial<PromptParts> & { text: string; waiting: boo
   const idle = !message || waitsFor != null || (!yours && waiting != null && message.startsWith('Priority:'))
   if (idle) {
     const who = waiting ?? waitsFor
-    return { text: who ? `Waiting for ${who}…` : '', waiting: !yours || waitsFor != null, passing: null, stopped }
+    return { text: who ? `Waiting for ${who}…` : '', waiting: !yours || who != null, passing: null, stopped }
   }
   const owner = reveal?.ownerId != null ? players[reveal.ownerId]?.name : undefined
-  const shown = shownText(message, reveal && message.includes(` ${owner}'`) ? reveal.cards.map((c) => c.name) : [], resolving)
+  const shown = shownText(message, reveal && message.includes(` ${owner}'`) ? reveal.cards.map((c) => c.name) : [], mine)
   if (shown) return { text: shown, waiting: !yours, passing: null, stopped, head: 'Shown to you' }
   const said = promptText(message, stackTop, { land: canKey[0] === '1', spell: canKey[1] === '1', ability: canKey[2] === '1' })
   const parts = said !== message ? { instruction: said ?? '' } : splitPrompt((refused && question) || message, names)
