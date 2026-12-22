@@ -5,13 +5,16 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import forge.LobbyPlayer;
 import forge.card.CardType;
 import forge.card.ColorSet;
 import forge.card.MagicColor;
 import forge.card.mana.ManaAtom;
 import forge.card.mana.ManaCost;
+import forge.game.GameEndReason;
 import forge.game.GameEntityView;
 import forge.game.GameLogEntry;
+import forge.game.GameOutcome;
 import forge.game.GameView;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
@@ -179,8 +182,21 @@ final class ViewProjector {
             o.add("turnOrder", a);
         }
         o.addProperty("gameOver", gv.isGameOver());
-        o.addProperty("winner", gv.isGameOver() ? gv.getWinningPlayerName() : null);
+        o.addProperty("winner", gv.isGameOver() ? winner(gv) : null);
         return o;
+    }
+
+    /**
+     * The winner's name, or null when nobody won. From the outcome: the view's name is "" when there is no winner or
+     * the views were frozen as the game ended, and with every human gone the engine calls each bot left a winner.
+     */
+    static String winner(GameView gv) {
+        GameOutcome outcome = gv.getGame() == null ? null : gv.getGame().getOutcome();
+        if (outcome == null || outcome.getWinCondition() == GameEndReason.AllHumansLost) {
+            return null;
+        }
+        LobbyPlayer winner = outcome.getWinningLobbyPlayer();
+        return winner == null ? null : winner.getName();
     }
 
     static JsonObject logEntry(GameLogEntry e) {

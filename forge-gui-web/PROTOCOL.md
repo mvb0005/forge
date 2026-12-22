@@ -238,7 +238,7 @@ type GameDto = {
   priorityPlayerId: number | null;
   localPlayerIds: number[];          // seats this browser controls (normally one)
   gameOver: boolean;
-  winner: string | null;             // display name, when gameOver
+  winner: string | null;             // display name, when gameOver; null when nobody won (as in gameOver)
   turnOrder?: number[];              // players still in the game, in turn order (direction included); board fact
 };
 
@@ -430,7 +430,8 @@ Notes:
 - On a `full` state the client drops any open ask and reveal; the server re-sends what is still open.
 
 ### `gameOver`
-`{ t:"gameOver", winner:string|null, summary:string }`. The table stays up with the final board; `hello.returnUrl` is the way back.
+`{ t:"gameOver", winner:string|null, summary:string }`. `winner` is null when nobody won: a draw, or the last human
+left with several bots still in (the game ends there; `summary` says which). The table stays up with the final board; `hello.returnUrl` is the way back.
 
 ### `timer`
 `{ t:"timer", seconds:number|null }`: you hold priority while responding (someone else's turn, or anything on the

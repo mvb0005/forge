@@ -16,6 +16,7 @@ import forge.game.GameEntityView;
 import forge.game.GameLog;
 import forge.game.GameLogEntry;
 import forge.game.GameObject;
+import forge.game.GameOutcome;
 import forge.game.GameState;
 import forge.game.GameView;
 import forge.game.card.Card;
@@ -2462,12 +2463,12 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                 return o;
             }
             o.addProperty("gameOver", gv.isGameOver());
-            String winner = gv.getWinningPlayerName();
+            String winner = ViewProjector.winner(gv);
             if (winner != null) {
                 o.addProperty("winner", winner);
             }
             o.addProperty("turn", gv.getTurn());
-            o.addProperty("summary", winner == null ? "The game is a draw" : winner + " won on turn " + gv.getTurn());
+            o.addProperty("summary", summary(gv, winner));
             GameLog gl = gv.getGameLog();
             JsonArray log = new JsonArray();
             if (gl != null) {
@@ -2483,6 +2484,15 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         return o;
     }
 
+    private static String summary(GameView gv, String winner) {
+        if (winner != null) {
+            return winner + " won on turn " + gv.getTurn();
+        }
+        GameOutcome outcome = gv.getGame() == null ? null : gv.getGame().getOutcome();
+        return outcome != null && outcome.getWinCondition() == GameEndReason.Draw ? "The game is a draw"
+                : "The game ended on turn " + gv.getTurn() + " without a winner";
+    }
+
     @Override
     public void finishGame() {
         JsonObject saved = readOutcome();
@@ -2490,9 +2500,9 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         outcome = saved;
         GameView gv = getGameView();
         JsonObject g = msg("gameOver");
-        String winner = gv == null ? null : gv.getWinningPlayerName();
+        String winner = gv == null ? null : ViewProjector.winner(gv);
         g.addProperty("winner", winner);
-        g.addProperty("summary", winner == null ? "The game is a draw" : winner + " won on turn " + gv.getTurn());
+        g.addProperty("summary", gv == null ? "" : summary(gv, winner));
         sendUi(g);
         WebGuiGame spec = spectator;
         if (spec != null) {
