@@ -5,6 +5,7 @@
 // --ui: the page is served there (a dev pod's Vite: its game server has no built UI). Without it, a server with no UI
 // at all skips the page check.
 import { controlHeaders, endMatch, exit, onCrash } from "./finish.mjs";
+import { Wire } from "./protocol.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); return i >= 0 && i + 1 < args.length ? args[i + 1] : dflt; };
@@ -16,8 +17,9 @@ const ctl = async (m, p, b) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const open = (ticket, table = "") => new Promise((res) => {
   const ws = new WebSocket(`ws://${T}${table && `${table}/`}ws?ticket=${ticket}`); const got = []; let closed = null;
-  sockets.push(ws);
-  ws.onmessage = (e) => got.push(JSON.parse(e.data).t);
+  const wire = new Wire(`socket ${sockets.push(ws)}`);
+  wires.push(wire);
+  ws.onmessage = (e) => got.push(wire.receive(String(e.data))?.t);
   ws.onclose = (e) => { closed = [e.code, e.reason]; };
   setTimeout(() => res({ ws, got, get closed() { return closed; } }), 2500);
 });
@@ -26,7 +28,7 @@ const spec = (humans) => ({ version: 1, format: "commander", seats: [
   ...Array.from({ length: humans }, (_, i) => ({ kind: "human", name: "Same", person: String(i + 1), deck: { id: "cmdr:randomprecon" } })),
   { kind: "ai", opponent: "neyali" }, { kind: "ai", opponent: "jeleva" }] });
 
-const sockets = [];
+const sockets = [], wires = [];
 let a = null;
 async function cleanUp() {
   if (a?.matchId) await endMatch(opt("control-port", 7790), a.matchId);
@@ -82,5 +84,7 @@ check(fresh.got.includes("state"), `fresh match sends state`);
 const old = await open(t1);
 check(old.closed && old.closed[0] === 4004, `old match's ticket no longer works (${old.closed})`);
 await cleanUp();
+const sum = (k) => wires.reduce((n, w) => n + w[k], 0);
+check(sum("problems") + sum("leaks") === 0, `every message follows the protocol and gives no hidden card away (${sum("problems")} problems, ${sum("leaks")} leaks)`);
 console.log(fail ? `${fail} FAILED` : "all ok");
 await exit(fail ? 1 : 0);
