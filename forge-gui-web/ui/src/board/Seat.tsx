@@ -48,6 +48,14 @@ function usePlayerMark(id: number): PlayerMark {
   })
 }
 
+/** Whether you can choose this player now, also when a spell that already targets them marks them so. */
+const useChoosable = (id: number) => useForge((s) => !!s.selectable.playerIds?.has(id))
+
+/** The breathing gold edge legal cards have, on a whole seat. */
+function ChooseRing({ radius }: { radius: number }) {
+  return <span className="lk-breathe" style={{ position: 'absolute', inset: 0, borderRadius: radius, pointerEvents: 'none', boxShadow: '0 0 0 2px var(--lk-gold), 0 0 22px 5px var(--lk-gold-soft)' }} />
+}
+
 const MARK_SHADOW: Record<Exclude<PlayerMark, null>, string> = {
   choose: 'drop-shadow(0 0 6px var(--lk-gold)) drop-shadow(0 0 14px var(--lk-gold-soft))',
   chosen: 'drop-shadow(0 0 4px var(--lk-chosen)) drop-shadow(0 0 14px var(--lk-chosen-soft))',
@@ -132,6 +140,7 @@ function playerFacts(p: PlayerDto, hits: CommanderHit[], mana: number | null): F
 /** The same plaque at every seat: life, name, hand, library, then whatever the game has changed. */
 export function SeatPlate({ player: p, isMe, compact = false }: { player: PlayerDto; isMe: boolean; compact?: boolean }) {
   const mark = usePlayerMark(p.id)
+  const choosable = useChoosable(p.id)
   const active = useForge((s) => s.game?.activePlayerId === p.id)
   const phase = useForge((s) => s.game?.phase ?? null)
   const spectating = useForge((s) => !!s.game && s.game.localPlayerIds.length === 0)
@@ -145,7 +154,7 @@ export function SeatPlate({ player: p, isMe, compact = false }: { player: Player
   const facts = playerFacts(p, hits, compact && !isMe ? open : null)
   const declaring = phase === 'COMBAT_DECLARE_ATTACKERS'
   const underAttack = attacked || (mark === 'chosen' && declaring)
-  const edge = mark === 'choose' ? 'var(--lk-gold)' : underAttack ? 'var(--lk-ember)' : active ? 'var(--lk-parchment)' : 'transparent'
+  const edge = choosable ? 'var(--lk-gold)' : underAttack ? 'var(--lk-ember)' : active ? 'var(--lk-parchment)' : 'transparent'
   const preview = after != null && after !== p.life ? after : null
   const lifeColor = underAttack || (preview != null && preview < p.life)
     ? 'var(--lk-ember)'
@@ -154,13 +163,14 @@ export function SeatPlate({ player: p, isMe, compact = false }: { player: Player
       : 'inherit'
   return (
     <div
-      onClick={(e) => { if (mark === 'choose' || mark === 'chosen') clickPlayer(e, p.id) }}
+      onClick={(e) => { if (choosable || mark === 'chosen') clickPlayer(e, p.id) }}
       onContextMenu={(e) => clickPlayer(e, p.id)}
-      style={{ display: 'flex', alignItems: 'center', gap: compact ? 8 : 12, minWidth: 0, maxWidth: '100%', padding: compact ? '2px 6px' : '6px 8px 6px 6px', borderRadius: 8, background: 'rgb(16 12 9 / .55)', boxShadow: `inset 3px 0 0 ${edge}`, opacity: p.hasLost ? 0.45 : 1, cursor: mark ? 'pointer' : undefined }}>
+      style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: compact ? 8 : 12, minWidth: 0, maxWidth: '100%', padding: compact ? '2px 6px' : '6px 8px 6px 6px', borderRadius: 8, background: 'rgb(16 12 9 / .55)', boxShadow: choosable ? `inset 0 0 0 2.5px ${edge}` : `inset 3px 0 0 ${edge}`, opacity: p.hasLost ? 0.45 : 1, cursor: mark || choosable ? 'pointer' : undefined }}>
+      {choosable && !declaring && <ChooseRing radius={8} />}
       <button
         type="button"
         data-entity={`player:${p.id}`}
-        title={mark === 'choose' ? `Choose ${isMe ? 'yourself' : p.name}` : `${p.name}: ${p.life} life`}
+        title={choosable ? `Choose ${isMe ? 'yourself' : p.name}` : `${p.name}: ${p.life} life`}
         style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, border: 0, padding: 0, background: 'none', cursor: 'pointer', filter: mark ? MARK_SHADOW[mark] : undefined, flex: 'none', color: lifeColor }}
         onClick={(e) => clickPlayer(e, p.id)}
         onContextMenu={(e) => clickPlayer(e, p.id)}
@@ -219,6 +229,7 @@ const NO_HITS: CommanderHit[] = []
  */
 export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { player: PlayerDto; isMe: boolean; region: Region; cmdW: number; turn: number; bodyH?: number }) {
   const mark = usePlayerMark(p.id)
+  const choosable = useChoosable(p.id)
   const active = useForge((s) => s.game?.activePlayerId === p.id)
   const priority = useHolder() === p.id
   const phase = useForge((s) => s.game?.phase ?? null)
@@ -239,7 +250,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
   const declaring = phase === 'COMBAT_DECLARE_ATTACKERS'
   const attackPick = mark === 'choose' && declaring
   const underAttack = attacked || (mark === 'chosen' && declaring)
-  const edge = attackPick ? 'var(--lk-gold)' : underAttack ? 'var(--lk-ember)' : mark === 'chosen' ? 'var(--lk-chosen)' : active ? 'var(--lk-parchment)' : 'var(--lk-metal-line)'
+  const edge = choosable ? 'var(--lk-gold)' : underAttack ? 'var(--lk-ember)' : mark === 'chosen' ? 'var(--lk-chosen)' : active ? 'var(--lk-parchment)' : 'var(--lk-metal-line)'
   const lifeColor = underAttack || (preview != null && preview < p.life)
     ? 'var(--lk-ember)'
     : mark === 'choose' || mark === 'chosen'
@@ -255,17 +266,18 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
   return (
     <div
       onClick={(e) => {
-        if (e.shiftKey || mark === 'choose' || mark === 'chosen') clickPlayer(e, p.id)
+        if (e.shiftKey || choosable || mark === 'chosen') clickPlayer(e, p.id)
         else setFocus(p.id, turn)
       }}
       onContextMenu={(e) => clickPlayer(e, p.id)}
-      title={attackPick ? `Attack ${local ? 'yourself' : p.name}` : mark === 'choose' ? `Choose ${local ? 'yourself' : p.name}` : `${p.name}: ${p.life} life`}
+      title={attackPick ? `Attack ${local ? 'yourself' : p.name}` : choosable ? `Choose ${local ? 'yourself' : p.name}` : `${p.name}: ${p.life} life`}
       style={{
         position: 'absolute', left: region.x + 4, top: region.y + 3, width: region.w - 8, height: region.h - 6, zIndex: viewing ? 40 : 8, boxSizing: 'border-box',
         borderRadius: 6, background: underAttack ? 'linear-gradient(180deg, rgb(52 24 18 / .95), rgb(18 11 9 / .95))' : 'linear-gradient(180deg, rgb(28 22 16 / .94), rgb(14 11 8 / .94))',
-        boxShadow: `inset 0 0 0 ${attackPick || underAttack || mark === 'chosen' ? 2 : 1.5}px ${edge}, 0 2px 10px rgb(0 0 0 / .45)${underAttack ? ', 0 0 18px var(--lk-ember-soft)' : mark === 'chosen' ? ', 0 0 18px var(--lk-chosen-soft)' : active ? ', 0 0 18px rgb(242 234 214 / .12)' : ''}`,
+        boxShadow: `inset 0 0 0 ${choosable && !attackPick ? 2.5 : attackPick || underAttack || mark === 'chosen' ? 2 : 1.5}px ${edge}, 0 2px 10px rgb(0 0 0 / .45)${underAttack ? ', 0 0 18px var(--lk-ember-soft)' : mark === 'chosen' ? ', 0 0 18px var(--lk-chosen-soft)' : active ? ', 0 0 18px rgb(242 234 214 / .12)' : ''}`,
         opacity: p.hasLost ? 0.5 : 1, cursor: 'pointer', overflow: 'visible',
       }}>
+      {choosable && !attackPick && <ChooseRing radius={6} />}
       <div style={{ position: 'absolute', left: 10, top: 6, right: cmdW + 6, ...(bodyH != null ? { height: Math.max(48, bodyH - 16) } : { bottom: 6 }), display: 'flex', flexDirection: 'column', gap, minWidth: 0 }}>
         {(attackPick || underAttack) && (
           <div className="lk-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: tall ? 14 : 11.5, fontWeight: 700, letterSpacing: '0.09em', textTransform: 'uppercase', color: attackPick ? '#2c261c' : 'var(--lk-on-ember)', background: attackPick ? 'var(--lk-gold)' : 'var(--lk-ember)', borderRadius: 3, lineHeight: tall ? '24px' : '19px', padding: '0 6px' }}>
@@ -278,7 +290,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
           <button
             type="button"
             data-entity={`player:${p.id}`}
-            title={mark === 'choose' ? `Choose ${local ? 'yourself' : p.name}` : `${p.name}: ${p.life} life`}
+            title={choosable ? `Choose ${local ? 'yourself' : p.name}` : `${p.name}: ${p.life} life`}
             onClick={(e) => clickPlayer(e, p.id)}
             onContextMenu={(e) => clickPlayer(e, p.id)}
             className="lk-title"
@@ -778,14 +790,15 @@ function ZoneCard({ card, w }: { card: CardDto; w: number }) {
 /** Multiplayer: an opponent not drawn full size. The plaque matches the seats on the table. Click focuses it. */
 export function StripSeat({ player: p, width, onFocus }: { player: PlayerDto; width: number; onFocus: () => void }) {
   const mark = usePlayerMark(p.id)
+  const choosable = useChoosable(p.id)
   return (
     <div
       role="button"
       tabIndex={0}
-      title={mark === 'choose' ? `Choose ${p.name}` : 'Click to show this board'}
+      title={choosable ? `Choose ${p.name}` : 'Click to show this board'}
       style={{ width, cursor: 'pointer', borderRadius: 8, filter: mark ? MARK_SHADOW[mark] : undefined }}
       onClick={(e) => {
-        if (e.shiftKey || mark === 'choose') clickPlayer(e, p.id)
+        if (e.shiftKey || choosable) clickPlayer(e, p.id)
         else onFocus()
       }}
       onContextMenu={(e) => clickPlayer(e, p.id)}

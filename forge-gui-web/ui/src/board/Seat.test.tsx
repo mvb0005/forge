@@ -95,12 +95,12 @@ describe('a seat', () => {
   })
 
   it('shows every chip where there is room, without a "+n"', () => {
-    seat(2, { poison: 3 }, 0) // no commander beside them
+    seat(2, { poison: 3, counters: {}, commanderDamage: [] }, 0) // no commander beside them
     expect(host.textContent).toContain('Poison 3')
     expect([...host.querySelectorAll('button')].some((b) => /^\+/.test(b.textContent!))).toBe(false)
   })
 
-  it.fails('has a gold edge all around while you can choose that player', () => {
+  it('has a gold edge all around while you can choose that player', () => {
     useForge.setState({ selectable: AI_1 })
     expect(seat(2).style.boxShadow).toMatch(/^inset 0 0 0 2.5px var\(--lk-gold\)/)
   })
@@ -112,7 +112,7 @@ describe('a seat', () => {
     expect(sent).toEqual([{ t: 'selectPlayer', playerId: 2, shift: false, button: 1 }])
   })
 
-  it.fails('is a click target too when the spell on top of the stack already targets that player', () => {
+  it('is a click target too when the spell on top of the stack already targets that player', () => {
     useForge.setState({
       selectable: AI_1,
       stack: [{ id: 9, sourceCardId: null, activatorId: 1, text: '', isAbility: false, isTrigger: false, targets: [{ kind: 'player', id: 2 }] }] as unknown as ForgeState['stack'],
