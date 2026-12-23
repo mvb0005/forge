@@ -46,7 +46,7 @@ describe('an arrow from the stack', () => {
     expect(Math.max(...along(p).map((q) => q.x))).toBeLessThan(status.x)
     expect(Math.max(...p.hull.map((q) => q.x))).toBeLessThan(status.x)
   })
-  it('ends just inside a seat's edge, level with the row when it can be', () => {
+  it('ends just inside the edge of a seat, level with the row when it can be', () => {
     const end = (p: Path) => p.hull[3]
     expect(end(outOfColumn(row, box(922, 22, 212, 140), true))).toEqual({ x: 1110, y: 142 })
     expect(end(outOfColumn(row, box(922, 334, 212, 430), true))).toEqual({ x: 1110, y: 614 })
