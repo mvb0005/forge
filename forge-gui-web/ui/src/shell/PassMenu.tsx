@@ -125,7 +125,7 @@ function PassList({ onChoose, hold }: { onChoose: (m: ClientMessage) => void; ho
   const choices = passChoices(players, mine, order, stackSize)
   const item = { display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px', minHeight: 34, background: 'transparent', border: 0, color: 'var(--lk-parchment)', cursor: 'pointer', fontSize: 13.5 } as const
   return (
-    <div role="menu" className="lk-text bf-pop" style={{ position: 'absolute', left: 0, right: 0, bottom: 'calc(100% + 6px)', zIndex: 30, borderRadius: 4, padding: '4px 0', background: 'var(--lk-panel)', boxShadow: '0 0 0 1px var(--lk-metal-line), 0 8px 24px rgb(0 0 0 / .45)' }}>
+    <div role="menu" className="lk-text bf-pop" style={{ position: 'absolute', left: 0, right: 0, bottom: 'calc(100% + 6px)', zIndex: 30, borderRadius: 4, padding: '4px 0', background: 'linear-gradient(var(--lk-panel), var(--lk-panel)), var(--lk-ink)', boxShadow: '0 0 0 1px var(--lk-metal-line), 0 8px 24px rgb(0 0 0 / .45)' }}>
       {choices.map((c) => (
         <button key={c.label} type="button" role="menuitem" onClick={() => onChoose(c.msg)} style={{ ...item, display: 'flex', justifyContent: 'space-between', gap: 8 }}>{c.label}{keyOf(c.msg) && <span style={{ opacity: 0.55 }}>{keyOf(c.msg)}</span>}</button>
       ))}
