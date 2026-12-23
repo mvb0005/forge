@@ -251,7 +251,7 @@ suggestions stay off (APINA already covers them).
 | Q-A1 | Should "an opponent casts something" end a yield by default? | Off: in a pod it ends "until my next turn" at once. On for "until the stack resolves" doesn't matter (it ends anyway) | assumed off |
 | Q-A2 | Their beginning of combat: stop in a pod? | 1v1 yes, pod no (you can't know yet who they'll attack) | assumed |
 | Q-A3 | Pass priority right after your own spell or ability (MTGO style), with a Hold toggle? | Yes; your own triggers still ask | assumed yes |
-| Q-A4 | Keyboard shortcuts for yields | F2 until end of turn, F3 until my next turn; none for per-player | no shortcuts yet |
+| Q-A4 | Keyboard shortcuts for yields | F2 until end of turn, F3 until my next turn; none for per-player | F2 and F3, as proposed |
 | Q-A5 | Do standing settings (stops, interrupts, mutes, hold) outlive a game? | Kept by the client (localStorage) and sent at connect; the tracker doesn't need them | per game only |
 | Q-A6 | Muting abilities (M14.2): a hook in upstream's `AvailableActions` or our own copy of its walk? | Our own copy in forge-gui-web: no upstream edits, and it can say which ability made you stop | not built |
 | Q-A7 | Should reaching a yield's target always ask, even with nothing to do? | No: the target ends the yield and your stops decide (so "my next turn" doesn't ask in upkeep) | assumed no |

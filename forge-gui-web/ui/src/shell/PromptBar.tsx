@@ -138,14 +138,14 @@ export function PromptBar() {
       const s = useForge.getState()
       if (s.ask || undoHasKeys(s) || s.gameOver || isTyping(e.target) || e.altKey || e.metaKey) return
       const b = s.buttons
-      const pass = canYield(s) && !s.autopass.yield && !e.ctrlKey && !e.shiftKey ? YIELD_KEYS[e.key] : undefined
+      const pass = canYield(s) && !e.ctrlKey && !e.shiftKey ? YIELD_KEYS[e.key] : undefined
       if ((e.key === ' ' || e.key === 'Enter' || e.key === 'Escape' || pass) && !settled()) {
         e.preventDefault() // the buttons just changed: this key was meant for the old ones
         return
       }
       if (pass) {
-        e.preventDefault() // F3 is the browser's find
-        if (!e.repeat) send({ t: 'yield', kind: pass })
+        e.preventDefault() // always: F3 is the browser's find, and would take the keyboard from the table
+        if (!e.repeat && !s.autopass.yield) send({ t: 'yield', kind: pass })
       } else if ((e.key === ' ' || e.key === 'Enter') && !e.ctrlKey) {
         // Enter presses a button of the plate reached with Tab; Space is always OK
         if (e.key === 'Enter' && e.target instanceof Node && root.current?.contains(e.target)) return

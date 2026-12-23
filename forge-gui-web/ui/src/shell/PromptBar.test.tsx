@@ -348,7 +348,8 @@ describe('pass until…', () => {
     press('F2')
     act(() => useForge.setState({ ask: null }))
     act(() => useForge.getState().apply({ t: 'autopass', yield: { kind: 'turn', label: 'Passing until end of turn' }, hold: false }))
-    press('F3')
+    settle()
+    expect(pressFocused('F3')).toBe(false) // or the browser's find would open
     act(() => useForge.getState().apply({ t: 'autopass', yield: null, hold: false }))
     act(() => useForge.setState({ caps: [] }))
     press('F3')
