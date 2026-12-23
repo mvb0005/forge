@@ -40,14 +40,15 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 
 /**
  * From a row of the right-hand column (the stack) to something on the table. It leaves by the row's left edge and stays
- * left of it, so it never crosses the instruction above the stack. A seat is met at its near side, not over its numbers.
+ * left of it, so it never crosses the instruction above the stack. A seat is met at its near edge, not over its numbers.
  */
 export function outOfColumn(row: Box, to: Box, seat = false): Path {
   const p0 = { x: row.x - 2, y: row.y + row.h / 2 }
   if (seat) {
-    const p1 = { x: Math.min(to.x + to.w + 6, p0.x), y: clamp(p0.y, to.y + 18, to.y + to.h - 18) }
-    const gutter = (p0.x - p1.x) * 0.9
-    return path([p0, { x: p0.x - gutter, y: p0.y }, { x: p1.x + gutter, y: p1.y }, p1])
+    // Up or down the gutter beside the column, then in over the seat's edge.
+    const p1 = { x: Math.min(to.x + to.w - 24, p0.x), y: clamp(p0.y, to.y + 20, to.y + to.h - 20) }
+    const gutter = Math.min(16, (p0.x - p1.x) / 3)
+    return path([p0, { x: p0.x - gutter, y: p0.y }, { x: p0.x - gutter / 4, y: p1.y }, p1])
   }
   const p1 = edgePoint(to, p0, 6)
   p1.x = Math.min(p1.x, p0.x)
