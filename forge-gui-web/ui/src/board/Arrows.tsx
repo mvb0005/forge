@@ -48,7 +48,10 @@ export function Arrows({ rootRef, layout }: { rootRef: RefObject<HTMLDivElement 
   const motion = replaying ? 'off' : motionLevel() // a replay's seeks would play as if they had just happened
   const pointed = usePointed(rootRef, layout, selectable, aiming(prompt?.message))
 
-  const aims = useMemo(() => aimsOf(useForge.getState(), pointed), [stack, prompt, highlighted, selectable, pointed, layout])
+  const aims = useMemo(() => {
+    const { game, cards } = useForge.getState() // read, not followed: every card change would come through here
+    return aimsOf({ game, cards, stack, prompt, highlighted, selectable }, pointed)
+  }, [stack, prompt, highlighted, selectable, pointed])
   const fights = useMemo(() => {
     const s = useForge.getState()
     return fightLines(combat, s.game?.localPlayerIds[0], (p) => !!layout?.regions[`engage:${p}`], (id) => s.cards[id]?.controllerId)
