@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 import org.apache.commons.lang3.tuple.ImmutablePair;
@@ -27,6 +28,8 @@ import forge.StaticData;
 import forge.ai.LobbyPlayerAi;
 import forge.deck.Deck;
 import forge.game.Game;
+import forge.game.GameLogEntry;
+import forge.game.GameLogEntryType;
 import forge.game.GameObject;
 import forge.game.GameRules;
 import forge.game.GameStage;
@@ -39,6 +42,7 @@ import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
+import forge.game.zone.PlayerZone;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.HostedMatch;
 import forge.gui.GuiBase;
@@ -463,5 +467,138 @@ public class WebGuiGameTest {
         ImmutablePair<CardCollection, CardCollection> got = scry(t, new CardCollection(lib));
         assertEquals(t.last("ask").get("rest").getAsInt(), 0);
         assertEquals(List.copyOf(got.getLeft()), List.of(lib.get(1), lib.get(0)), "all of it, in the new order");
+    }
+
+    // ---------------------------------------------------------------- the state while the game changes it
+
+    private static void log(Table t, String message) {
+        t.game.getGameLog().add(GameLogEntryType.INFORMATION, message);
+    }
+
+    /** The log as the client keeps it (store.ts nextLog). */
+    private static List<String> clientLog(Table t) {
+        List<String> log = new ArrayList<>();
+        for (JsonObject m : t.sent) {
+            if (!"state".equals(m.get("t").getAsString())) {
+                continue;
+            }
+            if (m.has("logReset")) {
+                log.clear();
+            }
+            if (m.has("logAppend")) {
+                m.getAsJsonArray("logAppend").forEach(e -> log.add(e.getAsJsonObject().get("message").getAsString()));
+            }
+        }
+        return log;
+    }
+
+    private static List<String> gameLog(Table t) {
+        return t.game.getGameLog().getAllEntries().stream().map(GameLogEntry::message).toList();
+    }
+
+    @Test
+    public void aLogCutShortComesWithAFullState() {
+        // the engine cuts the log before anyone says the game was rewound, and a watcher is never told
+        Table t = new Table(2);
+        log(t, "kept");
+        int size = t.game.getGameLog().size();
+        log(t, "taken back");
+        t.session.flush();
+        t.game.getGameLog().truncateTo(size);
+        t.session.flush();
+        JsonObject m = t.last("state");
+        assertTrue(m.get("full").getAsBoolean() && m.has("logReset"), m.toString());
+        assertEquals(clientLog(t), gameLog(t));
+    }
+
+    @Test
+    public void aLogCutAndGrownAgainBetweenStatesIsSentWhole() {
+        // an AI's cast taken back: its lines go and "was taken back" comes, all before the next state
+        for (int more = 1; more <= 2; more++) {
+            Table t = new Table(2);
+            log(t, "kept");
+            int size = t.game.getGameLog().size();
+            log(t, "taken back");
+            t.session.flush();
+            t.game.getGameLog().truncateTo(size);
+            for (int i = 0; i < more; i++) {
+                log(t, "new " + i);
+            }
+            t.session.flush();
+            assertEquals(clientLog(t), gameLog(t));
+            assertTrue(t.last("state").get("full").getAsBoolean());
+        }
+    }
+
+    @Test
+    public void aLogThatOnlyGrowsIsAppended() {
+        Table t = new Table(2);
+        log(t, "one");
+        t.session.flush();
+        log(t, "two");
+        t.session.flush();
+        JsonObject m = t.last("state");
+        assertFalse(m.get("full").getAsBoolean() || m.has("logReset"), m.toString());
+        assertEquals(m.getAsJsonArray("logAppend").size(), 1);
+        assertEquals(clientLog(t), gameLog(t));
+    }
+
+    @Test
+    public void aStateReadWhileCardsMoveAgreesWithItself() throws InterruptedException {
+        // the flush runs on its own thread: the hand it counts, lists and sends the cards of must be one hand
+        Table t = new Table(2);
+        PlayerZone hand = t.me.getZone(ZoneType.Hand);
+        CardCollection cards = new CardCollection();
+        for (int i = 0; i < 3; i++) {
+            cards.add(add("Shock", t.me, ZoneType.Hand));
+        }
+        AtomicBoolean done = new AtomicBoolean();
+        Thread game = new Thread(() -> {
+            for (int i = 0; !done.get(); i++) {
+                hand.setCards(cards.subList(0, i % 4)); // tells the view
+            }
+        }, "cards moving");
+        game.start();
+        try {
+            for (int i = 0; i < 3000; i++) {
+                t.session.flush();
+            }
+        } finally {
+            done.set(true);
+            game.join();
+        }
+        Set<Integer> known = new HashSet<>();
+        int wrong = 0;
+        String first = null;
+        for (JsonObject m : t.sent) {
+            if (!"state".equals(m.get("t").getAsString())) {
+                continue;
+            }
+            if (m.get("full").getAsBoolean()) {
+                known.clear();
+            }
+            if (m.has("cards")) {
+                m.getAsJsonArray("cards").forEach(c -> known.add(c.getAsJsonObject().get("id").getAsInt()));
+            }
+            if (m.has("removedCards")) {
+                m.getAsJsonArray("removedCards").forEach(id -> known.remove(id.getAsInt()));
+            }
+            if (!m.has("players")) {
+                continue;
+            }
+            for (JsonElement e : m.getAsJsonArray("players")) {
+                JsonObject p = e.getAsJsonObject();
+                JsonArray ids = p.getAsJsonObject("zones").getAsJsonArray("hand");
+                boolean ok = p.get("handCount").getAsInt() == ids.size();
+                for (JsonElement id : ids) {
+                    ok &= known.contains(id.getAsInt());
+                }
+                if (!ok) {
+                    wrong++;
+                    first = first == null ? "handCount " + p.get("handCount") + ", hand " + ids + ", known " + known : first;
+                }
+            }
+        }
+        assertEquals(wrong, 0, "states that disagree with themselves, the first: " + first);
     }
 }
