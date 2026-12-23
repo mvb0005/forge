@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
+import { curve, type Box } from '../fx/arrowPath'
 import type { EntityRef } from '../protocol'
 import { useForge } from '../store'
 import { useBoardUi } from './uiStore'
@@ -20,35 +21,6 @@ export function findEntity(root: HTMLElement, ref: EntityRef | string): Element 
   return root.querySelector(live) ?? root.querySelector(`[data-ids~="${ref.id}"]:not([data-ghost])`)
 }
 
-type R = { x: number; y: number; w: number; h: number }
-
-// Where the segment from the centre of r towards (tx,ty) leaves r (plus a small margin).
-function edgePoint(r: R, tx: number, ty: number, m: number) {
-  const cx = r.x + r.w / 2
-  const cy = r.y + r.h / 2
-  const dx = tx - cx
-  const dy = ty - cy
-  if (!dx && !dy) return { x: cx, y: cy }
-  const sx = dx ? (r.w / 2 + m) / Math.abs(dx) : Infinity
-  const sy = dy ? (r.h / 2 + m) / Math.abs(dy) : Infinity
-  const s = Math.min(sx, sy, 1)
-  return { x: cx + dx * s, y: cy + dy * s }
-}
-
-function curve(a: R, b: R, bend: number) {
-  const bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
-  const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 }
-  const p0 = edgePoint(a, bc.x, bc.y, 2)
-  const p1 = edgePoint(b, ac.x, ac.y, 6)
-  const mx = (p0.x + p1.x) / 2
-  const my = (p0.y + p1.y) / 2
-  const len = Math.hypot(p1.x - p0.x, p1.y - p0.y)
-  const nx = -(p1.y - p0.y) / (len || 1)
-  const ny = (p1.x - p0.x) / (len || 1)
-  const k = Math.min(80, len * bend)
-  return `M${p0.x.toFixed(1)},${p0.y.toFixed(1)} Q${(mx + nx * k).toFixed(1)},${(my + ny * k).toFixed(1)} ${p1.x.toFixed(1)},${p1.y.toFixed(1)}`
-}
-
 /**
  * SVG layer over the whole table: stack targets and combat. Elements are found by data attributes.
  * It measures only once cards have landed (uiStore.settled), never while the card layer animates.
@@ -64,7 +36,7 @@ export function Arrows({ rootRef }: { rootRef: RefObject<HTMLDivElement | null> 
     const { stack, combat, game } = useForge.getState()
     const me = game?.localPlayerIds[0]
     const base = root.getBoundingClientRect()
-    const rect = (el: Element): R => {
+    const rect = (el: Element): Box => {
       const r = el.getBoundingClientRect()
       return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height }
     }
