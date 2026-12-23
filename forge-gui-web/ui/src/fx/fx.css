@@ -12,3 +12,12 @@
 .fx-flash { background: var(--fx); }
 .fx-number, .fx-label { display: grid; place-items: center; font-family: var(--lk-font-title); font-weight: 800; font-size: 26px; color: var(--fx); text-shadow: 0 0 3px #000, 0 1px 4px #000, 0 0 10px #000; white-space: nowrap; }
 .fx-label { font-size: 34px; color: var(--lk-parchment); }
+
+/* An arrow grows from its source, then the ring closes on what it aims at. Only with full motion. */
+@keyframes fx-draw { from { transform: scale(0); } }
+@keyframes fx-close { from { transform: scale(1.12); opacity: 0; } }
+@keyframes fx-leaving { from { opacity: 0.8; } to { opacity: 0; } }
+[data-motion='full'] .fx-draw { animation: fx-draw 200ms cubic-bezier(.2,.7,.2,1); }
+[data-motion='full'] .fx-close { animation: fx-close 160ms cubic-bezier(.2,.7,.2,1); transform-box: fill-box; transform-origin: center; }
+[data-motion='full'] .fx-leaving { animation: fx-leaving linear forwards; }
+.fx-leaving .fx-close { animation: none !important; }

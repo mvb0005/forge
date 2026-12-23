@@ -168,7 +168,7 @@ export function MatchTable({ centerSlot }: { centerSlot: ReactNode }) {
               <SidePanel />
             </div>
           )}
-          {W > 0 && <Arrows rootRef={rootRef} />}
+          {W > 0 && <Arrows rootRef={rootRef} layout={layout} />}
         </>
       )}
     </div>
