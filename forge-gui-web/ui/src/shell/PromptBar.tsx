@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { goBack, inLobby } from '../discord'
 import { send } from '../net'
 import { useBoardUi } from '../board/uiStore'
@@ -7,6 +8,7 @@ import { MoreTime } from '../board/Callouts'
 import { PassAhead } from './PassAhead'
 import { PassMenu } from './PassMenu'
 import { openUndo, undoHasKeys } from './Undo'
+import { plateWords } from './plate'
 import { usePrompt, useRespondCountdown, useThreatLine } from '../board/situation'
 import { useForge } from '../store'
 
@@ -70,7 +72,7 @@ export function ThreatNote({ text, size }: { text: string; size: number }) {
 
 export const plateButton = (primary: boolean): CSSProperties => ({
   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', minHeight: primary ? 40 : 34, padding: '0 12px', borderRadius: 3, cursor: 'pointer',
-  fontFamily: 'var(--lk-font-title)', fontWeight: 700, fontSize: 15, letterSpacing: '0.03em',
+  fontFamily: 'var(--lk-font-title)', fontWeight: 700, fontSize: 15, whiteSpace: 'nowrap', letterSpacing: '0.03em',
   color: primary ? '#2c261c' : 'var(--lk-parchment)',
   background: primary ? '#efe4cc' : 'transparent',
   border: primary ? '1px solid #b7ab93' : '1px solid rgb(239 228 204 / .4)',
@@ -83,11 +85,7 @@ const SETTLE_MS = 450
 let settledAt = 0
 const settled = () => Date.now() >= settledAt
 
-// The engine puts other actions in Cancel's slot too (Alpha Strike, Mulligan, Auto, a choice's second option).
-// Esc presses it only when it takes back or declines, or is End Turn, its shortcut at your own priority.
-const escCancels = (label: string) => /^(|Cancel|Call Back|Undo( \(\d+\))?|No|Decline|End Turn)$/.test(label)
-
-/** The control panel: the engine's OK and Cancel, held in two fixed slots. Space/Enter, Esc, Z. */
+/** The control panel: the engine's OK and Cancel, said in words (plate.ts), held in two fixed slots. Space/Enter, Esc, Z. */
 export function PromptBar() {
   const buttons = useForge((s) => s.buttons)
   const notices = useForge((s) => s.notices)
@@ -120,6 +118,7 @@ export function PromptBar() {
   const root = useRef<HTMLDivElement>(null)
   const ok = buttons?.ok
   const cancel = buttons?.cancel
+  const words = useForge(useShallow(plateWords))
   const spectating = useForge((s) => !!s.game && s.game.localPlayerIds.length === 0)
   const over = useForge((s) => !!s.game?.gameOver) // still true after "See the board" closes the result
   const backUrl = useForge((s) => s.returnUrl)
@@ -141,7 +140,7 @@ export function PromptBar() {
           send({ t: 'ok' })
         }
       } else if (e.key === 'Escape') {
-        if (b?.cancel.enabled && escCancels(b.cancel.label) && !useBoardUi.getState().zoneView) {
+        if (b?.cancel.enabled && plateWords(s).esc && !useBoardUi.getState().zoneView) {
           e.preventDefault()
           send({ t: 'cancel' })
         }
@@ -185,13 +184,13 @@ export function PromptBar() {
       <PassAhead />
       {showCancel ? (
         <button type="button" disabled={!cancel.enabled} onClick={() => settled() && send({ t: 'cancel' })} style={{ ...plateButton(false), opacity: cancel.enabled ? (settling ? 0.6 : 1) : 0.4, cursor: cancel.enabled ? 'pointer' : 'default' }}>
-          {cancel.label || 'Cancel'}
-          {cancel.enabled && escCancels(cancel.label) && <span style={{ fontWeight: 500, opacity: 0.55 }}>Esc</span>}
+          {words.cancel}
+          {cancel.enabled && words.esc && <span style={{ fontWeight: 500, opacity: 0.55 }}>Esc</span>}
         </button>
       ) : <div style={{ minHeight: 34 }} />}
       {showOk ? (
         <button type="button" disabled={!ok.enabled} onClick={() => settled() && send({ t: 'ok' })} style={{ ...plateButton(true), opacity: ok.enabled ? (settling ? 0.6 : 1) : 0.4, cursor: ok.enabled ? 'pointer' : 'default' }}>
-          {ok.label || 'OK'}
+          {words.ok}
           {ok.enabled && <span style={{ fontWeight: 500, opacity: 0.5 }}>Space</span>}
         </button>
       ) : <div style={{ minHeight: 40 }} />}

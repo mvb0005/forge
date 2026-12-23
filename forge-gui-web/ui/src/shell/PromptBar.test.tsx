@@ -46,6 +46,7 @@ afterEach(() => {
 
 const buttons = (ok: string, cancel: string, okOn = true, cancelOn = true) =>
   act(() => useForge.getState().apply({ t: 'buttons', playerId: 1, ok: { label: ok, enabled: okOn }, cancel: { label: cancel, enabled: cancelOn }, focusOk: true }))
+const prompt = (message: string) => act(() => useForge.getState().apply({ t: 'prompt', playerId: 1, message, cardId: null }))
 const settle = () => act(() => { vi.advanceTimersByTime(SETTLE) })
 const labels = () => [...host.querySelectorAll('button')].map((b) => b.textContent)
 const click = (text: string) => {
@@ -68,7 +69,7 @@ const pressFocused = (key: string) => {
 }
 
 describe('the control panel', () => {
-  it('shows the engine’s own labels, each with its key, Cancel above OK', () => {
+  it('shows both labels, each with its key, Cancel above OK', () => {
     buttons('OK', 'End Turn')
     expect(labels()).toEqual(['Pass until… ▲', 'End TurnEsc', 'OKSpace', 'In response'])
     buttons('', '', true, true)
@@ -97,7 +98,7 @@ describe('the control panel', () => {
     expect(sent).toEqual([{ t: 'cancel' }])
   })
 
-  it.each(['Alpha Strike', 'Mulligan', 'Auto', 'Accept Hand', 'Graveyard', 'Draw'])('Esc leaves "%s" alone: it does something, so it has no key', (label) => {
+  it.each(['Mulligan', 'Auto', 'Accept Hand', 'Graveyard', 'Draw'])('Esc leaves "%s" alone: it does something, so it has no key', (label) => {
     buttons('OK', label)
     settle()
     expect(labels()[1]).toBe(label)
@@ -107,10 +108,36 @@ describe('the control panel', () => {
     expect(sent).toEqual([{ t: 'cancel' }])
   })
 
+  it('Esc never attacks: Alpha Strike has no key, and OK says it attacks with nobody', () => {
+    buttons('OK', 'Alpha Strike')
+    settle()
+    expect(labels().slice(1, 3)).toEqual(['Attack with all', 'No attackSpace'])
+    press('Escape')
+    expect(sent).toEqual([])
+    click('Attack with all')
+    expect(sent).toEqual([{ t: 'cancel' }])
+  })
+
+  it('counts the attackers as they are declared', () => {
+    buttons('OK', 'Call Back')
+    act(() => useForge.setState({ combat: { bands: [{ attackerIds: [10], defender: null, blockerIds: [], plannedBlockerIds: [] }, { attackerIds: [11], defender: null, blockerIds: [], plannedBlockerIds: [] }] } }))
+    expect(labels().slice(1, 3)).toEqual(['Call BackEsc', 'Attack with 2Space'])
+  })
+
+  it('says what passing does, and still sends ok and cancel', () => {
+    prompt('Priority: You')
+    buttons('OK', 'End Turn')
+    settle()
+    expect(labels().slice(1, 3)).toEqual(['End TurnEsc', 'Pass prioritySpace'])
+    press(' ')
+    press('Escape')
+    expect(sent.map((m) => m.t)).toEqual(['ok', 'cancel'])
+  })
+
   it.each([' ', 'Enter'])('"%s" is OK after a mouse click on the other button', (key) => {
     buttons('OK', 'Alpha Strike')
     settle()
-    mouse('Alpha Strike')
+    mouse('Attack with all')
     buttons('OK', 'Call Back')
     settle()
     expect(pressFocused(key)).toBe(false)
@@ -120,7 +147,7 @@ describe('the control panel', () => {
   it('on a button reached with Tab, Enter presses that button and Space is still OK', () => {
     buttons('OK', 'Alpha Strike')
     settle()
-    act(() => button('Alpha Strike').focus())
+    act(() => button('Attack with all').focus())
     expect(pressFocused('Enter')).toBe(true)
     expect(sent).toEqual([])
     expect(pressFocused(' ')).toBe(false)
