@@ -1,3 +1,4 @@
+import type { YieldKind } from '../protocol'
 import type { useForge } from '../store'
 
 type State = ReturnType<typeof useForge.getState>
@@ -26,6 +27,12 @@ export const atPriority = (s: Asked) => !!s.buttons?.ok.enabled && isPriority(s.
 
 /** Cards shown to you, waiting for an OK: the engine offers End Turn in only two places, there and at priority. */
 const shownToYou = (message: string, cancel: string) => cancel === 'End Turn' && message !== '' && !isPriority(message)
+
+/** The yields with a key of their own (docs/AUTOPASS.md Q-A4); PromptBar listens for them. */
+export const YIELD_KEYS: Partial<Record<string, YieldKind>> = { F2: 'turn', F3: 'nextTurn' }
+
+/** You play here and the server can pass for you. */
+export const canYield = (s: State) => s.caps.includes('autopass') && !!s.game && s.game.localPlayerIds.length > 0 && !s.game.gameOver
 
 /**
  * The buttons in words for this situation, read off what the engine sent: its labels, its prompt, the combat and the
