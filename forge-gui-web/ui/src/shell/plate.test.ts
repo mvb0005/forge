@@ -59,6 +59,10 @@ describe('what the buttons say', () => {
     expect(words('OK', 'Auto', 'Return 2 card(s) to the bottom of your library')).toEqual({ ok: 'Done', cancel: 'Choose for me', esc: false })
   })
 
+  it.each(['Looking at cards in AI 1\'s hand', 'Ann reveals the drawn card in their hand'])('cards shown to you: "%s" is seen, and Esc doesn’t end the turn', (message) => {
+    expect(words('OK', 'End Turn', message)).toEqual({ ok: 'Got it', cancel: 'End Turn', esc: false })
+  })
+
   it('paying, and stopping a yield', () => {
     expect(words('Auto', 'Cancel', 'Shock (3)\nPay Mana Cost: {R}')).toEqual({ ok: 'Auto-pay', cancel: 'Cancel', esc: true })
     expect(words('OK', 'Cancel', 'Yielding until end of turn.\nYou may cancel this yield to take an action.', { okOn: false }).cancel).toBe('Stop passing')

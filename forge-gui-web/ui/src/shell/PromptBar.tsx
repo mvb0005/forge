@@ -18,7 +18,7 @@ function isTyping(t: EventTarget | null) {
 
 /** The current action, in large type above OK and Cancel. Gold while the decision is yours. */
 export function PromptHeadline() {
-  const { text, waiting, passing, stopped } = usePrompt()
+  const { text, instruction, waiting, passing, stopped, head, refused, notes, picked } = usePrompt()
   const phase = useForge((s) => s.game?.phase ?? null)
   const left = useRespondCountdown()
   const threat = useThreatLine()
@@ -36,7 +36,7 @@ export function PromptHeadline() {
     >
       <span style={{ position: 'absolute', left: 0, top: 6, bottom: 6, width: 3, borderRadius: 2, background: waiting ? 'var(--lk-parchment-mute)' : 'var(--lk-gold)' }} />
       <div className="lk-label" style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 11.5, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: waiting ? 'var(--lk-parchment-dim)' : 'var(--lk-gold)' }}>
-        <span style={{ whiteSpace: 'nowrap' }}>{passing ? 'Passing' : waiting ? 'Waiting' : 'Your move'}</span>
+        <span style={{ whiteSpace: 'nowrap' }}>{passing ? 'Passing' : waiting ? 'Waiting' : head ?? 'Your move'}</span>
         {step && <span style={{ fontWeight: 500, letterSpacing: '0.04em', color: 'var(--lk-parchment-mute)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{step}</span>}
         {left != null && !waiting && (
           <span title="The server passes priority for you when this runs out" style={{ marginLeft: 'auto', whiteSpace: 'nowrap', color: left <= 3 ? 'var(--lk-danger, #e0695c)' : 'var(--lk-parchment-dim)', fontVariantNumeric: 'tabular-nums' }}>
@@ -46,12 +46,15 @@ export function PromptHeadline() {
         {left != null && !waiting && <MoreTime />}
       </div>
       <div
-        className="lk-title"
+        className="lk-title bf-scroll"
         title={text}
-        style={{ marginTop: 3, fontSize: waiting ? 17 : 20, fontWeight: 700, lineHeight: 1.22, color: waiting ? 'var(--lk-parchment-dim)' : 'var(--lk-parchment)', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
+        style={{ marginTop: 3, maxHeight: 98, overflowY: 'auto', fontSize: waiting ? 17 : 20, fontWeight: 700, lineHeight: 1.22, whiteSpace: 'pre-line', color: waiting ? 'var(--lk-parchment-dim)' : 'var(--lk-parchment)' }}
       >
-        {text}
+        {instruction || text}
       </div>
+      {[refused, picked && `Targets: ${picked}`, ...(notes ?? [])].filter(Boolean).map((line) => (
+        <div key={line} style={{ marginTop: 3, fontSize: 12.5, lineHeight: 1.3, color: line === refused ? 'var(--lk-ember-light)' : 'var(--lk-parchment-dim)' }}>{line}</div>
+      ))}
       {threat && <ThreatNote text={threat} size={13.5} />}
       {stopped && (
         <div className="lk-text" style={{ marginTop: 4, fontSize: 12.5, color: 'var(--lk-ember-text, #e8a15c)' }}>Stopped passing: {stopped}</div>

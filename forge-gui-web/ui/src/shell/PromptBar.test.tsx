@@ -8,7 +8,7 @@ import type { Ask, ClientMessage, GameDto } from '../protocol'
 import { useBoardUi } from '../board/uiStore'
 import { MoreTime } from '../board/Callouts'
 import { useForge } from '../store'
-import { PromptBar } from './PromptBar'
+import { PromptBar, PromptHeadline } from './PromptBar'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -134,6 +134,18 @@ describe('the control panel', () => {
     expect(sent.map((m) => m.t)).toEqual(['ok', 'cancel'])
   })
 
+  it('cards shown to you: Space is "Got it", Esc leaves the turn alone, End Turn is still there to click', () => {
+    prompt("Looking at cards in Ann's hand")
+    buttons('OK', 'End Turn')
+    settle()
+    expect(labels().slice(1, 3)).toEqual(['End Turn', 'Got itSpace'])
+    press('Escape')
+    expect(sent).toEqual([])
+    press(' ')
+    click('End Turn')
+    expect(sent.map((m) => m.t)).toEqual(['ok', 'cancel'])
+  })
+
   it.each([' ', 'Enter'])('"%s" is OK after a mouse click on the other button', (key) => {
     buttons('OK', 'Alpha Strike')
     settle()
@@ -202,6 +214,26 @@ describe('the control panel', () => {
   it('"In response" stops the timer at once', () => {
     click('In response')
     expect(sent).toEqual([{ t: 'moreTime' }])
+  })
+})
+
+describe('the headline', () => {
+  const headline = () => {
+    act(() => root.render(<PromptHeadline />))
+    return host.textContent
+  }
+
+  it('names what is shown to you instead of calling it your move', () => {
+    prompt("Looking at cards in Ann's hand")
+    buttons('OK', 'End Turn')
+    expect(headline()).toMatch(/^Shown to you.*Ann reveals cards from their hand$/)
+  })
+
+  it('leads with the instruction, whole, and keeps the card’s words after it', () => {
+    prompt('Shock (3) - Shock deals 2 damage to any target.\n\nSelect any target\nTargeted: \nAnn')
+    buttons('OK', 'Cancel')
+    expect(headline()).toMatch(/^Your move.*Select any targetTargets: Ann/)
+    expect(host.innerHTML).not.toContain('line-clamp')
   })
 })
 

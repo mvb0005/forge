@@ -15,6 +15,9 @@ const isPriority = (message: string) => message.startsWith('Priority:')
 /** You have priority, with OK to pass it. */
 export const atPriority = (s: Asked) => !!s.buttons?.ok.enabled && isPriority(s.prompt?.message ?? '')
 
+/** Cards shown to you, waiting for an OK: the engine offers End Turn in only two places, there and at priority. */
+const shownToYou = (message: string, cancel: string) => cancel === 'End Turn' && message !== '' && !isPriority(message)
+
 /**
  * The buttons in words for this situation, read off what the engine sent: its labels, its prompt, the combat and the
  * stack. They still press the same `ok` and `cancel`. Where that doesn't say what a button does, the engine's own label stays.
@@ -45,6 +48,7 @@ export function plateWords(s: Asked & Pick<State, 'stack'>): PlateWords {
     return { ...plain, ok: n ? `Block with ${n}` : 'No blocks' }
   }
   if (raw === 'Auto' && /^Return \d+ card\(s\) to the bottom of your library/.test(message)) return { ...plain, ok: 'Done', cancel: 'Choose for me' }
+  if (shownToYou(message, raw)) return { ...plain, ok: 'Got it', esc: false }
   if (atPriority(s)) {
     // End Turn passes until this turn ends, whoever's it is.
     const theirs = s.game?.activePlayerId != null && !local.includes(s.game.activePlayerId)
