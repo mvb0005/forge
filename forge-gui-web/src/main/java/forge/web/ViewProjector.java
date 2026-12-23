@@ -50,7 +50,7 @@ final class ViewProjector {
             CardType.CoreType.Planeswalker, CardType.CoreType.Battle, CardType.CoreType.Instant, CardType.CoreType.Sorcery,
             CardType.CoreType.Kindred,
     };
-    static final ZoneType[] PLAYER_ZONES = {ZoneType.Hand, ZoneType.Battlefield, ZoneType.Graveyard, ZoneType.Exile, ZoneType.Command};
+    private static final ZoneType[] PLAYER_ZONES = {ZoneType.Hand, ZoneType.Battlefield, ZoneType.Graveyard, ZoneType.Exile, ZoneType.Command};
 
     private final WebGuiGame gui;
 
@@ -206,7 +206,22 @@ final class ViewProjector {
         return le;
     }
 
-    JsonObject player(PlayerView p) {
+    /**
+     * The player, and in {@code cards} the cards of their zones. Each zone is read once: the game thread may replace
+     * its cards at any moment, and the count, the ids and the cards sent must be of the same ones.
+     */
+    JsonObject player(PlayerView p, Collection<CardView> cards) {
+        JsonObject zones = new JsonObject();
+        for (ZoneType z : PLAYER_ZONES) {
+            List<CardView> in = new ArrayList<>();
+            for (CardView c : p.getCards(z)) {
+                if (c != null) {
+                    in.add(c);
+                }
+            }
+            zones.add(zoneName(z), ids(in));
+            cards.addAll(in);
+        }
         JsonObject o = new JsonObject();
         o.addProperty("id", p.getId());
         o.addProperty("name", p.getName());
@@ -222,18 +237,13 @@ final class ViewProjector {
         mana.addProperty("G", p.getMana((byte) ManaAtom.GREEN));
         mana.addProperty("C", p.getMana((byte) ManaAtom.COLORLESS));
         o.add("mana", mana);
-        o.addProperty("handCount", p.getZoneSize(ZoneType.Hand));
+        o.addProperty("handCount", zones.getAsJsonArray("hand").size());
         o.addProperty("libraryCount", p.getZoneSize(ZoneType.Library));
         CardView top = gui.libraryTop(p);
         if (top != null) {
             o.addProperty("libraryTop", top.getId());
+            cards.add(top);
         }
-        JsonObject zones = new JsonObject();
-        zones.add("hand", ids(p.getCards(ZoneType.Hand)));
-        zones.add("battlefield", ids(p.getCards(ZoneType.Battlefield)));
-        zones.add("graveyard", ids(p.getCards(ZoneType.Graveyard)));
-        zones.add("exile", ids(p.getCards(ZoneType.Exile)));
-        zones.add("command", ids(p.getCards(ZoneType.Command)));
         o.add("zones", zones);
         String[] face = gui.face(p.getName());
         o.addProperty("avatarImg", face != null && face[0] != null ? face[0] : imgUrl(p.getAvatarCardImageKey()));

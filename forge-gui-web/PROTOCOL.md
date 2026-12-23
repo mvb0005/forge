@@ -224,6 +224,8 @@ The log is append-only between full states: a non-full state carries only the en
 previous state (absent when none), never `logReset`. A full state carries the last 200 entries with
 `logReset:true`. Clients keep at most the last 200. When the engine takes entries back (an undo, an
 AI's cast that turned out illegal), every session, a spectator's and the replay's too, gets a full state.
+A `PlayerDto` agrees with itself and its state: `handCount` is the length of `zones.hand`, and every id in
+its zones is a card already sent or in this state.
 State is coalesced (at most ~30 messages/s) and is always flushed before any `prompt`,
 `buttons`, `selectables`, `highlight` or `ask` message, so ids in those are always known.
 

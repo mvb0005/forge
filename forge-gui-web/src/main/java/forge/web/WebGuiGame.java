@@ -736,23 +736,11 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
             Map<Integer, String> newPlayers = new HashMap<>();
             Set<CardView> cards = new LinkedHashSet<>();
             for (PlayerView p : gv.getPlayers()) {
-                JsonObject po = proj.player(p);
+                JsonObject po = proj.player(p, cards);
                 String ps = po.toString();
                 if (full || !ps.equals(sentPlayers.get(p.getId()))) {
                     players.add(po);
                     newPlayers.put(p.getId(), ps);
-                }
-                for (forge.game.zone.ZoneType z : ViewProjector.PLAYER_ZONES) {
-                    Iterable<CardView> zc = p.getCards(z);
-                    if (zc != null) {
-                        for (CardView c : zc) {
-                            cards.add(c);
-                        }
-                    }
-                }
-                CardView top = libraryTop(p);
-                if (top != null) {
-                    cards.add(top);
                 }
             }
             for (PlayerView p : gv.getPlayers()) {
