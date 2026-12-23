@@ -3,6 +3,15 @@ import type { useForge } from '../store'
 type State = ReturnType<typeof useForge.getState>
 type Asked = Pick<State, 'buttons' | 'prompt' | 'combat' | 'cards' | 'game'>
 
+// A click or key aimed at the buttons a moment ago must not answer the question that just replaced them: after
+// the buttons or the prompt change, they wait this long before they take input (a bar fills meanwhile).
+export const SETTLE_MS = 450
+let settledAt = 0
+export const settled = () => Date.now() >= settledAt
+export const unsettle = () => {
+  settledAt = Date.now() + SETTLE_MS
+}
+
 /** What the control plate's two buttons say, and whether Esc presses the second. */
 export type PlateWords = { ok: string; cancel: string; esc: boolean }
 

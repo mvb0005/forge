@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ClientMessage, PlayerDto } from '../protocol'
+import type { ClientMessage, PlayerDto, YieldKind } from '../protocol'
 import { send } from '../net'
 import { useBoardUi } from '../board/uiStore'
 import { useForge, NO_IDS } from '../store'
+import { atPriority, settled } from './plate'
 
 export type PassChoice = { label: string; msg: ClientMessage }
+
+/** The yields with a key of their own (docs/AUTOPASS.md Q-A4); PromptBar listens for them. */
+export const YIELD_KEYS: Partial<Record<string, YieldKind>> = { F2: 'turn', F3: 'nextTurn' }
+const keyOf = (m: ClientMessage) => (m.t === 'yield' ? Object.keys(YIELD_KEYS).find((k) => YIELD_KEYS[k] === m.kind) : undefined)
+
+/** You play here and the server can pass for you. */
+export const canYield = (s: ReturnType<typeof useForge.getState>) => s.caps.includes('autopass') && !!s.game && s.game.localPlayerIds.length > 0 && !s.game.gameOver
 
 /**
  * The "pass until …" choices for now: the engine decides when each one ends (docs/AUTOPASS.md); this only lists them.
@@ -27,13 +35,16 @@ export function passChoices(players: Record<number, PlayerDto>, mine: number[], 
 
 const small = { border: '1px solid rgb(239 228 204 / .4)', borderRadius: 3, background: 'transparent', color: 'var(--lk-parchment)', cursor: 'pointer', fontSize: 12, padding: '2px 8px' } as const
 
+const rowButton = { flex: '1 1 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 28, padding: '0 6px', borderRadius: 3, cursor: 'pointer', fontWeight: 600, fontSize: 13, letterSpacing: '0.02em', whiteSpace: 'nowrap', background: 'transparent' } as const
+
 /**
  * Beside the pass button: while passing, what you wait for and Stop; otherwise a small "Pass until…" menu (tap, no
  * hover, so it works in the Discord Activity). Shown only when the server has the `autopass` cap.
  */
 export function PassMenu() {
-  const can = useForge((s) => s.caps.includes('autopass') && !!s.game && s.game.localPlayerIds.length > 0 && !s.game.gameOver)
+  const can = useForge(canYield)
   const auto = useForge((s) => s.autopass)
+  const stack = useForge((s) => (atPriority(s) ? s.stack.length : 0))
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
 
@@ -54,7 +65,7 @@ export function PassMenu() {
       if (e.key === 'Escape') {
         e.stopPropagation()
         setOpen(false)
-      }
+      } else if (YIELD_KEYS[e.key]) setOpen(false)
     }
     const down = (e: PointerEvent) => {
       if (!(e.target instanceof Node && root.current?.contains(e.target))) setOpen(false)
@@ -81,12 +92,25 @@ export function PassMenu() {
     setOpen(false)
     send(m)
   }
+  // Choosing takes a moment: the respond timer mustn't pass for you meanwhile.
+  const toggle = () => {
+    if (!open && useForge.getState().respondBy != null) send({ t: 'moreTime' })
+    setOpen(!open)
+  }
+  // One row whatever it holds: the seat keeps no room for a second (Seat.tsx BUTTONS_H).
   return (
-    <div ref={root} style={{ position: 'relative' }}>
+    <div ref={root} style={{ position: 'relative', display: 'flex', gap: 6 }}>
       {open && <PassList onChoose={choose} hold={auto.hold} />}
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="lk-title"
+      {stack > 1 && (
+        <button type="button" onClick={() => settled() && choose({ t: 'yield', kind: 'stack' })} className="lk-title"
+          title={`Pass until all ${stack} on the stack have resolved. An attack on you, or a spell at you or yours, stops it.`}
+          style={{ ...rowButton, color: 'var(--lk-parchment)', border: '1px solid rgb(239 228 204 / .4)' }}>
+          Resolve all {stack}
+        </button>
+      )}
+      <button type="button" aria-expanded={open} onClick={toggle} className="lk-title"
         title="Let the server pass priority for you until something you choose"
-        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', minHeight: 28, padding: '0 12px', borderRadius: 3, cursor: 'pointer', fontWeight: 600, fontSize: 13, letterSpacing: '0.03em', color: 'var(--lk-parchment-dim)', background: 'transparent', border: '1px solid rgb(239 228 204 / .22)' }}>
+        style={{ ...rowButton, color: 'var(--lk-parchment-dim)', border: '1px solid rgb(239 228 204 / .22)' }}>
         Pass until… <span aria-hidden style={{ fontSize: 10 }}>{open ? '▼' : '▲'}</span>
       </button>
     </div>
@@ -103,7 +127,7 @@ function PassList({ onChoose, hold }: { onChoose: (m: ClientMessage) => void; ho
   return (
     <div role="menu" className="lk-text bf-pop" style={{ position: 'absolute', left: 0, right: 0, bottom: 'calc(100% + 6px)', zIndex: 30, borderRadius: 4, padding: '4px 0', background: 'var(--lk-panel)', boxShadow: '0 0 0 1px var(--lk-metal-line), 0 8px 24px rgb(0 0 0 / .45)' }}>
       {choices.map((c) => (
-        <button key={c.label} type="button" role="menuitem" onClick={() => onChoose(c.msg)} style={item}>{c.label}</button>
+        <button key={c.label} type="button" role="menuitem" onClick={() => onChoose(c.msg)} style={{ ...item, display: 'flex', justifyContent: 'space-between', gap: 8 }}>{c.label}{keyOf(c.msg) && <span style={{ opacity: 0.55 }}>{keyOf(c.msg)}</span>}</button>
       ))}
       <div style={{ height: 1, margin: '4px 10px', background: 'var(--lk-metal-line)' }} />
       <label style={{ ...item, display: 'flex', gap: 8, alignItems: 'center', color: 'var(--lk-parchment-dim)', fontSize: 12.5 }}

@@ -6,9 +6,9 @@ import { useBoardUi } from '../board/uiStore'
 import { stepWords } from '../look/phase'
 import { MoreTime } from '../board/Callouts'
 import { PassAhead } from './PassAhead'
-import { PassMenu } from './PassMenu'
+import { PassMenu, YIELD_KEYS, canYield } from './PassMenu'
 import { openUndo, undoHasKeys } from './Undo'
-import { plateWords } from './plate'
+import { SETTLE_MS, plateWords, settled, unsettle } from './plate'
 import { usePrompt, useRespondCountdown, useThreatLine } from '../board/situation'
 import { useForge } from '../store'
 
@@ -82,19 +82,13 @@ export const plateButton = (primary: boolean): CSSProperties => ({
   boxShadow: 'none',
 })
 
-// A click or key aimed at the buttons a moment ago must not answer the question that just replaced them: after
-// the buttons or the prompt change, they wait this long before they take input (a bar fills meanwhile).
-const SETTLE_MS = 450
-let settledAt = 0
-const settled = () => Date.now() >= settledAt
-
 /** Nobody else is waiting: you are the only human at the table. */
 const alone = (s: ReturnType<typeof useForge.getState>) => {
   const humans = Object.values(s.players).filter((p) => !p.isAI)
   return humans.length === 1 && !!s.game?.localPlayerIds.includes(humans[0].id)
 }
 
-/** The control panel: the engine's OK and Cancel, said in words (plate.ts), held in two fixed slots. Space/Enter, Esc, Z. */
+/** The control panel: the engine's OK and Cancel, said in words (plate.ts), held in two fixed slots. Space/Enter, Esc, Z, F2, F3. */
 export function PromptBar() {
   const buttons = useForge((s) => s.buttons)
   const notices = useForge((s) => s.notices)
@@ -107,7 +101,7 @@ export function PromptBar() {
       first.current = false
       return
     }
-    settledAt = Date.now() + SETTLE_MS
+    unsettle()
     setSettling(true)
     const t = setTimeout(() => setSettling(false), SETTLE_MS)
     return () => clearTimeout(t)
@@ -144,11 +138,15 @@ export function PromptBar() {
       const s = useForge.getState()
       if (s.ask || undoHasKeys(s) || s.gameOver || isTyping(e.target) || e.altKey || e.metaKey) return
       const b = s.buttons
-      if ((e.key === ' ' || e.key === 'Enter' || e.key === 'Escape') && !settled()) {
+      const pass = canYield(s) && !s.autopass.yield && !e.ctrlKey && !e.shiftKey ? YIELD_KEYS[e.key] : undefined
+      if ((e.key === ' ' || e.key === 'Enter' || e.key === 'Escape' || pass) && !settled()) {
         e.preventDefault() // the buttons just changed: this key was meant for the old ones
         return
       }
-      if ((e.key === ' ' || e.key === 'Enter') && !e.ctrlKey) {
+      if (pass) {
+        e.preventDefault() // F3 is the browser's find
+        if (!e.repeat) send({ t: 'yield', kind: pass })
+      } else if ((e.key === ' ' || e.key === 'Enter') && !e.ctrlKey) {
         // Enter presses a button of the plate reached with Tab; Space is always OK
         if (e.key === 'Enter' && e.target instanceof Node && root.current?.contains(e.target)) return
         if (b?.ok.enabled) {
@@ -168,6 +166,9 @@ export function PromptBar() {
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [])
+
+  const left = useRespondCountdown()
+  const counting = left != null && !solo && !!ok?.enabled
 
   const showOk = ok && (ok.enabled || ok.label)
   const showCancel = cancel && (cancel.enabled || cancel.label)
@@ -205,9 +206,11 @@ export function PromptBar() {
         </button>
       ) : <div style={{ minHeight: 34 }} />}
       {showOk ? (
-        <button type="button" disabled={!ok.enabled} onClick={() => settled() && send({ t: 'ok' })} style={{ ...plateButton(true), opacity: ok.enabled ? (settling ? 0.6 : 1) : 0.4, cursor: ok.enabled ? 'pointer' : 'default' }}>
+        <button type="button" disabled={!ok.enabled} onClick={() => settled() && send({ t: 'ok' })} title={counting ? `The server passes for you in ${left} seconds. “In response” or “Pass until…” stops the timer.` : undefined} style={{ ...plateButton(true), opacity: ok.enabled ? (settling ? 0.6 : 1) : 0.4, cursor: ok.enabled ? 'pointer' : 'default' }}>
           {words.ok}
-          {ok.enabled && <span style={{ fontWeight: 500, opacity: 0.5 }}>Space</span>}
+          {counting
+            ? <span data-countdown="" style={{ fontVariantNumeric: 'tabular-nums', color: left <= 3 ? '#a3261a' : '#6b4a12' }}>{left}s</span>
+            : ok.enabled && <span style={{ fontWeight: 500, opacity: 0.5 }}>Space</span>}
         </button>
       ) : <div style={{ minHeight: 40 }} />}
     </div>

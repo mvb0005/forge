@@ -239,6 +239,27 @@ describe('the respond timer', () => {
     expect(useForge.getState().respondBy).not.toBeNull()
   })
 
+  it('counts on the button it will press, in place of its key', () => {
+    seats(false, false)
+    prompt('Priority: You')
+    buttons('OK', 'End Turn')
+    timer(10)
+    expect(labels()).toContain('Pass priority10s')
+    timer(null)
+    expect(labels()).toContain('Pass prioritySpace')
+  })
+
+  it('stops when you open "Pass until…", and closing it sends nothing', () => {
+    seats(false, false)
+    timer(10)
+    click('Pass until')
+    expect(sent).toEqual([{ t: 'moreTime' }])
+    timer(null)
+    click('Pass until')
+    click('Pass until')
+    expect(sent).toHaveLength(1)
+  })
+
   it('isn’t a spectator’s to stop', () => {
     seats(false, true)
     act(() => useForge.setState((s) => ({ game: { ...s.game!, localPlayerIds: [] } })))
@@ -281,7 +302,7 @@ describe('pass until…', () => {
     buttons('OK', 'End Turn')
     settle()
     click('Pass until')
-    expect([...host.querySelectorAll('[role=menuitem]')].map((b) => b.textContent)).toEqual(['Until end of turn', 'Until Ann’s end step', 'Until my next turn'])
+    expect([...host.querySelectorAll('[role=menuitem]')].map((b) => b.textContent)).toEqual(['Until end of turnF2', 'Until Ann’s end step', 'Until my next turnF3'])
     press('Escape')
     expect(host.querySelector('[role=menu]')).toBeNull()
     expect(sent).toEqual([])
@@ -289,6 +310,49 @@ describe('pass until…', () => {
     click('Until Ann')
     expect(host.querySelector('[role=menu]')).toBeNull()
     expect(sent).toEqual([{ t: 'yield', kind: 'endStep', playerId: 2 }])
+  })
+
+  const stack = (n: number) => act(() => useForge.setState({ stack: Array.from({ length: n }, (_, id) => ({ id, targets: [] })) as never }))
+
+  it('with two or more on the stack, "Resolve all" is one click; not for one, nor for another question', () => {
+    prompt('Priority: You')
+    buttons('OK', 'End Turn')
+    stack(1)
+    expect(labels().join()).not.toContain('Resolve all')
+    stack(3)
+    click('Resolve all 3')
+    expect(sent).toEqual([])
+    settle()
+    click('Resolve all 3')
+    expect(sent).toEqual([{ t: 'yield', kind: 'stack' }])
+    prompt('Shock (3) - Select any target')
+    expect(labels().join()).not.toContain('Resolve all')
+  })
+
+  it.each([['F2', 'turn'], ['F3', 'nextTurn']])('%s passes until %s', (key, kind) => {
+    buttons('OK', 'End Turn')
+    press(key)
+    expect(sent).toEqual([])
+    settle()
+    press(key)
+    expect(sent).toEqual([{ t: 'yield', kind }])
+  })
+
+  it('its keys close the open menu, and leave a dialog, a running yield and a server without the cap alone', () => {
+    settle()
+    click('Pass until')
+    press('F2')
+    expect(host.querySelector('[role=menu]')).toBeNull()
+    expect(sent).toHaveLength(1)
+    act(() => useForge.setState({ ask: { t: 'ask', id: 1, kind: 'option' } as unknown as Ask }))
+    press('F2')
+    act(() => useForge.setState({ ask: null }))
+    act(() => useForge.getState().apply({ t: 'autopass', yield: { kind: 'turn', label: 'Passing until end of turn' }, hold: false }))
+    press('F3')
+    act(() => useForge.getState().apply({ t: 'autopass', yield: null, hold: false }))
+    act(() => useForge.setState({ caps: [] }))
+    press('F3')
+    expect(sent).toHaveLength(1)
   })
 
   it('holds priority after your own spells from the same menu', () => {

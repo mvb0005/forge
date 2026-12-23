@@ -197,7 +197,7 @@ stops, interrupts and mutes are standing settings. Whether standing settings out
 ### How it looks
 
 Built in M14.1: the menu (above the plate's buttons, not a chevron on OK), "Passing" in the headline and dock, and
-"Stopped passing: …". Not built: the ⏩ mark on the target player's plate and the F2/F3 keys.
+"Stopped passing: …". F2 and F3 work too, and with two or more items on the stack "Resolve all" sits beside the menu. Not built: the ⏩ mark on the target player's plate.
 
 - **Pass menu.** A small chevron button beside OK ("Pass ▾") opens a short list: *Until end of turn*,
   *Until my next turn*, *Until Ann's end step* (one per opponent), *Until the stack resolves* (only when it isn't
