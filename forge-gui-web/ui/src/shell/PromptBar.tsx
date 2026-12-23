@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { goBack, inLobby } from '../discord'
 import { send } from '../net'
@@ -88,6 +88,12 @@ const SETTLE_MS = 450
 let settledAt = 0
 const settled = () => Date.now() >= settledAt
 
+/** Nobody else is waiting: you are the only human at the table. */
+const alone = (s: ReturnType<typeof useForge.getState>) => {
+  const humans = Object.values(s.players).filter((p) => !p.isAI)
+  return humans.length === 1 && !!s.game?.localPlayerIds.includes(humans[0].id)
+}
+
 /** The control panel: the engine's OK and Cancel, said in words (plate.ts), held in two fixed slots. Space/Enter, Esc, Z. */
 export function PromptBar() {
   const buttons = useForge((s) => s.buttons)
@@ -106,6 +112,13 @@ export function PromptBar() {
     const t = setTimeout(() => setSettling(false), SETTLE_MS)
     return () => clearTimeout(t)
   }, [change])
+
+  // Alone at the table there is no respond timer: the server still starts one, so stop it before it shows.
+  const respondBy = useForge((s) => s.respondBy)
+  const solo = useForge(alone)
+  useLayoutEffect(() => {
+    if (solo && respondBy != null && send({ t: 'moreTime' })) useForge.setState({ respondBy: null })
+  }, [solo, respondBy])
 
   // Shake when a new flash notice arrives (the player clicked something invalid).
   const [shake, setShake] = useState(0)

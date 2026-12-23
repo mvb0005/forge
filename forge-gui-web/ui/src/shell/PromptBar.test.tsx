@@ -217,6 +217,45 @@ describe('the control panel', () => {
   })
 })
 
+describe('the respond timer', () => {
+  const timer = (seconds: number | null) => act(() => useForge.getState().apply({ t: 'timer', seconds }))
+  const seats = (...ai: boolean[]) => act(() => useForge.setState({ players: Object.fromEntries(ai.map((isAI, i) => [i + 1, { id: i + 1, name: `P${i + 1}`, isAI }])) as never }))
+
+  it('alone against AIs there is none: each one is stopped as it starts', () => {
+    seats(false, true, true)
+    timer(10)
+    expect(sent).toEqual([{ t: 'moreTime' }])
+    expect(useForge.getState().respondBy).toBeNull()
+    timer(null)
+    expect(sent).toHaveLength(1)
+    timer(10)
+    expect(sent).toHaveLength(2)
+  })
+
+  it('runs with another person at the table', () => {
+    seats(false, false, true)
+    timer(10)
+    expect(sent).toEqual([])
+    expect(useForge.getState().respondBy).not.toBeNull()
+  })
+
+  it('isn’t a spectator’s to stop', () => {
+    seats(false, true)
+    act(() => useForge.setState((s) => ({ game: { ...s.game!, localPlayerIds: [] } })))
+    timer(10)
+    expect(sent).toEqual([])
+  })
+
+  it('still counts down when the message can’t be sent, since the server will pass', () => {
+    seats(false, true)
+    setSendTap(null)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    timer(10)
+    warn.mockRestore()
+    expect(useForge.getState().respondBy).not.toBeNull()
+  })
+})
+
 describe('the headline', () => {
   const headline = () => {
     act(() => root.render(<PromptHeadline />))
