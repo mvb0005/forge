@@ -30,3 +30,36 @@ export function curve(a: Box, b: Box, bend: number): string {
   const k = Math.min(80, len * bend)
   return `M${px(p0.x)},${px(p0.y)} Q${px(mx + nx * k)},${px(my + ny * k)} ${px(p1.x)},${px(p1.y)}`
 }
+
+const cubic = (p: [Point, Point, Point, Point]) => `M${px(p[0].x)},${px(p[0].y)} C${p.slice(1).map((q) => `${px(q.x)},${px(q.y)}`).join(' ')}`
+/** The line itself, where it starts, and its four control points: it never leaves the shape they span. */
+export type Path = { d: string; from: Point; hull: Point[] }
+const path = (p: [Point, Point, Point, Point]): Path => ({ d: cubic(p), from: p[0], hull: p })
+
+const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
+
+/**
+ * From a row of the right-hand column (the stack) to something on the table. It leaves by the row's left edge and stays
+ * left of it, so it never crosses the instruction above the stack. A seat is met at its near side, not over its numbers.
+ */
+export function outOfColumn(row: Box, to: Box, seat = false): Path {
+  const p0 = { x: row.x - 2, y: row.y + row.h / 2 }
+  if (seat) {
+    const p1 = { x: Math.min(to.x + to.w + 6, p0.x), y: clamp(p0.y, to.y + 18, to.y + to.h - 18) }
+    const gutter = (p0.x - p1.x) * 0.9
+    return path([p0, { x: p0.x - gutter, y: p0.y }, { x: p1.x + gutter, y: p1.y }, p1])
+  }
+  const p1 = edgePoint(to, p0, 6)
+  p1.x = Math.min(p1.x, p0.x)
+  const dx = p0.x - p1.x
+  const dy = p0.y - p1.y
+  return path([p0, { x: p0.x - Math.min(90, dx * 0.4), y: p0.y }, { x: p1.x + dx * 0.35, y: p1.y + dy * 0.12 }, p1])
+}
+
+/** From one row of the stack to another (a counterspell): out into the gutter beside the column and back in. */
+export function betweenRows(from: Box, to: Box): Path {
+  const p0 = { x: from.x - 1, y: from.y + from.h / 2 }
+  const p1 = { x: to.x - 5, y: to.y + to.h / 2 }
+  const out = Math.min(p0.x, p1.x) - Math.min(34, 20 + Math.abs(p1.y - p0.y) * 0.08)
+  return path([p0, { x: out, y: p0.y }, { x: out, y: p1.y }, p1])
+}

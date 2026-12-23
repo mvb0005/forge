@@ -49,9 +49,18 @@ export function locator(root: HTMLElement, layout?: LayoutResult): Where {
     const kind = at.slice(0, cut)
     const id = Number(at.slice(cut + 1))
     if (kind === 'card') {
-      if (!layout) return read(findEntity(root, { kind: 'card', id }))
+      if (!layout) {
+        const el = findEntity(root, { kind: 'card', id })
+        // The card layer keeps where a card will land in its style, whatever its flight shows now.
+        const t = /^translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+)\)$/.exec((el as HTMLElement | null)?.style.transform ?? '')
+        return t ? { x: +t[1], y: +t[2], w: DESIGN_W * +t[3], h: DESIGN_H * +t[3] } : read(el)
+      }
       const p = placementsOf(layout).get(id)
-      return p && p.opacity !== 0 ? { x: p.x, y: p.y, w: p.w, h: (p.w * DESIGN_H) / DESIGN_W } : null
+      if (!p || p.opacity === 0) return null
+      const h = (p.w * DESIGN_H) / DESIGN_W
+      if (p.rot !== 90) return { x: p.x, y: p.y, w: p.w, h }
+      const low = (p.w * DESIGN_W) / DESIGN_H // tapped: the face lies on its side, centred in its footprint
+      return { x: p.x, y: p.y + (h - low) / 2, w: p.w, h: low }
     }
     if (kind === 'player') return layout?.regions[`seat:${id}`] ?? read(findEntity(root, { kind: 'player', id }))
     return read(findEntity(root, at))
