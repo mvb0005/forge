@@ -238,6 +238,12 @@ sections), not the table's; the table keeps its own look.
 **Add a keyword**
 Add a row to the keyword tier table (tier, icon, label, one-line rule). No component changes.
 
+**Add a cue (motion, later sound)**
+1. If the event is new: add it to `ui/src/fx/events.ts`, derive it in `derive.ts` from what one message changed, and test
+   it with a short message sequence.
+2. Add its row to the family's file under `ui/src/fx/cues/`: tier, look, length, whether the next cue waits, sound name.
+3. Add a script for it in `scripts.ts` and look at it on `/?fx`, once and ×30, slowly, and with reduced motion.
+
 **Add a setting**
 Only if it changes look, pace, help depth or accessibility (principle 4). Add a token set or a
 store field, and a control on the settings sheet.

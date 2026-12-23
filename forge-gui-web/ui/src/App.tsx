@@ -15,6 +15,7 @@ const ReplayPage = lazy(() => import('./shell/Replay').then((m) => ({ default: m
 const DevDialogs = import.meta.env.DEV ? lazy(() => import('./shell/DevDialogs').then((m) => ({ default: m.DevDialogs }))) : null
 const DevPeek = import.meta.env.DEV ? lazy(() => import('./popover/DevPeek').then((m) => ({ default: m.DevPeek }))) : null
 const DevLook = import.meta.env.DEV ? lazy(() => import('./look/DevLook').then((m) => ({ default: m.DevLook }))) : null
+const DevFx = import.meta.env.DEV ? lazy(() => import('./fx/DevFx').then((m) => ({ default: m.DevFx }))) : null
 
 export default function App() {
   const q = new URLSearchParams(location.search)
@@ -24,6 +25,7 @@ export default function App() {
   if (DevDialogs && q.has('dialogs')) return <Suspense><DevDialogs /></Suspense>
   if (DevPeek && q.has('peek')) return <Suspense><DevPeek /></Suspense>
   if (DevLook && q.has('look')) return <Suspense><DevLook /></Suspense>
+  if (DevFx && q.has('fx')) return <Suspense><DevFx /></Suspense>
   return <Shell match={<Match />} />
 }
 

@@ -1,0 +1,14 @@
+/* What cues draw (play.ts), and the arrows' and rings' own entrance (board/Arrows.tsx). Transform and opacity only. */
+
+.fx-gold { --fx: var(--lk-gold); }
+.fx-ember { --fx: var(--lk-ember); }
+.fx-frost { --fx: var(--lk-frost); }
+.fx-steel { --fx: var(--lk-steel); }
+.fx-ash { --fx: var(--lk-parchment-mute); }
+
+.fx-shot { position: absolute; box-sizing: border-box; pointer-events: none; border-radius: 7px; }
+.fx-shot[hidden] { display: none; }
+.fx-ring { box-shadow: 0 0 0 3px var(--fx), 0 0 16px var(--fx); }
+.fx-flash { background: var(--fx); }
+.fx-number, .fx-label { display: grid; place-items: center; font-family: var(--lk-font-title); font-weight: 800; font-size: 26px; color: var(--fx); text-shadow: 0 0 3px #000, 0 1px 4px #000, 0 0 10px #000; white-space: nowrap; }
+.fx-label { font-size: 34px; color: var(--lk-parchment); }
