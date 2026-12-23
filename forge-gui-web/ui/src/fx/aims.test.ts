@@ -71,6 +71,9 @@ describe('combat', () => {
     expect(lines(band(c(10)))).toEqual(['attack 20>card:10', 'attack 21>card:10'])
     expect(lines(band(c(10)), [1])).toEqual([]) // your planeswalker: the fight's tag names it
   })
+  it('one attacker in the fight and one not: only the other has its arrow', () => {
+    expect(fightLines(band({ kind: 'player', id: 3 }), 1, (_, a) => a === 20, () => 2).map((l) => l.from)).toEqual([21])
+  })
   it('never one at you; blockers, planned or declared, once each', () => {
     expect(lines(band({ kind: 'player', id: 1 }, { attackerIds: [20], blockerIds: [10], plannedBlockerIds: [10, 11] }))).toEqual(['block 10>card:20', 'block 11>card:20'])
   })

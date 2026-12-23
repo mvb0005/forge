@@ -159,6 +159,18 @@ describe('arrows keep up with the game', () => {
     expect(kindsNow()).toEqual(['target'])
   })
 
+  it('a spell that leaves or reaches the stack zone with nothing else changing takes or brings its arrow', () => {
+    draw([])
+    change({ ...you, ...casting, highlighted: new Set(['card:10']) })
+    expect(kindsNow()).toEqual(['target'])
+    const at = (zone: string) => ({ cards: { 30: { id: 30, zone, controllerId: 1 } } as unknown as Record<number, CardDto> })
+    change(at('graveyard'))
+    expect(kindsNow()).toEqual([])
+    expect(rings()).toEqual([])
+    change(at('stack'))
+    expect(kindsNow()).toEqual(['target'])
+  })
+
   it('a counterspell points at the spell; a row scrolled out of sight has no arrow, its target keeps its ring', () => {
     draw([])
     change({ stack: [{ ...item(6, []), targetStackIds: [5] }, item(5, [card(10)])] })

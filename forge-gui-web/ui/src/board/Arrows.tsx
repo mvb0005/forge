@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { aiming, aimsOf, fightLines, type Aim, type FightLine } from '../fx/aims'
+import { aiming, aimsOf, castingFrom, fightLines, type Aim, type FightLine } from '../fx/aims'
 import { betweenRows, curve, outOfColumn, type Box, type Path } from '../fx/arrowPath'
 import { CUES } from '../fx/cues'
 import { asked, stackEvents } from '../fx/derive'
@@ -44,17 +44,18 @@ export function Arrows({ rootRef, layout }: { rootRef: RefObject<HTMLDivElement 
   const prompt = useForge((s) => s.prompt)
   const highlighted = useForge((s) => s.highlighted)
   const selectable = useForge((s) => s.selectable)
+  const casting = useForge(castingFrom)
   useFxSettings((s) => s.motion)
   const motion = replaying ? 'off' : motionLevel() // a replay's seeks would play as if they had just happened
   const pointed = usePointed(rootRef, layout, selectable, aiming(prompt?.message))
 
   const aims = useMemo(() => {
     const { game, cards } = useForge.getState() // read, not followed: every card change would come through here
-    return aimsOf({ game, cards, stack, prompt, highlighted, selectable }, pointed)
-  }, [stack, prompt, highlighted, selectable, pointed])
+    return aimsOf({ game, cards, stack, prompt, highlighted, selectable }, pointed, casting)
+  }, [stack, prompt, highlighted, selectable, pointed, casting])
   const fights = useMemo(() => {
     const s = useForge.getState()
-    return fightLines(combat, s.game?.localPlayerIds[0], (p) => !!layout?.regions[`engage:${p}`], (id) => s.cards[id]?.controllerId)
+    return fightLines(combat, s.game?.localPlayerIds[0], (p, attacker) => stands(layout, attacker, `engage:${p}`), (id) => s.cards[id]?.controllerId)
   }, [combat, layout])
 
   const [targets, setTargets] = useState<Targets>({ lines: [], rings: [] })
@@ -181,6 +182,12 @@ export function Arrows({ rootRef, layout }: { rootRef: RefObject<HTMLDivElement 
       )}
     </div>
   )
+}
+
+function stands(layout: LayoutResult | undefined, card: number, region: string): boolean {
+  const r = layout?.regions[region]
+  const p = layout?.placements.get(card)
+  return !!r && !!p && p.x + p.w / 2 > r.x && p.x + p.w / 2 < r.x + r.w && p.y >= r.y - p.w && p.y < r.y + r.h
 }
 
 const fightKey = (f: FightLine) => `${f.kind} ${f.from}>${f.to.kind}:${f.to.id}`
