@@ -3,10 +3,10 @@
 // usage: node tools/undo.mjs [--port 7777] [--control-port 7790] [--verbose]
 // 1. The history: newest first, the newest with nothing after it, the one before Ann's Shock saying what it did.
 // 2. Ann asks to undo her Shock, Ben declines. 3. She asks again and withdraws. Both leave the board as it was.
-// 4. Ben accepts: both boards are exactly what they were before the Shock, the log too; Ann can play it again.
+// 4. Ben accepts: both boards are exactly what they were before the Shock, the log too, and a spectator's as well; Ann can play it again.
 // 5. Ben asks while Ann is choosing a target: approved, it waits for her. 6. Ben leaves: he isn't waited for.
 // 7. Against a bot it happens at once. 8. With a bot at the table only the person is asked.
-import { cast, check, finish, sleep, table, until } from "./seats.mjs";
+import { cast, check, connect, finish, sleep, table, until } from "./seats.mjs";
 
 /** What a rewind must bring back. Not the board facts and stats, which are read later (PROTOCOL.md "Board facts"). */
 function boardOf(c) {
@@ -65,8 +65,12 @@ const marks = (...clients) => clients.map((c) => c.msgs.length);
 {
   const t = await table("autopass.txt", [{ kind: "human", name: "Ann" }, { kind: "human", name: "Ben" }]);
   const [ann, ben] = t.clients;
+  const watcher = connect("Spectator", t.watchTicket);
+  t.clients.push(watcher);
+  await until("the spectator's board", () => watcher.game());
   await sleep(300);
   const before = boards(ann, ben);
+  const watched = boards(watcher);
   const now = (await history(ann))[0];
   check(now?.after.length === 0 && now.phase === "MAIN1" && now.priority === ann.id("Ann"), `1. the newest point is now, Ann to act (${JSON.stringify(now)})`);
   check(await shockHerself(ann, [ben]), "1. Ann Shocks herself");
@@ -105,6 +109,7 @@ const marks = (...clients) => clients.map((c) => c.msgs.length);
   ben.send({ t: "undoAnswer", id: point.id, accept: true });
   await rewound([ann, ben], from, "4. Ben accepts");
   same([ann, ben], before, "4. both boards and the log are exactly what they were before the Shock");
+  same([watcher], watched, "4. and so are a spectator's");
   check((await history(ann))[0]?.id === point.id, "4. the history ends at that point");
   const own = ann.msgs.length;
   check(await shockHerself(ann, [ben]), "4. Ann plays the Shock again, and it resolves");
