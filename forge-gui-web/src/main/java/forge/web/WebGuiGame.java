@@ -164,6 +164,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     private String sentStack;
     private String sentCombat;
     private int sentLog;
+    private GameLogEntry sentLogEnd; // the last entry sent, null when the log was empty
     private final Map<Integer, String> sentPlayers = new HashMap<>();
     private final Map<Integer, String> sentCards = new HashMap<>();
     private final Map<Integer, CardView> knownCards = new ConcurrentHashMap<>();
@@ -719,7 +720,12 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         }
         long t0 = System.nanoTime();
         lastFlush = t0;
-        boolean full = forceFull;
+        GameLog gl = gv.getGameLog();
+        List<GameLogEntry> log = gl == null ? List.of() : gl.getAllEntries();
+        // Entries we sent are gone: the engine took back what they tell (an undo, an AI's cast that failed), maybe
+        // adding others since. The game may still be on its way back, and a watcher gets no other word of it.
+        boolean logCut = log.size() < sentLog || sentLog > 0 && log.get(sentLog - 1) != sentLogEnd;
+        boolean full = forceFull || logCut;
         JsonObject m = msg("state");
         try {
             JsonObject game = proj.game(gv);
@@ -794,13 +800,10 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
             String cbs = combat.toString();
             boolean combatChanged = full || !cbs.equals(sentCombat);
 
-            GameLog gl = gv.getGameLog();
-            List<GameLogEntry> log = gl == null ? List.of() : gl.getAllEntries();
-            boolean logReset = full || log.size() < sentLog;
-            int logFrom = Math.max(logReset ? 0 : sentLog, log.size() - ViewProjector.LOG_LIMIT);
+            int logFrom = Math.max(full ? 0 : sentLog, log.size() - ViewProjector.LOG_LIMIT);
 
             if (!gameChanged && players.isEmpty() && changed.isEmpty() && removed.isEmpty() && !stackChanged && !combatChanged
-                    && !logReset && logFrom >= log.size()) {
+                    && !full && logFrom >= log.size()) {
                 recordFlush(t0);
                 return;
             }
@@ -834,17 +837,18 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                 m.add("combat", combat);
                 sentCombat = cbs;
             }
-            if (logReset || logFrom < log.size()) {
+            if (full || logFrom < log.size()) {
                 JsonArray a = new JsonArray();
                 for (int i = logFrom; i < log.size(); i++) {
                     a.add(ViewProjector.logEntry(log.get(i)));
                 }
                 m.add("logAppend", a);
-                if (logReset) {
+                if (full) {
                     m.addProperty("logReset", true);
                 }
             }
             sentLog = log.size();
+            sentLogEnd = log.isEmpty() ? null : log.get(log.size() - 1);
             if (full) {
                 sentPlayers.clear();
                 sentCards.clear();

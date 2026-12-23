@@ -220,9 +220,10 @@ so within a step they can lag the board. They are absent until the first decisio
 
 type LogEntry = { type: string; message: string };
 ```
-The log is append-only: a non-full state carries only the entries added since the previous state
-(absent when none). A full state carries the last 200 entries with `logReset:true`. Clients keep
-at most the last 200.
+The log is append-only between full states: a non-full state carries only the entries added since the
+previous state (absent when none), never `logReset`. A full state carries the last 200 entries with
+`logReset:true`. Clients keep at most the last 200. When the engine takes entries back (an undo, an
+AI's cast that turned out illegal), every session, a spectator's and the replay's too, gets a full state.
 State is coalesced (at most ~30 messages/s) and is always flushed before any `prompt`,
 `buttons`, `selectables`, `highlight` or `ask` message, so ids in those are always known.
 
