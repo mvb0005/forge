@@ -182,6 +182,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     private int selectMin;
     private int selectMax;
     private JsonObject lastPlayable;
+    private volatile Set<CardView> mayPayFor = Set.of(); // at this priority, only the filter count's say (FilterMana)
     private JsonObject lastReveal;
 
     private final Object schedLock = new Object();
@@ -1929,6 +1930,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     @Override
     public void openView(TrackableCollection<PlayerView> myPlayers) {
         rewinds(); // the game's history starts with its first priority
+        passAhead(); // it says when this seat gets priority, from the first time on
         dirty();
     }
 
@@ -2220,12 +2222,34 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         Threats.Threat threat = Threats.of(game, seat);
         sendThreat(threat);
         if (threat != null && threat.any() && seat.getController() instanceof PlayerControllerHuman h) {
-            YieldController yc = h.getYieldController();
-            yc.setPref(FPref.YIELD_AUTO_PASS_RESPECTS_INTERRUPTS, "true");
-            try {
-                yc.applyInterrupt();
-            } finally {
-                yc.setPref(FPref.YIELD_AUTO_PASS_RESPECTS_INTERRUPTS, Yields.SEAT_DEFAULTS.get(FPref.YIELD_AUTO_PASS_RESPECTS_INTERRUPTS));
+            askNext(h.getYieldController());
+        }
+    }
+
+    /** Ends a yield, and makes the next priority a prompt even when the engine finds nothing to do. */
+    private static void askNext(YieldController yc) {
+        yc.setPref(FPref.YIELD_AUTO_PASS_RESPECTS_INTERRUPTS, "true");
+        try {
+            yc.applyInterrupt();
+        } finally {
+            yc.setPref(FPref.YIELD_AUTO_PASS_RESPECTS_INTERRUPTS, Yields.SEAT_DEFAULTS.get(FPref.YIELD_AUTO_PASS_RESPECTS_INTERRUPTS));
+        }
+    }
+
+    /**
+     * This seat gets priority (game thread, just before the engine decides whether it has anything to do). When only a
+     * filter source might pay for something, it is asked (FilterMana). Never during a yield, nor outside its stops.
+     */
+    void priorityComing() {
+        mayPayFor = Set.of();
+        Game game = match.getGame();
+        Player seat = disposed ? null : seat(game);
+        if (seat != null && seat.getController() instanceof PlayerControllerHuman h
+                && !h.getYieldController().shouldAutoYield() // the engine's next step: it ends a yield that got where it was going
+                && wouldAsk(game, seat, game.getStack().isEmpty())) {
+            mayPayFor = FilterMana.mayPayFor(seat);
+            if (!mayPayFor.isEmpty()) {
+                askNext(h.getYieldController());
             }
         }
     }
@@ -2368,7 +2392,11 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         }
         sendHighlight(off, false);
         sendHighlight(on, true);
-        sendPlayable(next.actionable().isEmpty() ? null : next.actionable());
+        Set<CardView> playable = new HashSet<>(next.actionable());
+        if (getGameController() instanceof PlayerControllerHuman h && h.getInputQueue().getInput() instanceof InputPassPriority) {
+            playable.addAll(mayPayFor);
+        }
+        sendPlayable(playable);
     }
 
     private void sendHighlight(List<? extends GameEntityView> list, boolean b) {

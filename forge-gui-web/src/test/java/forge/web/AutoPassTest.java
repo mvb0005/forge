@@ -227,6 +227,135 @@ public class AutoPassTest {
         assertTrue(AvailableActions.compute(me, 1500));
     }
 
+    /** Whether a stop asks the seat: the engine finds something to do, or a filter source might pay for something. */
+    private static boolean asks(Player p) {
+        return AvailableActions.compute(p, 1500) || !FilterMana.mayPayFor(p).isEmpty();
+    }
+
+    /** Whether the seat is asked on its own turn with this card in hand and these on the battlefield. */
+    private static boolean asksWith(String hand, String... battlefield) {
+        Game g = game(2);
+        Player me = g.getPlayers().get(0);
+        add(hand, me, ZoneType.Hand);
+        for (String name : battlefield) {
+            add(name, me, ZoneType.Battlefield);
+        }
+        return asks(me);
+    }
+
+    @Test
+    public void solRingOffAnIslandIsSomethingToDo() {
+        assertFalse(asksWith("Sol Ring"), "no mana for it");
+        assertTrue(asksWith("Sol Ring", "Island"));
+    }
+
+    @Test
+    public void solRingOffDarksteelCitadelIsSomethingToDo() {
+        assertTrue(asksWith("Sol Ring", "Darksteel Citadel"));
+    }
+
+    @Test
+    public void solRingOffAFilterLandIsSomethingToDo() {
+        assertTrue(asksWith("Sol Ring", "Cascade Bluffs"));
+        assertTrue(asksWith("Mind Stone", "Cascade Bluffs", "Wastes"));
+        assertFalse(asksWith("Mind Stone", "Cascade Bluffs"), "one land, two mana");
+    }
+
+    @Test
+    public void aFilterLandNeedsSomethingToPayForItsColours() {
+        assertFalse(asksWith("Lightning Bolt", "Cascade Bluffs"), "alone it only makes {C}");
+        assertTrue(asksWith("Lightning Bolt", "Cascade Bluffs", "Mountain"));
+        assertTrue(asksWith("Lightning Bolt", "Cascade Bluffs", "Island"), "the Island pays for the filter");
+        assertFalse(asksWith("Lightning Bolt", "Cascade Bluffs", "Wastes"), "{C} doesn't");
+        assertFalse(asksWith("Lightning Bolt", "Mystic Gate", "Plains", "Plains"), "no red anywhere");
+    }
+
+    @Test
+    public void whatCannotBeClassifiedCountsAsEveryColour() {
+        assertTrue(asksWith("Lightning Bolt", "Mystic Gate", "City of Brass"));
+        assertTrue(asksWith("Gut Shot", "Mystic Gate"), "{R/P}: life pays");
+        assertTrue(asksWith("Boros Swiftblade", "Mystic Gate", "Chromatic Orrery"), "any mana as any colour");
+    }
+
+    @Test
+    public void anInstantOffFilterLandsOwnManaIsSomethingToDoOnTheirTurn() {
+        Game g = game(2);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        add("Grizzly Bears", ann, ZoneType.Battlefield);
+        add("Spatial Contortion", me, ZoneType.Hand); // {1}{C}
+        add("Sol Ring", me, ZoneType.Hand);
+        Card bluffs = add("Cascade Bluffs", me, ZoneType.Battlefield);
+        at(g, PhaseType.END_OF_TURN, ann);
+        assertTrue(stops(g, me));
+        assertFalse(asks(me), "one land for a two-mana instant, and Sol Ring isn't one");
+        add("Cascade Bluffs", me, ZoneType.Battlefield);
+        assertTrue(asks(me), "both lands' {C}");
+        bluffs.setTapped(true);
+        assertFalse(asks(me));
+    }
+
+    @Test
+    public void floatingManaCountsForAFilterLand() {
+        for (String name : new String[] {"Ash Zealot", "Goblin Grenade"}) {
+            Game g = game(2);
+            Player me = g.getPlayers().get(0);
+            add("Mons's Goblin Raiders", me, ZoneType.Battlefield); // for the Grenade's cost
+            add("Cascade Bluffs", me, ZoneType.Battlefield);
+            float1(add("Island", me, ZoneType.Battlefield));
+            add(name, me, ZoneType.Hand);
+            assertTrue(asks(me), name + " off {U} and the filter");
+        }
+    }
+
+    /** Taps the land for mana into its controller's pool. */
+    private static void float1(Card land) {
+        SpellAbility m = land.getManaAbilities().get(0);
+        m.setActivatingPlayer(land.getController());
+        land.setTapped(true);
+        m.resolve();
+        assertEquals(land.getController().getManaPool().totalMana(), 1);
+    }
+
+    @Test
+    public void aCounterspellAcrossSeveralFiltersIsSomethingToDo() {
+        Game g = game(2);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        for (String name : new String[] {"Azorius Signet", "Mystic Gate", "Plains", "Skycloud Expanse"}) {
+            add(name, me, ZoneType.Battlefield);
+        }
+        add("Counterspell", me, ZoneType.Hand);
+        at(g, PhaseType.MAIN1, ann);
+        assertFalse(asks(me), "nothing to counter");
+        cast(g, ann, "Lightning Bolt", me);
+        assertTrue(asks(me));
+    }
+
+    @Test
+    public void oneLandDoesNotMakeACounterspellSomethingToDo() {
+        for (String land : new String[] {"Island", "Cascade Bluffs"}) {
+            Game g = game(2);
+            Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+            add(land, me, ZoneType.Battlefield);
+            add("Counterspell", me, ZoneType.Hand);
+            at(g, PhaseType.MAIN1, ann);
+            cast(g, ann, "Lightning Bolt", me);
+            assertFalse(asks(me), land);
+        }
+    }
+
+    @Test
+    public void withoutAFilterSourceTheEngineDecidesAlone() {
+        Game g = game(2);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 3; i++) {
+            add("Mountain", me, ZoneType.Battlefield);
+        }
+        add("Cascade Bluffs", me, ZoneType.Battlefield).setTapped(true);
+        add("Divination", me, ZoneType.Hand); // {2}{U}: enough mana, wrong colour
+        add("Sol Ring", me, ZoneType.Hand);
+        assertTrue(FilterMana.mayPayFor(me).isEmpty());
+    }
+
     // ------------------------------------------------------------------ yields
 
     private static YieldController seatYields() {

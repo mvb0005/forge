@@ -65,6 +65,11 @@ any non-mana activated ability you can pay for (firebreathing, fetchlands, manla
 and every affordable instant, whatever is on the stack. The scan runs at every priority already (highlights are on,
 so it walks every card rather than stopping at the first hit); the web reuses the result for the `playable` message.
 
+**Filter sources (Cascade Bluffs, Signets).** The engine's simulated payment can miss a payable card when a mana ability
+costs mana itself, so auto-pass skipped a Sol Ring payable with Cascade Bluffs' own {C}. While you have an untapped one,
+`FilterMana` counts mana on top of the scan and asks when there might be enough and something can make each colour (it
+leans to a wasted stop). Fixed upstream in #13374 and #12933: review it after the next upstream merge.
+
 ### Spike: where the prompts go (2026-11-03)
 
 Temporary logging at every priority prompt (seat, step, stack size, attacked or not, what the scan found), two smoke

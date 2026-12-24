@@ -37,6 +37,7 @@ import forge.game.GameType;
 import forge.game.Match;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.event.GameEventPlayerPriority;
 import forge.game.event.GameEventTurnPhase;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -201,6 +202,58 @@ public class WebGuiGameTest {
         assertFalse(t.controller.getYieldController().isYieldActive());
         assertEquals(t.last("threat").get("targeting").getAsString(), "your Lightning Bolt");
         assertEquals(t.last("autopass").get("stopped").getAsString(), "Ann cast Counterspell targeting your Lightning Bolt");
+    }
+
+    // ------------------------------------------------------------------ a filter land the engine's payment check misses
+
+    /** Main 1 with Sol Ring in hand and only this land, auto-passing, and the engine finding nothing to do. */
+    private static Table solRingAnd(String land) {
+        Table t = new Table(2);
+        add("Sol Ring", t.me, ZoneType.Hand);
+        add(land, t.me, ZoneType.Battlefield);
+        t.controller.getYieldController().setPref(FPref.YIELD_AUTO_PASS_NO_ACTIONS, "true");
+        t.me.getView().setHasAvailableActions(false);
+        assertTrue(t.controller.mayAutoPass());
+        return t;
+    }
+
+    @Test
+    public void aFilterLandThatMightPayStopsTheAutoPassOnce() {
+        Table t = solRingAnd("Cascade Bluffs");
+        onGameThread(t.session::priorityComing);
+        assertFalse(t.controller.mayAutoPass(), "asked: its {C} pays for Sol Ring");
+        for (SpellAbility m : t.me.getCardsIn(ZoneType.Battlefield).get(0).getManaAbilities()) {
+            assertEquals(m.getManaPart().getExpressChoice(), "", "no colour picked for the player's own tap");
+        }
+        t.controller.getYieldController().noteMayAutoPassResult(false); // the engine, as it asks
+        assertTrue(t.controller.mayAutoPass(), "that priority only");
+    }
+
+    @Test
+    public void aFilterLandCountsBeforeTheSeatsFirstPrompt() {
+        Table t = solRingAnd("Cascade Bluffs");
+        t.session.openView(null); // the game starts; nothing has been asked yet
+        onGameThread(() -> t.game.fireEvent(new GameEventPlayerPriority(t.me.getView(), PhaseType.MAIN1, t.me.getView())));
+        assertFalse(t.controller.mayAutoPass());
+    }
+
+    @Test
+    public void withoutAFilterLandTheAutoPassStands() {
+        Table t = solRingAnd("Island");
+        onGameThread(t.session::priorityComing);
+        assertTrue(t.controller.mayAutoPass());
+    }
+
+    @Test
+    public void aFilterLandDoesNotEndAYield() {
+        Table t = solRingAnd("Cascade Bluffs");
+        JsonObject yield = new JsonObject();
+        yield.addProperty("t", "yield");
+        yield.addProperty("kind", "turn");
+        t.session.onClientMessage(yield);
+        onGameThread(t.session::priorityComing);
+        assertTrue(t.controller.getYieldController().isYieldActive());
+        assertTrue(t.controller.mayAutoPass());
     }
 
     @Test

@@ -103,6 +103,7 @@ final class PassAhead {
         game.getStack().forEach(items::add);
         List<Integer> now = items.stream().map(SpellAbilityStackInstance::getId).toList();
         List<WebGuiGame> told;
+        WebGuiGame asked;
         boolean grew = false;
         synchronized (this) {
             if (!now.equals(stack)) {
@@ -124,12 +125,16 @@ final class PassAhead {
                 first = p;
             }
             holder = p;
+            asked = seats.get(p);
             told = new ArrayList<>(seats.values());
         }
         if (grew) {
             told.forEach(WebGuiGame::stackGrew);
         }
         told.forEach(WebGuiGame::sendAhead);
+        if (asked != null) {
+            asked.priorityComing();
+        }
     }
 
     // this held
