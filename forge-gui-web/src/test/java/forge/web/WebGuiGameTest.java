@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
@@ -107,6 +109,19 @@ public class WebGuiGameTest {
             session.setGameView(game.getView());
             session.setOriginalGameController(me.getView(), controller);
             session.onConnect(this);
+            settle();
+        }
+
+        /**
+         * Waits out the state flush that setting the table up left pending, so the test decides when states are sent.
+         * One thread runs the flushes in time order, and none waits longer than the interval: this comes after it.
+         */
+        private void settle() {
+            try {
+                WebGuiGame.FLUSHER.schedule(() -> { }, WebGuiGame.FLUSH_INTERVAL_NANOS, TimeUnit.NANOSECONDS).get();
+            } catch (InterruptedException | ExecutionException e) {
+                throw new IllegalStateException(e);
+            }
         }
 
         @Override
@@ -581,6 +596,24 @@ public class WebGuiGameTest {
             assertEquals(clientLog(t), gameLog(t));
             assertTrue(t.last("state").get("full").getAsBoolean());
         }
+    }
+
+    @Test
+    public void aStateBetweenTheCutAndTheGrowthLeavesTheRightLog() {
+        // the flush runs on its own thread, so it can see the log cut but not grown yet: whole then, and appended after
+        Table t = new Table(2);
+        log(t, "kept");
+        int size = t.game.getGameLog().size();
+        log(t, "taken back");
+        t.session.flush();
+        t.game.getGameLog().truncateTo(size);
+        t.session.flush();
+        assertTrue(t.last("state").get("full").getAsBoolean());
+        assertEquals(clientLog(t), gameLog(t));
+        log(t, "new");
+        t.session.flush();
+        assertFalse(t.last("state").get("full").getAsBoolean());
+        assertEquals(clientLog(t), gameLog(t));
     }
 
     @Test

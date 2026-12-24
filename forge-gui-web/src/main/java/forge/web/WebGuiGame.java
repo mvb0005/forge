@@ -97,7 +97,7 @@ import java.util.regex.Pattern;
  * turns every blocking GUI call into an {@code ask}, and routes client actions to the game controller.
  */
 public final class WebGuiGame extends AbstractGuiGame implements WebGameSession {
-    private static final long FLUSH_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(33);
+    static final long FLUSH_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(33);
     /**
      * Seconds a player has to respond when they hold priority on someone else's turn or with something on the
      * stack; then the server passes for them (0: no timer). Their own turn's priority and the combat steps in
@@ -133,7 +133,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     private JsonObject lastAutopass;
     private PlayerControllerHuman prefsSet;
 
-    private static final ScheduledExecutorService FLUSHER = Executors.newSingleThreadScheduledExecutor(r -> {
+    static final ScheduledExecutorService FLUSHER = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "Web state flush");
         t.setDaemon(true);
         return t;
