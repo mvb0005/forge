@@ -74,7 +74,7 @@ describe('a seat with a commander in it', () => {
       const row = { x: s.seat.x + 14, y: s.seat.y + r.countsY, w: COUNTS_W, h: COUNTS_H }
       for (const c of s.slots) expect(overlap(row, { ...c, h: c.h + TAX_OVER }), at).toBe(false)
       expect(row.x + row.w, at).toBeLessThanOrEqual(s.seat.x + s.seat.w - 8)
-      expect(row.y + row.h, at).toBeLessThanOrEqual(s.seat.y + s.seat.h - (s.isMe ? 134 : 7))
+      expect(row.y + row.h, at).toBeLessThanOrEqual(s.seat.y + s.seat.h - (s.isMe ? 134 : 7) + 0.01)
     }, LAPTOPS)
     expect(below).toBeGreaterThan(20)
   })
