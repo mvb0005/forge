@@ -61,6 +61,10 @@ export const COUNTS_OUT = 9 // the counts may use this much of the gap before th
 /** A short seat on a laptop has its counts in a row of their own along the bottom, under the commander, not beside it. */
 export const countsBelow = (seatW: number, bandH: number) => seatW < SEAT_NARROW && bandH < SEAT_TALL
 
+/** A colour of floating mana: smaller in a laptop's seat. */
+export const MANA_CHIP = { small: { h: 19, gap: 3, sym: 14 }, full: { h: 26, gap: 6, sym: 18 } }
+const manaW = (n: number, small: boolean) => (small ? 20 + 7.5 * `${n}`.length : 33 + 9 * `${n}`.length)
+
 export type SeatFacts = {
   isMe: boolean
   life: number
@@ -69,7 +73,8 @@ export type SeatFacts = {
   marked: boolean // crossed swords beside the life
   pips: number
   banner: string | null
-  pool: boolean // floating mana
+  pool: number[] // floating mana, per colour
+  extra: number // width of the buttons beside the name (take over, the library's revealed top)
   chips: number[] // widths
   counts: number // characters in the row of counts
 }
@@ -86,7 +91,9 @@ export function seatRows(seat: { w: number; h: number }, bodyH: number | undefin
   const below = countsBelow(seat.w, bandH)
   const end = bodyH != null ? seat.h - BUTTONS_H : seat.h - TOP // nothing goes lower
   const countsY = (bodyH != null ? Math.min(bodyH - 7, end) : seat.h - 7) - COUNTS_H
-  const stop = below ? countsY - gap : end
+  const smallMana = seat.w < SEAT_NARROW
+  const mana = smallMana ? MANA_CHIP.small : MANA_CHIP.full
+  const full = seat.w - 24 // the width under the commander
 
   // The life row, widths a little over the widest: what doesn't fit beside the life goes to the name's row.
   const life = (tall ? 42 : 36) + `${f.life}`.length * (tall ? 20 : 16.5) + (f.priority ? 15 : 0)
@@ -97,27 +104,47 @@ export function seatRows(seat: { w: number; h: number }, bodyH: number | undefin
   const pipsUp = used + 8 + f.pips * pipW <= inner
   // In the name's row many pips overlap, and give way to a prediction rather than squeeze the name out.
   const pipLap = f.pips > 3 ? 6 : 0
-  const pipsBy = pipsUp ? 'life' as const : f.pips * (pipW - pipLap) + (long ? 24 + `${f.after}`.length * 10.5 : 0) + NAME_MIN - 6 <= inner ? 'name' as const : null
+  const pipsBy = pipsUp ? 'life' as const : f.extra + f.pips * (pipW - pipLap) + (long ? 24 + `${f.after}`.length * 10.5 : 0) + NAME_MIN - 6 <= inner ? 'name' as const : null
 
   const lifeH = tall ? 34 : 28
   const lines = !f.banner ? 0 : tall ? Math.ceil((f.banner.length * 9.6) / (inner - 31)) : 1
   const lineH = f.isMe ? 18 : COUNTS_H
-  const countsH = below ? 0 : (f.counts * (f.isMe ? 6.9 : 5.8) > inner + COUNTS_OUT ? 2 * lineH + 2 : lineH) + gap
+  const countsFor = (w: number) => (below ? 0 : (f.counts * (f.isMe ? 6.9 : 5.8) > w ? 2 * lineH + 2 : lineH) + gap)
+  const bottom = below ? countsY - gap : end
   // With no height for a banner and a name, the banner, which says the name, takes the name's place.
-  const bannerIsName = lines > 0 && TOP + lines * (tall ? 24 : 19) + gap + lifeH + gap + NAME_H + (countsH && gap + countsH) > stop
+  const bannerIsName = lines > 0 && TOP + lines * (tall ? 24 : 19) + gap + lifeH + gap + NAME_H + countsFor(inner + COUNTS_OUT) + (below ? 0 : gap) > bottom
   const bannerH = lines && !bannerIsName ? lines * (tall ? 24 : 19) + gap : 0
-  const poolH = f.pool ? 26 + gap : 0
   const head = TOP + bannerH + lifeH + gap + NAME_H + gap // where the rows under the name start
+  // Rows that start under the commander have the seat's whole width.
+  const wide = !below && head >= cmdH
+  const avail = wide ? full : inner
+  const countsH = countsFor(wide ? full : inner + COUNTS_OUT)
+  // Floating mana. A short seat on a laptop gives it a row across the seat, over the foot of the commander if it is
+  // that long, just above the counts; with no height for that it takes the name's row.
+  const manaY = countsY - gap - mana.h
+  const poolAt = !f.pool.length ? null : !below ? 'rows' as const : head - gap <= manaY ? 'row' as const : 'name' as const
+  let manaRows = 1
+  let x = 0
+  for (const n of f.pool) {
+    const w = manaW(n, smallMana)
+    if (x && x + mana.gap + w > avail) {
+      manaRows++
+      x = w
+    } else x += (x ? mana.gap : 0) + w
+  }
+  const poolH = poolAt === 'rows' ? manaRows * (mana.h + mana.gap) - mana.gap + gap : 0
+  const poolY = poolAt === 'name' ? head - gap - NAME_H - 1 : manaY
+  const stop = poolAt === 'row' ? manaY - gap : bottom
   const rows = (room: number) => Math.max(0, Math.floor((room + CHIP.gap) / (CHIP.h + CHIP.gap)))
   // Your piles start under the commander where they are too wide to stand beside it, or give way to counts.
   const drop = inner + COUNTS_OUT >= PILES_W ? 0 : Math.max(0, cmdH - head)
   const pileRoom = end - poolH - head - drop - PILES_H
   const piles = f.isMe && tall && (f.chips.length ? rows(pileRoom - gap) >= 1 : pileRoom >= -gap)
   const chipRows = rows(piles ? pileRoom - gap : stop - poolH - head - countsH)
-  const inline = f.chips.length > 0 && chipRows < 1 // no row for chips: they share the name's
-  const chipW = inline ? inner - NAME_MIN - 6 : inner
+  const inline = f.chips.length > 0 && (chipRows < 1 || poolAt === 'name') // no row for chips: they share the name's
+  const chipW = inline ? inner - NAME_MIN - 6 - f.extra : avail
   const fits = fitChips(f.chips, chipW, inline ? 1 : chipRows)
   // Beside the name a chip can get too narrow for its label: then "+n" alone, not a number that doesn't say what it counts.
-  const shown = inline && fits < f.chips.length && chipW - CHIP.more - CHIP.gap < Math.min(f.chips[0], CHIP_MIN) ? 0 : fits
-  return { tall, gap, inner, below, countsY, stop, long, swords, pipsBy, pipLap, bannerIsName, piles, drop, inline, shown, head }
+  const shown = poolAt === 'name' ? 0 : inline && fits < f.chips.length && chipW - CHIP.more - CHIP.gap < Math.min(f.chips[0], CHIP_MIN) ? 0 : fits
+  return { tall, gap, inner, below, countsY, stop, long, swords, pipsBy, pipLap, bannerIsName, piles, drop, inline, shown, head, bottom, wide, poolAt, poolY, smallMana }
 }

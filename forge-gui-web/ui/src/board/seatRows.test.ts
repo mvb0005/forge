@@ -34,7 +34,7 @@ function seats([w, h]: readonly [number, number], players: number, commanders: n
 }
 
 const crowded = (isMe: boolean, banner: string | null = null): SeatFacts => ({
-  isMe, life: 142, after: null, priority: isMe, marked: banner != null, pips: 5, banner, pool: false,
+  isMe, life: 142, after: null, priority: isMe, marked: banner != null, pips: 5, banner, pool: [], extra: 0,
   chips: ['Omnath 19', 'Talrand 14', 'Poison 7', 'Kenrith 6', 'Energy 12', 'Experience 3'].map(chipWidth),
   counts: 'Hand 12 Lib 88 GY 23 Exile 14'.length,
 })
