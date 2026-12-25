@@ -286,7 +286,7 @@ export function seatCommandSlots(seat: Region, n: number, bandH = seat.h): Regio
   if (!n) return []
   const pad = 6
   const gap = 6
-  const innerH = Math.max(32, bandH - 2 * pad - (countsBelow(seat.w, bandH) ? COUNTS_H + TAX_OVER : 0))
+  const innerH = Math.max(32, bandH - 2 * pad - (countsBelow(seat.w, bandH) ? COUNTS_H + TAX_OVER + 3 : 0))
   const each = (Math.min(n * 96, seat.w - (n > 1 ? 130 : 150)) - (n - 1) * gap) / n
   const w = Math.max(26, Math.min(each, innerH / CARD_RATIO))
   const h = w * CARD_RATIO

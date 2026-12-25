@@ -50,6 +50,7 @@ const SEAT_NARROW = 260 // every laptop-sized window: beside a commander there's
 export const COUNTS_H = 15 // the row of counts (hand, library, graveyard, exile)
 export const TAX_OVER = 5 // how far the chip on a commander's lower edge sticks out under it
 const PILES_H = 100 // your hand count and piles, when they show in your seat
+const PILES_W = 150
 const BUTTONS_H = ACT_BUTTONS_H + 12 + 36 + 4 // your buttons at the bottom of your seat, "Pass until…" above them, and a little air
 const TOP = 9 // where the rows start, and what is left under them
 const NAME_H = 17
@@ -107,8 +108,8 @@ export function seatRows(seat: { w: number; h: number }, bodyH: number | undefin
   const poolH = f.pool ? 26 + gap : 0
   const head = TOP + bannerH + lifeH + gap + NAME_H + gap // where the rows under the name start
   const rows = (room: number) => Math.max(0, Math.floor((room + CHIP.gap) / (CHIP.h + CHIP.gap)))
-  // Your piles are wider than the room beside the commander, so they start under it, or give way to counts.
-  const drop = Math.max(0, cmdH - head)
+  // Your piles start under the commander where they are too wide to stand beside it, or give way to counts.
+  const drop = inner + COUNTS_OUT >= PILES_W ? 0 : Math.max(0, cmdH - head)
   const pileRoom = end - poolH - head - drop - PILES_H
   const piles = f.isMe && tall && (f.chips.length ? rows(pileRoom - gap) >= 1 : pileRoom >= -gap)
   const chipRows = rows(piles ? pileRoom - gap : stop - poolH - head - countsH)
