@@ -54,6 +54,7 @@ const BUTTONS_H = ACT_BUTTONS_H + 12 + 36 + 4 // your buttons at the bottom of y
 const TOP = 9 // where the rows start, and what is left under them
 const NAME_H = 17
 const NAME_MIN = 48 // the least of a name left in view beside chips
+export const COUNTS_OUT = 9 // the counts may use this much of the gap before the commander
 
 /** A short seat on a laptop has its counts in a row of their own along the bottom, under the commander, not beside it. */
 export const countsBelow = (seatW: number, bandH: number) => seatW < SEAT_NARROW && bandH < SEAT_TALL
@@ -90,12 +91,18 @@ export function seatRows(seat: { w: number; h: number }, bodyH: number | undefin
   const long = f.after != null && life + 18 + `${f.after}`.length * 10.5 > inner
   const swords = f.marked && f.after == null && life + (tall ? 25 : 21) <= inner
   const used = life + (swords ? (tall ? 25 : 21) : 0) + (f.after != null && !long ? 26 + `${f.after}`.length * 10.5 : 0)
-  const pipsUp = used + 8 + f.pips * (tall ? 17 : 15) <= inner
+  const pipW = tall ? 17 : 15
+  const pipsUp = used + 8 + f.pips * pipW <= inner
+  // In the name's row many pips overlap, and give way to a prediction rather than squeeze the name out.
+  const pipLap = f.pips > 3 ? 6 : 0
+  const pipsBy = pipsUp ? 'life' as const : f.pips * (pipW - pipLap) + (long ? 24 + `${f.after}`.length * 10.5 : 0) + NAME_MIN - 6 <= inner ? 'name' as const : null
 
   const lifeH = tall ? 34 : 28
   const lines = !f.banner ? 0 : tall ? Math.ceil((f.banner.length * 9.6) / (inner - 31)) : 1
+  const lineH = f.isMe ? 18 : COUNTS_H
+  const countsH = below ? 0 : (f.counts * (f.isMe ? 6.9 : 5.8) > inner + COUNTS_OUT ? 2 * lineH + 2 : lineH) + gap
   // With no height for a banner and a name, the banner, which says the name, takes the name's place.
-  const bannerIsName = lines > 0 && TOP + lines * (tall ? 24 : 19) + gap + lifeH + gap + NAME_H > stop
+  const bannerIsName = lines > 0 && TOP + lines * (tall ? 24 : 19) + gap + lifeH + gap + NAME_H + (countsH && gap + countsH) > stop
   const bannerH = lines && !bannerIsName ? lines * (tall ? 24 : 19) + gap : 0
   const poolH = f.pool ? 26 + gap : 0
   const head = TOP + bannerH + lifeH + gap + NAME_H + gap // where the rows under the name start
@@ -104,10 +111,8 @@ export function seatRows(seat: { w: number; h: number }, bodyH: number | undefin
   const drop = Math.max(0, cmdH - head)
   const pileRoom = end - poolH - head - drop - PILES_H
   const piles = f.isMe && tall && (f.chips.length ? rows(pileRoom - gap) >= 1 : pileRoom >= -gap)
-  const lineH = f.isMe ? 18 : COUNTS_H
-  const countsH = below ? 0 : (f.counts * (f.isMe ? 6.9 : 6) > inner ? 2 * lineH + 2 : lineH) + gap
   const chipRows = rows(piles ? pileRoom - gap : stop - poolH - head - countsH)
   const inline = f.chips.length > 0 && chipRows < 1 // no row for chips: they share the name's
   const shown = fitChips(f.chips, inline ? inner - NAME_MIN - 6 : inner, inline ? 1 : chipRows)
-  return { tall, gap, inner, below, countsY, stop, long, swords, pipsUp, bannerIsName, piles, drop, inline, shown, head }
+  return { tall, gap, inner, below, countsY, stop, long, swords, pipsBy, pipLap, bannerIsName, piles, drop, inline, shown, head }
 }

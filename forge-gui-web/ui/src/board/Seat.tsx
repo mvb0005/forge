@@ -18,7 +18,7 @@ import { COMMAND } from '../table/layouts'
 import { useForge, type ForgeState } from '../store'
 import { CardImage } from './CardImage'
 import { CARD_RATIO, pickFromGroup } from './layout'
-import { CHIP, COUNTS_H, POPUP_GAP, chipWidth, placePopup, seatRows } from './seatPlace'
+import { CHIP, COUNTS_H, COUNTS_OUT, POPUP_GAP, chipWidth, placePopup, seatRows } from './seatPlace'
 import { clickCards, useCardLook } from './Tile'
 import { useBoardUi } from './uiStore'
 import { useHolder } from './situation'
@@ -247,7 +247,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, cmdH = 0, turn, bo
   const lifeColor = !underAttack && (mark === 'choose' || mark === 'chosen') ? 'var(--lk-gold)' : 'var(--lk-parchment)'
   const pips = (colors || 'C').split('')
   const banner = attackPick ? `Attack ${local ? 'you' : p.name}` : underAttack ? `Attacking ${local ? 'you' : p.name}` : null
-  const { tall, gap, below, countsY, stop, long, swords, pipsUp, bannerIsName, piles, drop, inline, shown } = seatRows(region, bodyH, cmdW, cmdH, {
+  const { tall, gap, inner, below, countsY, stop, long, swords, pipsBy, pipLap, bannerIsName, piles, drop, inline, shown } = seatRows(region, bodyH, cmdW, cmdH, {
     isMe, life: p.life, after: preview, priority, marked: underAttack || attackPick, pips: pips.length, banner,
     pool: MANA.some((c) => p.mana[c] > 0), chips: facts.map((f) => chipWidth(`${f.label} ${f.n}`)),
     counts: `Hand ${p.handCount} Lib ${p.libraryCount} GY ${p.zones.graveyard.length} Exile ${p.zones.exile.length}`.length + (p.libraryTop != null ? 20 : 0),
@@ -255,7 +255,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, cmdH = 0, turn, bo
   const bannerStyle: CSSProperties = { color: attackPick ? '#2c261c' : 'var(--lk-on-ember)', background: attackPick ? 'var(--lk-gold)' : 'var(--lk-ember)', borderRadius: 3 }
   const pipRow = (
     <span aria-label={`Color identity ${pips.join('')}`} style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 2, flex: 'none' }}>
-      {pips.map((c) => <ManaSymbol key={c} sym={c} size={tall ? 15 : 13} />)}
+      {pips.map((c, i) => <span key={c} style={{ display: 'inline-flex', marginLeft: i && pipsBy === 'name' ? -pipLap : undefined }}><ManaSymbol sym={c} size={tall ? 15 : 13} /></span>)}
     </span>
   )
   const chips = facts.length > 0 && <FactChips facts={facts} shown={shown} inline={inline} prefer={isMe ? 'up' : 'down'} />
@@ -277,7 +277,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, cmdH = 0, turn, bo
       <div style={{ position: 'absolute', left: 10, top: 6, right: cmdW + 6, height: below ? stop - 9 : bodyH != null ? Math.min(bodyH - 16, stop - 9) : region.h - 18, display: 'flex', flexDirection: 'column', gap, minWidth: 0 }}>
         {banner && !bannerIsName && (
           <div className="lk-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: tall ? 14 : 11.5, fontWeight: 700, letterSpacing: '0.09em', textTransform: 'uppercase', ...bannerStyle, lineHeight: tall ? '24px' : '19px', padding: '0 6px', flex: 'none' }}>
-            <AttackGlyph size={tall ? 13 : 11} />
+            {inner >= 118 && <AttackGlyph size={tall ? 13 : 11} />}
             <span style={tall ? undefined : { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{banner}</span>
           </div>
         )}
@@ -297,7 +297,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, cmdH = 0, turn, bo
           </button>
           {preview != null && !long && <LifeAfter life={p.life} after={preview} size={tall ? 17 : 15} />}
           {priority && <span title="Holds priority" style={{ width: 7, height: 7, borderRadius: 99, flex: 'none', background: 'var(--lk-gold)', boxShadow: '0 0 8px var(--lk-gold-soft)', alignSelf: 'center' }} />}
-          {pipsUp && pipRow}
+          {pipsBy === 'life' && pipRow}
         </div>
         <div className="lk-title" title={p.name} style={{ flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontWeight: 700, fontSize: 15, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: inline ? undefined : 'hidden', color: 'var(--lk-parchment)' }}>
           <span style={{ flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...(bannerIsName ? { ...bannerStyle, padding: '0 4px', fontSize: 12.5 } : {}) }}>{bannerIsName ? banner : local ? 'You' : p.name}</span>
@@ -317,7 +317,7 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, cmdH = 0, turn, bo
           )}
           {below && <LibraryTopChip player={p} />}
           {inline && chips}
-          {!pipsUp && !inline && pipRow}
+          {pipsBy === 'name' && !inline && pipRow}
         </div>
         {piles && <div style={{ flex: `1 0 ${Math.max(0, drop - gap)}px` }} />}
         {!below && <SeatZones player={p} isMe={isMe} piles={piles} />}
@@ -620,7 +620,7 @@ function SeatZones({ player: p, isMe, piles, below = false }: { player: PlayerDt
     )
   }
   return (
-    <div style={{ display: 'flex', flexWrap: below ? 'nowrap' : 'wrap', gap: below ? (isMe ? 7 : 6) : isMe ? '2px 8px' : '2px 6px', flex: 'none', fontSize: isMe && !below ? 12 : below ? 11 : 10.5, lineHeight: below ? `${COUNTS_H}px` : undefined, color: 'var(--lk-parchment-dim)', whiteSpace: 'nowrap' }}>
+    <div style={{ display: 'flex', flexWrap: below ? 'nowrap' : 'wrap', marginRight: below ? undefined : -COUNTS_OUT, gap: below ? (isMe ? 7 : 6) : isMe ? '2px 8px' : '2px 6px', flex: 'none', fontSize: isMe && !below ? 12 : below ? 11 : 10.5, lineHeight: below ? `${COUNTS_H}px` : undefined, color: 'var(--lk-parchment-dim)', whiteSpace: 'nowrap' }}>
       <HandCount player={p} />
       <span>Lib <b className="lk-title" style={{ color: 'var(--lk-parchment)' }}>{p.libraryCount}</b></span>
       {!below && <LibraryTopChip player={p} />}
