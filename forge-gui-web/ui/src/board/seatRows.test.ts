@@ -84,9 +84,20 @@ describe('a seat with a commander in it', () => {
       for (const banner of [null, 'Attack Bartholomew the Magnificent']) {
         const r = seatRows(s.seat, s.bodyH, s.cmdW, s.cmdH, crowded(s.isMe, banner))
         expect(r.head - r.gap, at).toBeLessThanOrEqual(r.stop)
-        expect(r.shown, at).toBeGreaterThanOrEqual(1)
+        if (!r.inline) expect(r.shown, at).toBeGreaterThanOrEqual(1)
       }
     })
+  })
+
+  it('shows "+n" alone where a chip beside the name would lose its label', () => {
+    const facts = { ...crowded(false), chips: ['Poison 4', 'Experience 3', 'Mana 7'].map(chipWidth) }
+    const shown = (commanders: number) => {
+      const s = seats([1280, 600], 4, commanders, true).find((x) => !x.isMe)!
+      const r = seatRows(s.seat, s.bodyH, s.cmdW, s.cmdH, facts)
+      return [r.inline, r.shown]
+    }
+    expect(shown(1)).toEqual([true, 1])
+    expect(shown(2)).toEqual([true, 0])
   })
 
   it('draws your piles under the commander or beside it, never behind it', () => {

@@ -54,6 +54,7 @@ const PILES_W = 150
 const BUTTONS_H = ACT_BUTTONS_H + 12 + 36 + 4 // your buttons at the bottom of your seat, "Pass until…" above them, and a little air
 const TOP = 9 // where the rows start, and what is left under them
 const NAME_H = 17
+const CHIP_MIN = 50 // the least of a cut-off chip that still says what it counts
 const NAME_MIN = 48 // the least of a name left in view beside chips
 export const COUNTS_OUT = 9 // the counts may use this much of the gap before the commander
 
@@ -114,6 +115,9 @@ export function seatRows(seat: { w: number; h: number }, bodyH: number | undefin
   const piles = f.isMe && tall && (f.chips.length ? rows(pileRoom - gap) >= 1 : pileRoom >= -gap)
   const chipRows = rows(piles ? pileRoom - gap : stop - poolH - head - countsH)
   const inline = f.chips.length > 0 && chipRows < 1 // no row for chips: they share the name's
-  const shown = fitChips(f.chips, inline ? inner - NAME_MIN - 6 : inner, inline ? 1 : chipRows)
+  const chipW = inline ? inner - NAME_MIN - 6 : inner
+  const fits = fitChips(f.chips, chipW, inline ? 1 : chipRows)
+  // Beside the name a chip can get too narrow for its label: then "+n" alone, not a number that doesn't say what it counts.
+  const shown = inline && fits < f.chips.length && chipW - CHIP.more - CHIP.gap < Math.min(f.chips[0], CHIP_MIN) ? 0 : fits
   return { tall, gap, inner, below, countsY, stop, long, swords, pipsBy, pipLap, bannerIsName, piles, drop, inline, shown, head }
 }
