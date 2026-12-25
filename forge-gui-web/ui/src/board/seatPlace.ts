@@ -1,4 +1,5 @@
 import type { Rect } from '../popover/place'
+import { ACT_BUTTONS_H } from '../table/frame'
 
 // Where a seat's popups go and how many of its chips it has room for: numbers in, numbers out.
 
@@ -40,4 +41,73 @@ export function fitChips(widths: number[], w: number, rows: number) {
     if (used <= rows) return n
   }
   return Math.min(1, widths.length)
+}
+
+// ---- A seat's rows ---------------------------------------------------------------------------
+
+export const SEAT_TALL = 168 // a band this high has the large type, and your piles if they fit
+const SEAT_NARROW = 260 // every laptop-sized window: beside a commander there's no width for a player's counts
+export const COUNTS_H = 15 // the row of counts (hand, library, graveyard, exile)
+export const TAX_OVER = 5 // how far the chip on a commander's lower edge sticks out under it
+const PILES_H = 100 // your hand count and piles, when they show in your seat
+const BUTTONS_H = ACT_BUTTONS_H + 12 + 36 + 4 // your buttons at the bottom of your seat, "Pass until…" above them, and a little air
+const TOP = 9 // where the rows start, and what is left under them
+const NAME_H = 17
+const NAME_MIN = 48 // the least of a name left in view beside chips
+
+/** A short seat on a laptop has its counts in a row of their own along the bottom, under the commander, not beside it. */
+export const countsBelow = (seatW: number, bandH: number) => seatW < SEAT_NARROW && bandH < SEAT_TALL
+
+export type SeatFacts = {
+  isMe: boolean
+  life: number
+  after: number | null // the life combat would leave
+  priority: boolean
+  marked: boolean // crossed swords beside the life
+  pips: number
+  banner: string | null
+  pool: boolean // floating mana
+  chips: number[] // widths
+  counts: number // characters in the row of counts
+}
+
+/**
+ * What a seat's rows look like in the room it has: `cmdW` px at its right edge are the commanders', whose cards and
+ * chips end at `cmdH` from the top. `bodyH` is the band's height when the seat (yours) runs on down to the buttons.
+ */
+export function seatRows(seat: { w: number; h: number }, bodyH: number | undefined, cmdW: number, cmdH: number, f: SeatFacts) {
+  const bandH = bodyH ?? seat.h
+  const tall = bandH >= SEAT_TALL
+  const gap = tall ? 4 : 2
+  const inner = seat.w - 8 - 10 - 6 - cmdW
+  const below = countsBelow(seat.w, bandH)
+  const end = bodyH != null ? seat.h - BUTTONS_H : seat.h - TOP // nothing goes lower
+  const countsY = (bodyH != null ? Math.min(bodyH - 7, end) : seat.h - 7) - COUNTS_H
+  const stop = below ? countsY - gap : end
+
+  // The life row, widths a little over the widest: what doesn't fit beside the life goes to the name's row.
+  const life = (tall ? 42 : 36) + `${f.life}`.length * (tall ? 20 : 16.5) + (f.priority ? 15 : 0)
+  const long = f.after != null && life + 18 + `${f.after}`.length * 10.5 > inner
+  const swords = f.marked && f.after == null && life + (tall ? 25 : 21) <= inner
+  const used = life + (swords ? (tall ? 25 : 21) : 0) + (f.after != null && !long ? 26 + `${f.after}`.length * 10.5 : 0)
+  const pipsUp = used + 8 + f.pips * (tall ? 17 : 15) <= inner
+
+  const lifeH = tall ? 34 : 28
+  const lines = !f.banner ? 0 : tall ? Math.ceil((f.banner.length * 9.6) / (inner - 31)) : 1
+  // With no height for a banner and a name, the banner, which says the name, takes the name's place.
+  const bannerIsName = lines > 0 && TOP + lines * (tall ? 24 : 19) + gap + lifeH + gap + NAME_H > stop
+  const bannerH = lines && !bannerIsName ? lines * (tall ? 24 : 19) + gap : 0
+  const poolH = f.pool ? 26 + gap : 0
+  const head = TOP + bannerH + lifeH + gap + NAME_H + gap // where the rows under the name start
+  const rows = (room: number) => Math.max(0, Math.floor((room + CHIP.gap) / (CHIP.h + CHIP.gap)))
+  // Your piles are wider than the room beside the commander, so they start under it, or give way to counts.
+  const drop = Math.max(0, cmdH - head)
+  const pileRoom = end - poolH - head - drop - PILES_H
+  const piles = f.isMe && tall && (f.chips.length ? rows(pileRoom - gap) >= 1 : pileRoom >= -gap)
+  const lineH = f.isMe ? 18 : COUNTS_H
+  const countsH = below ? 0 : (f.counts * (f.isMe ? 6.9 : 6) > inner ? 2 * lineH + 2 : lineH) + gap
+  const chipRows = rows(piles ? pileRoom - gap : stop - poolH - head - countsH)
+  const inline = f.chips.length > 0 && chipRows < 1 // no row for chips: they share the name's
+  const shown = fitChips(f.chips, inline ? inner - NAME_MIN - 6 : inner, inline ? 1 : chipRows)
+  return { tall, gap, inner, below, countsY, stop, long, swords, pipsUp, bannerIsName, piles, drop, inline, shown, head }
 }

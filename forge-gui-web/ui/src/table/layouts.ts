@@ -2,6 +2,7 @@ import { orderedHand } from '../board/handOrder'
 import { CARD_RATIO, buildGroups, combatRoles, type Group } from '../board/layout'
 import { layoutTable, PAD, type SideLayout } from '../board/fieldLayout'
 import { isShelfCard, shelfWidth, trayGroups } from '../board/lands'
+import { COUNTS_H, TAX_OVER, countsBelow } from '../board/seatPlace'
 import type { CardDto, PhaseName, PlayerDto } from '../protocol'
 import type { LayoutFn, LayoutInput, LayoutResult, Placement, Region, TableMode } from './contract'
 import { STACK, tableFrame, type Frame } from './frame'
@@ -277,19 +278,22 @@ function engage(
   return used
 }
 
-/** Commander cards inside a seat: stacked at its outer edge. `bandH` is the shortest seat, so every card is the same size and lines up. */
-function seatCommandSlots(seat: Region, n: number, bandH = seat.h): Region[] {
+/**
+ * Commander cards inside a seat: at its outer edge, partners side by side. `bandH` is the shortest seat, so every card
+ * is the same size and lines up. They leave the seat the width of its life total, and a short one its row of counts.
+ */
+export function seatCommandSlots(seat: Region, n: number, bandH = seat.h): Region[] {
   if (!n) return []
   const pad = 6
-  const innerH = Math.max(32, bandH - 2 * pad)
-  const w = Math.max(26, Math.min(96, seat.w * 0.46, innerH / CARD_RATIO))
+  const gap = 6
+  const innerH = Math.max(32, bandH - 2 * pad - (countsBelow(seat.w, bandH) ? COUNTS_H + TAX_OVER : 0))
+  const each = (Math.min(n * 96, seat.w - (n > 1 ? 130 : 150)) - (n - 1) * gap) / n
+  const w = Math.max(26, Math.min(each, innerH / CARD_RATIO))
   const h = w * CARD_RATIO
-  const step = n > 1 ? Math.min(h * 0.34, Math.max(0, (innerH - h) / (n - 1))) : 0
-  const stackH = h + (n - 1) * step
-  const x = seat.x + seat.w - pad - w
-  // A tall seat keeps the card up top, clear of the zone piles along the bottom.
-  const y0 = seat.h > stackH + 72 ? seat.y + pad : seat.y + Math.max(pad, (seat.h - stackH) / 2)
-  return Array.from({ length: n }, (_, i) => ({ x, y: y0 + i * step, w, h }))
+  const x = seat.x + seat.w - pad - n * w - (n - 1) * gap
+  // A tall seat keeps the cards up top, clear of the zone piles along the bottom; so does one with its counts there.
+  const y = seat.y + (seat.h > h + 72 || countsBelow(seat.w, seat.h) ? pad : Math.max(pad, (seat.h - h) / 2))
+  return Array.from({ length: n }, (_, i) => ({ x: x + i * (w + gap), y, w, h }))
 }
 
 function placeBands(

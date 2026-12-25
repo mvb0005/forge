@@ -14,12 +14,11 @@ import type { Rect } from '../popover/place'
 import { usePeek } from '../popover/usePeek'
 import type { CardDto, ManaColor, PlayerDto, ZoneName } from '../protocol'
 import type { Region } from '../table/contract'
-import { ACT_BUTTONS_H } from '../table/frame'
 import { COMMAND } from '../table/layouts'
 import { useForge, type ForgeState } from '../store'
 import { CardImage } from './CardImage'
 import { CARD_RATIO, pickFromGroup } from './layout'
-import { CHIP, POPUP_GAP, chipWidth, fitChips, placePopup } from './seatPlace'
+import { CHIP, COUNTS_H, POPUP_GAP, chipWidth, placePopup, seatRows } from './seatPlace'
 import { clickCards, useCardLook } from './Tile'
 import { useBoardUi } from './uiStore'
 import { useHolder } from './situation'
@@ -213,9 +212,6 @@ export function SeatPlate({ player: p, isMe, compact = false }: { player: Player
   )
 }
 
-const BUTTONS_H = ACT_BUTTONS_H + 12 + 36 + 4 // your buttons at the bottom of your seat, "Pass until…" above them, and a little air
-const PILES_H = 104 // your hand count and piles, when they show in your seat
-
 const NO_HITS: CommanderHit[] = []
 
 /**
@@ -224,7 +220,7 @@ const NO_HITS: CommanderHit[] = []
  * layer draws the commanders there). Its edge is their colour identity; the active player's is lit, and an
  * attacked player's turns ember.
  */
-export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { player: PlayerDto; isMe: boolean; region: Region; cmdW: number; turn: number; bodyH?: number }) {
+export function PlayerBorder({ player: p, isMe, region, cmdW, cmdH = 0, turn, bodyH }: { player: PlayerDto; isMe: boolean; region: Region; cmdW: number; cmdH?: number; turn: number; bodyH?: number }) {
   const mark = usePlayerMark(p.id)
   const choosable = useChoosable(p.id)
   const active = useForge((s) => s.game?.activePlayerId === p.id)
@@ -249,20 +245,20 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
   const underAttack = attacked || (mark === 'chosen' && declaring)
   const edge = choosable ? 'var(--lk-gold)' : underAttack ? 'var(--lk-ember)' : mark === 'chosen' ? 'var(--lk-chosen)' : active ? 'var(--lk-parchment)' : 'var(--lk-metal-line)'
   const lifeColor = !underAttack && (mark === 'choose' || mark === 'chosen') ? 'var(--lk-gold)' : 'var(--lk-parchment)'
-  const tall = (bodyH ?? region.h) >= 168
   const pips = (colors || 'C').split('')
-  const inner = region.w - 8 - 10 - 6 - cmdW
-  // Beside a commander the two numbers can be too wide and run under the card: then the prediction goes on the name's line.
-  const long = (tall ? 70 : 60) + `${p.life}`.length * (tall ? 20 : 17) + `${preview}`.length * 10.5 > inner
   const banner = attackPick ? `Attack ${local ? 'you' : p.name}` : underAttack ? `Attacking ${local ? 'you' : p.name}` : null
-  // Rows of chips there is room for under the seat's other rows (heights as drawn). Yours may use what's left above
-  // the buttons, and your piles give way to counts when they would leave no room.
-  const gap = tall ? 4 : 2
-  const bannerH = banner ? Math.ceil((banner.length * (tall ? 9.6 : 8)) / (inner - 12 - (tall ? 19 : 17))) * (tall ? 24 : 19) + gap : 0
-  const poolH = MANA.some((c) => p.mana[c] > 0) ? 26 + gap : 0
-  const room = region.h - 9 - (bodyH != null ? BUTTONS_H : 9) - bannerH - poolH - (tall ? 34 : 28) - 17 - 3 * gap
-  const chipRows = (zonesH: number) => Math.floor((room - zonesH + CHIP.gap) / (CHIP.h + CHIP.gap))
-  const piles = isMe && tall && (!facts.length || chipRows(PILES_H) >= 1)
+  const { tall, gap, below, countsY, stop, long, swords, pipsUp, bannerIsName, piles, drop, inline, shown } = seatRows(region, bodyH, cmdW, cmdH, {
+    isMe, life: p.life, after: preview, priority, marked: underAttack || attackPick, pips: pips.length, banner,
+    pool: MANA.some((c) => p.mana[c] > 0), chips: facts.map((f) => chipWidth(`${f.label} ${f.n}`)),
+    counts: `Hand ${p.handCount} Lib ${p.libraryCount} GY ${p.zones.graveyard.length} Exile ${p.zones.exile.length}`.length + (p.libraryTop != null ? 20 : 0),
+  })
+  const bannerStyle: CSSProperties = { color: attackPick ? '#2c261c' : 'var(--lk-on-ember)', background: attackPick ? 'var(--lk-gold)' : 'var(--lk-ember)', borderRadius: 3 }
+  const pipRow = (
+    <span aria-label={`Color identity ${pips.join('')}`} style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 2, flex: 'none' }}>
+      {pips.map((c) => <ManaSymbol key={c} sym={c} size={tall ? 15 : 13} />)}
+    </span>
+  )
+  const chips = facts.length > 0 && <FactChips facts={facts} shown={shown} inline={inline} prefer={isMe ? 'up' : 'down'} />
   return (
     <div
       onClick={(e) => {
@@ -278,11 +274,11 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
         opacity: p.hasLost ? 0.5 : 1, cursor: 'pointer', overflow: 'visible',
       }}>
       {choosable && !attackPick && <ChooseRing radius={6} />}
-      <div style={{ position: 'absolute', left: 10, top: 6, right: cmdW + 6, ...(bodyH != null ? { height: Math.max(48, bodyH - 16) } : { bottom: 6 }), display: 'flex', flexDirection: 'column', gap, minWidth: 0 }}>
-        {banner && (
-          <div className="lk-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: tall ? 14 : 11.5, fontWeight: 700, letterSpacing: '0.09em', textTransform: 'uppercase', color: attackPick ? '#2c261c' : 'var(--lk-on-ember)', background: attackPick ? 'var(--lk-gold)' : 'var(--lk-ember)', borderRadius: 3, lineHeight: tall ? '24px' : '19px', padding: '0 6px' }}>
+      <div style={{ position: 'absolute', left: 10, top: 6, right: cmdW + 6, height: below ? stop - 9 : bodyH != null ? Math.min(bodyH - 16, stop - 9) : region.h - 18, display: 'flex', flexDirection: 'column', gap, minWidth: 0 }}>
+        {banner && !bannerIsName && (
+          <div className="lk-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: tall ? 14 : 11.5, fontWeight: 700, letterSpacing: '0.09em', textTransform: 'uppercase', ...bannerStyle, lineHeight: tall ? '24px' : '19px', padding: '0 6px', flex: 'none' }}>
             <AttackGlyph size={tall ? 13 : 11} />
-            <span>{banner}</span>
+            <span style={tall ? undefined : { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{banner}</span>
           </div>
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
@@ -296,17 +292,15 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
             className="lk-title"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 5, border: 0, padding: 0, background: 'none', cursor: 'pointer', filter: mark ? MARK_SHADOW[mark] : undefined, flex: 'none', fontWeight: 700, fontSize: tall ? 34 : 28, lineHeight: 0.95, fontVariantNumeric: 'tabular-nums', color: lifeColor }}
           >
-            {(underAttack || attackPick) && preview == null && <AttackGlyph size={tall ? 20 : 16} color={underAttack ? 'var(--lk-ember)' : undefined} />}
+            {swords && <AttackGlyph size={tall ? 20 : 16} color={underAttack ? 'var(--lk-ember)' : undefined} />}
             <span>{p.life}</span>
           </button>
           {preview != null && !long && <LifeAfter life={p.life} after={preview} size={tall ? 17 : 15} />}
           {priority && <span title="Holds priority" style={{ width: 7, height: 7, borderRadius: 99, flex: 'none', background: 'var(--lk-gold)', boxShadow: '0 0 8px var(--lk-gold-soft)', alignSelf: 'center' }} />}
-          <span aria-label={`Color identity ${pips.join('')}`} style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 2, flex: 'none' }}>
-            {pips.map((c) => <ManaSymbol key={c} sym={c} size={tall ? 15 : 13} />)}
-          </span>
+          {pipsUp && pipRow}
         </div>
-        <div className="lk-title" title={p.name} style={{ flex: bodyH != null ? 'none' : undefined, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontWeight: 700, fontSize: 15, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--lk-parchment)' }}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{local ? 'You' : p.name}</span>
+        <div className="lk-title" title={p.name} style={{ flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontWeight: 700, fontSize: 15, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: inline ? undefined : 'hidden', color: 'var(--lk-parchment)' }}>
+          <span style={{ flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...(bannerIsName ? { ...bannerStyle, padding: '0 4px', fontSize: 12.5 } : {}) }}>{bannerIsName ? banner : local ? 'You' : p.name}</span>
           {preview != null && long && <LifeAfter life={p.life} after={preview} size={15} />}
           {spectating && !replaying && p.isAI && !p.hasLost && (
             <button
@@ -321,25 +315,32 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, turn, bodyH }: { p
               Take over
             </button>
           )}
+          {below && <LibraryTopChip player={p} />}
+          {inline && chips}
+          {!pipsUp && !inline && pipRow}
         </div>
-        <SeatZones player={p} isMe={isMe} piles={piles} />
-        {facts.length > 0 && (
-          <FactChips facts={facts} shown={fitChips(facts.map((f) => chipWidth(`${f.label} ${f.n}`)), inner, chipRows(piles ? PILES_H : isMe ? 19 : 15))} prefer={isMe ? 'up' : 'down'} />
-        )}
+        {piles && <div style={{ flex: `1 0 ${Math.max(0, drop - gap)}px` }} />}
+        {!below && <SeatZones player={p} isMe={isMe} piles={piles} />}
+        {!inline && chips}
         <Pool player={p} isMe={isMe} />
       </div>
+      {below && (
+        <div style={{ position: 'absolute', left: 10, right: 6, top: countsY - 3, height: COUNTS_H }}>
+          <SeatZones player={p} isMe={isMe} piles={false} below />
+        </div>
+      )}
     </div>
   )
 }
 
 /** The seat's chips: the first `shown`, then "+n", which lists them all. */
-function FactChips({ facts, shown, prefer }: { facts: Fact[]; shown: number; prefer: 'up' | 'down' }) {
+function FactChips({ facts, shown, inline, prefer }: { facts: Fact[]; shown: number; inline: boolean; prefer: 'up' | 'down' }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const rest = facts.slice(shown)
   const small: CSSProperties = { ...chip, fontSize: 11.5, lineHeight: `${CHIP.h}px`, padding: `0 ${CHIP.pad}px` }
   return (
-    <div ref={root} style={{ display: 'flex', flexWrap: 'wrap', gap: CHIP.gap, flex: 'none' }}>
+    <div ref={root} style={{ display: 'flex', flexWrap: inline ? 'nowrap' : 'wrap', gap: CHIP.gap, flex: inline ? '0 1 auto' : 'none', maxWidth: inline ? 'calc(100% - 54px)' : undefined, fontWeight: 400 }}>
       {facts.slice(0, shown).map((f) => (
         <span key={f.key} title={f.title} style={{ ...small, boxSizing: 'border-box', maxWidth: rest.length ? `calc(100% - ${CHIP.more + CHIP.gap}px)` : '100%', color: f.danger ? 'var(--lk-ember-light)' : undefined }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.label}</span> <span style={{ flex: 'none' }}>{f.n}</span>
@@ -456,7 +457,9 @@ function CommandSlot({ id, owner, tax, casts, mine, r, inBorder }: { id: number;
   if (!card) return null
   const home = card.zone === 'command'
   const status = home ? (casts === 0 ? 'Not cast' : 'Command zone') : ZONE_SHORT[card.zone] ?? card.zone
+  const small = inBorder && r.w < 80
   return (
+    <>
     <div style={{ position: 'absolute', left: r.x, top: r.y, width: r.w, height: r.h + (inBorder ? 0 : COMMAND.chipH), zIndex: 8, pointerEvents: 'none' }}>
       <div style={{ position: 'absolute', left: 0, top: 0, width: r.w, height: r.h, borderRadius: 7, background: 'rgb(10 8 6 / .45)', boxShadow: 'inset 0 0 0 1.5px var(--lk-metal-line)' }} />
       {!home && (
@@ -467,18 +470,21 @@ function CommandSlot({ id, owner, tax, casts, mine, r, inBorder }: { id: number;
           <CardFrame card={card} width={r.w} mini />
         </div>
       )}
+    </div>
+    {/* Over the card layer (z 10), which draws the commander here, and under the buttons (22). */}
+    <div style={{ position: 'absolute', left: r.x, top: r.y, width: r.w, height: 0, zIndex: 11, pointerEvents: 'none' }}>
       <span
         className="lk-title"
         title={`${status}. Commander tax: {2} more for each earlier cast from the command zone`}
         style={{
           position: 'absolute', left: '50%', top: inBorder ? r.h - 10 : r.h + 3, transform: 'translateX(-50%)', ...chip, display: 'flex', flexDirection: inBorder ? 'row' : 'column', alignItems: 'center',
-          gap: inBorder ? 5 : undefined, padding: inBorder ? '0 6px' : '1px 8px', whiteSpace: 'nowrap', fontSize: inBorder ? 10 : 11, lineHeight: '14px', zIndex: inBorder ? 6000 : 1,
+          gap: inBorder ? 5 : undefined, padding: small ? '0 5px' : inBorder ? '0 6px' : '1px 8px', whiteSpace: 'nowrap', fontSize: inBorder ? 10 : 11, lineHeight: '14px', 
           color: castable ? 'var(--lk-frost)' : home ? 'var(--lk-parchment)' : 'var(--lk-parchment-dim)',
           boxShadow: castable ? '0 0 0 1.5px var(--lk-frost), 0 0 10px var(--lk-frost-soft)' : home ? '0 0 0 1.5px var(--lk-brass)' : chip.boxShadow,
         }}
       >
         {inBorder ? (
-          <>{home && <CommandGlyph size={10} />}<span style={{ fontWeight: 700 }}>{home ? `Tax ${tax}` : status}</span></>
+          <>{home && !small && <CommandGlyph size={10} />}<span style={{ fontWeight: 700 }}>{home ? `Tax ${tax}` : small ? ZONE_TINY[card.zone] ?? status : status}</span></>
         ) : (
           <>
             <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontWeight: 700 }}>{home && <CommandGlyph size={11} />}{who}</span>
@@ -487,9 +493,12 @@ function CommandSlot({ id, owner, tax, casts, mine, r, inBorder }: { id: number;
         )}
       </span>
     </div>
+    </>
   )
 }
 
+// The same where the card is too narrow for that, in the words the seat's own counts use.
+const ZONE_TINY: Partial<Record<ZoneName, string>> = { battlefield: 'In play', stack: 'Cast', graveyard: 'In GY', exile: 'Exiled', hand: 'In hand', library: 'In lib' }
 const ZONE_SHORT: Partial<Record<ZoneName, string>> = { battlefield: 'On battlefield', stack: 'Being cast', graveyard: 'In graveyard', exile: 'In exile', hand: 'In hand', library: 'In library' }
 
 /** A zone's cards as the piles show them: the command zone leaves out commanders, which have their own slot or chip. */
@@ -597,10 +606,10 @@ export function Piles({ player: p }: { player: PlayerDto }) {
 const NO_IDS: number[] = []
 
 /** Library, graveyard and exile inside the seat. Yours are piles when the band is tall; everyone else gets counts. */
-function SeatZones({ player: p, isMe, piles }: { player: PlayerDto; isMe: boolean; piles: boolean }) {
+function SeatZones({ player: p, isMe, piles, below = false }: { player: PlayerDto; isMe: boolean; piles: boolean; below?: boolean }) {
   if (piles) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 'auto' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 'none' }}>
         <HandCount player={p} style={{ fontSize: 12, color: 'var(--lk-parchment-dim)' }} />
         <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
           <LibraryPile player={p} mini />
@@ -611,10 +620,10 @@ function SeatZones({ player: p, isMe, piles }: { player: PlayerDto; isMe: boolea
     )
   }
   return (
-    <div style={{ display: 'flex', gap: isMe ? 8 : 6, fontSize: isMe ? 12 : 10.5, color: 'var(--lk-parchment-dim)', whiteSpace: 'nowrap' }}>
+    <div style={{ display: 'flex', flexWrap: below ? 'nowrap' : 'wrap', gap: below ? (isMe ? 7 : 6) : isMe ? '2px 8px' : '2px 6px', flex: 'none', fontSize: isMe && !below ? 12 : below ? 11 : 10.5, lineHeight: below ? `${COUNTS_H}px` : undefined, color: 'var(--lk-parchment-dim)', whiteSpace: 'nowrap' }}>
       <HandCount player={p} />
       <span>Lib <b className="lk-title" style={{ color: 'var(--lk-parchment)' }}>{p.libraryCount}</b></span>
-      <LibraryTopChip player={p} />
+      {!below && <LibraryTopChip player={p} />}
       <ZoneLink player={p} zone="graveyard" zero />
       <ZoneLink player={p} zone="exile" zero />
     </div>

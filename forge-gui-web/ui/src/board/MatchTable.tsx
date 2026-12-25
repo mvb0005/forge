@@ -15,6 +15,7 @@ import { RevealFlyout } from './RevealFlyout'
 import { Scoreboard } from './Scoreboard'
 import { SidePanel } from './Preview'
 import { CommandSlots, Piles, PlayerBorder, Ribbon, SeatPlate, StripSeat, useSeatColors } from './Seat'
+import { TAX_OVER } from './seatPlace'
 import { useBoardUi } from './uiStore'
 import { useSize } from './useSize'
 import './board.css'
@@ -55,12 +56,13 @@ function ColumnSeat({ playerId, seat, ribbon, turn, isMe, regions }: { playerId:
   const slot = player.commanders?.length ? regions[`command:${player.commanders[0].cardId}`] : undefined
   const inside = !!slot && slot.x + slot.w > seat.x && slot.x < seat.x + seat.w
   const cmdW = inside && slot ? seat.x + seat.w - slot.x : 0
+  const cmdH = inside && slot ? slot.y + slot.h + TAX_OVER - seat.y : 0
   const bandH = regions[`half:${playerId}`]?.h
   // Your seat runs to the bottom of the screen. The profile stays with the band; the buttons fill the rest.
   const bodyH = isMe && bandH != null && seat.h > bandH + 24 ? bandH : undefined
   return (
     <>
-      <PlayerBorder player={player} isMe={isMe} region={seat} cmdW={cmdW} turn={turn} bodyH={bodyH} />
+      <PlayerBorder player={player} isMe={isMe} region={seat} cmdW={cmdW} cmdH={cmdH} turn={turn} bodyH={bodyH} />
       <Ribbon player={player} isMe={isMe} compact style={{ ...at(ribbon), display: 'flex', justifyContent: 'center', alignItems: isMe ? 'flex-end' : 'flex-start', zIndex: 4, overflow: 'visible' }} />
     </>
   )
