@@ -4,7 +4,7 @@ import type { Region } from '../table/contract'
 import { LAYOUTS, tableMode } from '../table/layouts'
 import { FIXTURES } from './fixtures'
 import { CARD_RATIO } from './layout'
-import { COUNTS_H, COUNTS_OUT, TAX_OVER, chipWidth, countsBelow, seatRows, type SeatFacts } from './seatPlace'
+import { COUNTS_H, COUNTS_OUT, MANA_CHIP, TAX_OVER, chipWidth, countsBelow, seatRows, type SeatFacts } from './seatPlace'
 
 // A commander sits in its player's seat. On a laptop the seat is at its narrowest, and the card used to cover the
 // player's counts, colours and life. jsdom has no layout, so this checks the rows' own arithmetic against the slots
@@ -42,7 +42,7 @@ const COUNTS_W = 178 // that line at the seat's size, in one row
 const LIFE_W = { tall: 42 + 3 * 20, short: 36 + 3 * 16.5 } // the face and three digits
 
 const each = (f: (at: string, s: ReturnType<typeof seats>[number]) => void, views: readonly (readonly [number, number])[] = VIEWS) => {
-  for (const v of views) for (const players of [2, 4]) for (const n of [1, 2]) for (const fight of [false, true])
+  for (const v of views) for (const players of [2, 3, 4]) for (const n of [1, 2]) for (const fight of [false, true])
     for (const s of seats(v, players, n, fight)) f(`${v.join('x')}, ${players} players, ${n} commander${n > 1 ? 's' : ''}${fight ? ', combat' : ''}, ${s.isMe ? 'you' : 'opponent'}`, s)
 }
 
@@ -98,6 +98,33 @@ describe('a seat with a commander in it', () => {
     }
     expect(shown(1)).toEqual([true, 1])
     expect(shown(2)).toEqual([true, 0])
+  })
+
+  it('keeps floating mana above the counts and the buttons, at every number of colours', () => {
+    const at600 = new Set<unknown>()
+    each((at, s) => {
+      for (let n = 1; n <= 6; n++) {
+        const pool = Array.from({ length: n }, () => 2)
+        const r = seatRows(s.seat, s.bodyH, s.cmdW, s.cmdH, { ...crowded(s.isMe), pool })
+        expect(r.poolAt, at).not.toBeNull()
+        if (r.poolAt === 'rows') continue // in the column, where it wraps
+        if (at.startsWith('1280x600')) at600.add(r.poolAt)
+        expect(r.poolY + MANA_CHIP.small.h, at).toBeLessThanOrEqual(r.countsY)
+        expect(r.poolY, `${at}: under the life total`).toBeGreaterThanOrEqual(9 + 28)
+        if (r.poolAt === 'row') expect(r.poolY, `${at}: under the name`).toBeGreaterThanOrEqual(r.head - r.gap)
+        expect(n * 27.5 + (n - 1) * MANA_CHIP.small.gap, at).toBeLessThanOrEqual(s.seat.w - 24)
+      }
+    }, LAPTOPS)
+    expect([...at600]).toContain('name')
+  })
+
+  it('gives up the colours, then the chips, for a button beside the name', () => {
+    const s = seats([1280, 720], 4, 2, false).find((x) => !x.isMe)!
+    const r = (extra: number) => seatRows(s.seat, s.bodyH, s.cmdW, s.cmdH, { ...crowded(false), extra })
+    expect(r(0).pipsBy).toBe('name')
+    expect(r(46).pipsBy).toBeNull()
+    const short = seats([1366, 650], 4, 2, false).find((x) => !x.isMe && x.seat.h < 100)!
+    expect(seatRows(short.seat, short.bodyH, short.cmdW, short.cmdH, { ...crowded(false), extra: 46 })).toMatchObject({ inline: true, shown: 0 })
   })
 
   it('draws your piles under the commander or beside it, never behind it', () => {

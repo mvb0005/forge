@@ -91,8 +91,6 @@ export function seatRows(seat: { w: number; h: number }, bodyH: number | undefin
   const below = countsBelow(seat.w, bandH)
   const end = bodyH != null ? seat.h - BUTTONS_H : seat.h - TOP // nothing goes lower
   const countsY = (bodyH != null ? Math.min(bodyH - 7, end) : seat.h - 7) - COUNTS_H
-  const smallMana = seat.w < SEAT_NARROW
-  const mana = smallMana ? MANA_CHIP.small : MANA_CHIP.full
   const full = seat.w - 24 // the width under the commander
 
   // The life row, widths a little over the widest: what doesn't fit beside the life goes to the name's row.
@@ -109,7 +107,7 @@ export function seatRows(seat: { w: number; h: number }, bodyH: number | undefin
   const lifeH = tall ? 34 : 28
   const lines = !f.banner ? 0 : tall ? Math.ceil((f.banner.length * 9.6) / (inner - 31)) : 1
   const lineH = f.isMe ? 18 : COUNTS_H
-  const countsFor = (w: number) => (below ? 0 : (f.counts * (f.isMe ? 6.9 : 5.8) > w ? 2 * lineH + 2 : lineH) + gap)
+  const countsFor = (w: number) => (below ? 0 : Math.ceil((f.counts * (f.isMe ? 6.9 : 5.8)) / w) * (lineH + 2) - 2 + gap)
   const bottom = below ? countsY - gap : end
   // With no height for a banner and a name, the banner, which says the name, takes the name's place.
   const bannerIsName = lines > 0 && TOP + lines * (tall ? 24 : 19) + gap + lifeH + gap + NAME_H + countsFor(inner + COUNTS_OUT) + (below ? 0 : gap) > bottom
@@ -119,9 +117,12 @@ export function seatRows(seat: { w: number; h: number }, bodyH: number | undefin
   const wide = !below && head >= cmdH
   const avail = wide ? full : inner
   const countsH = countsFor(wide ? full : inner + COUNTS_OUT)
+  const oneRow = f.pool.reduce((n, m) => n + manaW(m, false) + MANA_CHIP.full.gap, -MANA_CHIP.full.gap) <= avail
+  const smallMana = seat.w < SEAT_NARROW || !oneRow
+  const mana = smallMana ? MANA_CHIP.small : MANA_CHIP.full
+  const manaY = countsY - gap - mana.h
   // Floating mana. A short seat on a laptop gives it a row across the seat, over the foot of the commander if it is
   // that long, just above the counts; with no height for that it takes the name's row.
-  const manaY = countsY - gap - mana.h
   const poolAt = !f.pool.length ? null : !below ? 'rows' as const : head - gap <= manaY ? 'row' as const : 'name' as const
   let manaRows = 1
   let x = 0
@@ -145,6 +146,6 @@ export function seatRows(seat: { w: number; h: number }, bodyH: number | undefin
   const chipW = inline ? inner - NAME_MIN - 6 - f.extra : avail
   const fits = fitChips(f.chips, chipW, inline ? 1 : chipRows)
   // Beside the name a chip can get too narrow for its label: then "+n" alone, not a number that doesn't say what it counts.
-  const shown = poolAt === 'name' ? 0 : inline && fits < f.chips.length && chipW - CHIP.more - CHIP.gap < Math.min(f.chips[0], CHIP_MIN) ? 0 : fits
+  const shown = poolAt === 'name' ? 0 : inline && f.chips.reduce((n, w) => n + w + CHIP.gap, -CHIP.gap) > chipW && chipW - CHIP.more - CHIP.gap < Math.min(f.chips[0], CHIP_MIN) ? 0 : fits
   return { tall, gap, inner, below, countsY, stop, long, swords, pipsBy, pipLap, bannerIsName, piles, drop, inline, shown, head, bottom, wide, poolAt, poolY, smallMana }
 }
