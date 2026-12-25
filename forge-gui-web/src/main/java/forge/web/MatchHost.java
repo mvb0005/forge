@@ -114,6 +114,10 @@ public final class MatchHost {
     private CardStatLog cardStats = new CardStatLog();
     private boolean ending;
     private boolean abandoning;
+    /** The game thread died with the game not over: it has no outcome. */
+    private boolean broken;
+    /** When this match was asked to end, or its game was first seen over or dead. Null while it plays. */
+    private Instant closingSince;
     /** When a human was last at the table, or the match started. */
     private Instant lastSeen;
     private Instant finishedAt;
@@ -122,6 +126,100 @@ public final class MatchHost {
         this.repoRoot = repoRoot;
         this.results = results;
         Decks.warmUp();
+        ScheduledExecutorService watch = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "Match watch");
+            t.setDaemon(true);
+            return t;
+        });
+        watch.scheduleWithFixedDelay(() -> {
+            try {
+                closeStuck(CLOSE_WITHIN);
+            } catch (RuntimeException e) {
+                e.printStackTrace(); // an exception would stop the watch
+            }
+        }, 5, 5, TimeUnit.SECONDS);
+    }
+
+    /** How long a match may take from its end (asked for, or the game over) to its result. */
+    private static final Duration CLOSE_WITHIN = Duration.ofSeconds(30);
+
+    /**
+     * A match normally ends on its game thread. When that one is stuck or dead the match would play on forever, its
+     * table never freed: this closes a match that should have ended {@code within} ago without it.
+     */
+    void closeStuck(Duration within) {
+        HostedMatch match = match();
+        // read outside the lock: ending a game holds the game's own lock while its events come here
+        boolean over = gameOver(match);
+        String id;
+        synchronized (lock) {
+            if (state != State.PLAYING || currentMatch != match) {
+                return;
+            }
+            Instant now = Instant.now();
+            if (closingSince == null && over) {
+                closingSince = now;
+            }
+            if (closingSince == null || now.isBefore(closingSince.plus(within))) {
+                return;
+            }
+            id = matchId;
+        }
+        System.err.println("Match " + id + " should have ended " + within.toSeconds() + " s ago; closing it without its game thread");
+        close(id);
+    }
+
+    /** On the game thread, as an error kills it. */
+    private void crashed(String id, HostedMatch match) {
+        boolean over = gameOver(match);
+        synchronized (lock) {
+            if (state != State.PLAYING || !id.equals(matchId)) {
+                return;
+            }
+            broken = !over;
+            if (closingSince == null) {
+                closingSince = Instant.now();
+            }
+        }
+        System.err.println("The game thread of match " + id + " died; closing the match");
+        WebEdt.invokeLater(() -> close(id));
+    }
+
+    /** Ends the match for its players and reports it. Reads the game, which its thread may still be changing. */
+    private void close(String id) {
+        List<WebGuiGame> sessions = new ArrayList<>();
+        CardStatLog log;
+        synchronized (lock) {
+            if (state != State.PLAYING || !id.equals(matchId)) {
+                return;
+            }
+            for (Seat s : seats) {
+                if (s.session != null) {
+                    sessions.add(s.session);
+                }
+            }
+            log = cardStats;
+        }
+        for (WebGuiGame s : sessions) {
+            try {
+                s.finishGame();
+            } catch (RuntimeException e) {
+                e.printStackTrace();
+            }
+        }
+        log.finish();
+        finished(id);
+    }
+
+    private static boolean gameOver(HostedMatch match) {
+        Game game = match == null ? null : match.getGame();
+        return game != null && game.isGameOver();
+    }
+
+    HostedMatch match() {
+        synchronized (lock) {
+            return currentMatch;
+        }
     }
 
     /**
@@ -566,6 +664,8 @@ public final class MatchHost {
             result = null;
             ending = false;
             abandoning = false;
+            broken = false;
+            closingSince = null;
             lastSeen = startedAt;
             joined = false;
             state = State.PLAYING;
@@ -625,6 +725,7 @@ public final class MatchHost {
             log.attach(g);
         });
         match.setEndGameHook(log::finish);
+        match.setCrashHook(() -> crashed(started, match));
         match.setOnMatchOver(() -> finished(started));
         GameRules rules = new GameRules(commander ? GameType.Commander : GameType.Constructed);
         rules.setGamesPerMatch(1);
@@ -780,7 +881,10 @@ public final class MatchHost {
         }
     }
 
-    /** Ends the match with this id for everyone, at the next moment the game thread is waiting on a player. */
+    /**
+     * Ends the match with this id for everyone, at the next moment the game thread is waiting on a player, or without
+     * it when that doesn't come ({@link #closeStuck}).
+     */
     boolean end(String id) {
         List<WebGuiGame> sessions = new ArrayList<>();
         synchronized (lock) {
@@ -788,6 +892,9 @@ public final class MatchHost {
                 return false;
             }
             ending = true;
+            if (closingSince == null) {
+                closingSince = Instant.now();
+            }
             for (Seat s : seats) {
                 if (s.session != null) {
                     sessions.add(s.session);
@@ -857,7 +964,7 @@ public final class MatchHost {
     }
 
     /** The match is over: keep its result for GET /match, send it to resultsUrl and each seat's replay to
-     * replayUrl, and free the sessions. */
+     * replayUrl, and free the sessions. Once: a match closed without its game thread may still finish by itself. */
     private void finished(String id) {
         List<Seat> done;
         WebGuiGame watch;
@@ -865,11 +972,11 @@ public final class MatchHost {
         String url;
         String replays;
         JsonObject r;
-        CardStatLog.setAnnouncer(null);
         synchronized (lock) {
-            if (!id.equals(matchId)) {
+            if (state != State.PLAYING || !id.equals(matchId)) {
                 return;
             }
+            CardStatLog.setAnnouncer(null);
             done = seats;
             watch = spectator;
             recording = table;
@@ -877,8 +984,11 @@ public final class MatchHost {
             WebGuiGame any = done.stream().filter(s -> s.session != null).map(s -> s.session).findFirst().orElse(null);
             r = any == null ? new JsonObject() : any.outcome().deepCopy();
             r.addProperty("matchId", id);
-            r.addProperty("status", abandoning ? "abandoned" : ending ? "ended" : r.has("gameOver") && r.get("gameOver").getAsBoolean() ? "finished" : "abandoned");
+            r.addProperty("status", abandoning ? "abandoned" : ending ? "ended" : !broken && r.has("gameOver") && r.get("gameOver").getAsBoolean() ? "finished" : "abandoned");
             r.remove("gameOver");
+            if (broken && !ending) {
+                r.addProperty("summary", "The game stopped after an error in the game server");
+            }
             r.addProperty("startedAt", startedAt.toString());
             r.addProperty("endedAt", Instant.now().toString());
             // The tracker folds these. A replay's copy of the result drops them: they name every card in the deck.
@@ -893,7 +1003,13 @@ public final class MatchHost {
         if (recording != null) {
             JsonObject replayResult = r.deepCopy();
             replayResult.remove("events");
-            byte[] file = recording.recorder().finish(recording.snapshot(), replayResult);
+            String last = null;
+            try {
+                last = recording.snapshot();
+            } catch (RuntimeException e) {
+                e.printStackTrace(); // a broken game's board may be half changed; the result still goes out
+            }
+            byte[] file = recording.recorder().finish(last, replayResult);
             System.out.println("Replay of match " + id + ": " + recording.recorder().lines() + " lines, " + file.length + " B");
             results.send(replays + "/" + id, file, "application/gzip");
             recording.dispose();

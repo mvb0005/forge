@@ -133,7 +133,7 @@ the hook. A new pod is ready in about 30 s. Dev pods don't touch the `forge` nam
 
 ```
 cd forge-gui-web/ui && npx tsc -p tsconfig.app.json --noEmit && npm run test
-mvn -o -pl forge-gui-web -am '-Dtest=AutoPassTest,CardCountsTest,CardStatsTest,WebGuiGameTest,ControlServerTest' -Dsurefire.failIfNoSpecifiedTests=false test   # real games on the engine (APPDATA/LOCALAPPDATA at a scratch folder)
+mvn -o -pl forge-gui-web -am '-Dtest=AutoPassTest,CardCountsTest,CardStatsTest,WebGuiGameTest,ControlServerTest,MatchHostTest' -Dsurefire.failIfNoSpecifiedTests=false test   # real games on the engine (APPDATA/LOCALAPPDATA at a scratch folder)
 node forge-gui-web/tools/run-tests.mjs --pod            # every game test, on this branch's dev pod (which must run your last commit)
 node forge-gui-web/tools/run-tests.mjs --port 7777 --control-port 7790 [--ui URL]   # or on any server
 ```

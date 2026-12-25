@@ -53,6 +53,7 @@ public class HostedMatch {
     public HashMap<LobbySlot, IGameController> gameControllers = null;
     private Runnable startGameHook = null;
     private Runnable endGameHook = null;
+    private Runnable crashHook = null;
     private Runnable onMatchOver = null;
     private final List<PlayerControllerHuman> humanControllers = Lists.newArrayList();
     private Map<RegisteredPlayer, IGuiGame> guis;
@@ -69,6 +70,8 @@ public class HostedMatch {
         startGameHook = hook;
     }
     public void setEndGameHook(Runnable hook) { endGameHook = hook; }
+    /** Runs on the game thread when an uncaught error ends it: the game will never finish by itself. */
+    public void setCrashHook(Runnable hook) { crashHook = hook; }
     public void setOnMatchOver(Runnable callback) { onMatchOver = callback; }
 
     private static GameRules getDefaultRules(final GameType gameType) {
@@ -301,6 +304,9 @@ public class HostedMatch {
             } catch (final RuntimeException | Error ex) {
                 if (replay != null) {
                     replay.abort();
+                }
+                if (crashHook != null) {
+                    crashHook.run();
                 }
                 throw ex;
             }

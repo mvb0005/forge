@@ -48,7 +48,7 @@ JSON in and out. Errors are `{ error: string }`, written for the people at the t
 | `POST /decks/import-url` | body `{url}` (Moxfield, Archidekt, TappedOut or MTGGoldfish). `{ok:true, name, commander, colors, manaCost, typeLine, oracleText, pt, list, sourceUrl}`, or `{ok:false, error}` |
 | `POST /match` | starts a match from a spec (below). 201 `{matchId, watchTicket, seats:[{index, kind, name, person?, ticket?}]}`; every human seat has a ticket and `watchTicket` admits spectators, valid as soon as this returns. 409 while a match is playing (one table per server), or with `--one-match` once this server's match is over. 400 for a bad spec or deck |
 | `GET /match` | `{state:"idle"\|"playing"\|"finished", matchId?, format?, startedAt?, watchTicket?, seats?:[{index, kind, name, person?, deck, connected?}], result?}`. `result` is the last match's, kept until the next `POST /match` |
-| `DELETE /match/{matchId}` | ends that match for everyone: every human concedes and the game is over. 202, or 404 when that id isn't playing. The result's `status` is `"ended"` |
+| `DELETE /match/{matchId}` | ends that match for everyone: every human concedes and the game is over. 202, or 404 when that id isn't playing. The result's `status` is `"ended"`. A game that hasn't ended 30 s later (its thread is stuck) is closed as it stands |
 
 ```ts
 type MatchSpec = {
@@ -88,7 +88,7 @@ there with the control secret (retried a few times; the receiver treats it as id
 ```ts
 type Result = {
   matchId: string;
-  status: "finished" | "ended" | "abandoned";   // played out, ended through DELETE, or stopped without an outcome
+  status: "finished" | "ended" | "abandoned";   // played out, ended through DELETE, or stopped without an outcome (nobody came back, or the game thread died)
   winner?: string; turn: number; summary: string;
   startedAt: string; endedAt: string;
   log: string[];                                 // the whole game log, oldest first
