@@ -890,6 +890,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         decisionPoint();
         parked.add(done);
         try {
+            concedeIfPending(); // asked for since the check above, when this thread wasn't waiting yet
             done.await();
         } finally {
             parked.remove(done);
@@ -1144,9 +1145,15 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
 
     /**
      * The host ends the match for everyone. Like a concede it only touches the game while the game thread is
-     * parked; otherwise the game thread does it at its next phase change or its next wait for a player.
+     * parked; otherwise the game thread does it at its next phase change or its next wait for a player. The host
+     * calls this on every seat, so whichever has a question open lets go of it.
      */
     void endForHost() {
+        endOrWait();
+        dropAskIfOver();
+    }
+
+    private void endOrWait() {
         GameView gv = getGameView();
         if (gv == null || gv.isGameOver()) {
             return;
@@ -1160,6 +1167,9 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                 }
             }
             endPending = true;
+            if (gameThreadParked()) { // it began to wait meanwhile
+                concedeIfPending();
+            }
             return;
         }
         endNow();
@@ -1187,6 +1197,23 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         }
     }
 
+    private boolean gameIsOver() {
+        GameView gv = getGameView();
+        Game g = gv == null ? null : gv.getGame();
+        return g != null && g.isGameOver();
+    }
+
+    /** A question nobody will answer now: its game is over. The game thread goes on with the default. */
+    private void dropAskIfOver() {
+        OpenAsk a;
+        synchronized (io) {
+            a = open;
+        }
+        if (a != null && gameIsOver()) {
+            a.answer.complete(null);
+        }
+    }
+
     private void concedeNow() {
         GameView gv = getGameView();
         if (gv == null || gv.isGameOver()) {
@@ -1204,6 +1231,9 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                 }
             }
             concedePending = true;
+            if (gameThreadParked()) {
+                concedeIfPending();
+            }
             return;
         }
         concedeOnThisThread();
@@ -1218,14 +1248,21 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     }
 
     private void concedeIfPending() {
-        if (endPending) {
+        boolean end;
+        boolean concede;
+        synchronized (io) { // one thread does it: the game's, or WebEdt while that one waits
+            end = endPending;
+            concede = concedePending && !end;
             endPending = false;
-            endNow();
-            return;
-        }
-        if (concedePending) {
             concedePending = false;
+        }
+        if (end) {
+            endNow();
+        } else if (concede) {
             concedeOnThisThread();
+        }
+        if (end || concede) {
+            dropAskIfOver();
         }
     }
 
@@ -1256,6 +1293,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                 if (!g.isGameOver() && g.getPlayers().stream().noneMatch(p -> !p.getController().isAI() && !p.hasLost())) {
                     g.setGameOver(GameEndReason.AllHumansLost);
                 }
+                dropAskIfOver();
             });
         }
     }
@@ -1296,7 +1334,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         return o;
     }
 
-    /** Blocks the calling thread until the client answers. Null means no answer will ever come (match torn down). */
+    /** Blocks the calling thread until the client answers. Null means no answer will ever come (the game is over). */
     private JsonElement ask(JsonObject body, Collection<CardView> cards) {
         if (disposed) {
             return null;
@@ -1306,7 +1344,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
             decisionPoint();
             OpenAsk a;
             synchronized (io) {
-                if (disposed) {
+                if (disposed || gameIsOver()) {
                     return null;
                 }
                 body.addProperty("id", ++askSeq);
@@ -1320,6 +1358,9 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                 flushLocked();
                 open = a;
                 sendLocked(body);
+            }
+            if (ThreadUtil.isGameThread()) {
+                concedeIfPending();
             }
             try {
                 return a.answer.get();

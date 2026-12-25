@@ -16,6 +16,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 import org.apache.commons.lang3.tuple.ImmutablePair;
@@ -48,6 +49,7 @@ import forge.game.spellability.SpellAbility;
 import forge.game.zone.PlayerZone;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.HostedMatch;
+import forge.gamemodes.match.input.InputSelectTargets;
 import forge.gui.GuiBase;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
@@ -384,6 +386,116 @@ public class WebGuiGameTest {
         assertEquals(over.get("summary").getAsString(), "The game is a draw");
         assertTrue(t.hasLost(t.me));
         assertTrue(t.hasLost(t.ann));
+    }
+
+    // ------------------------------------------------------------------ ending while the game waits on this seat
+
+    /** Runs on a game thread and leaves it there; the test says when it must have come back. */
+    private static Thread gameThread(Runnable r) {
+        Thread t = new Thread(r, "Game test");
+        t.setDaemon(true);
+        t.start();
+        return t;
+    }
+
+    private static void until(String what, BooleanSupplier done) {
+        for (int i = 0; i < 500 && !done.getAsBoolean(); i++) {
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        assertTrue(done.getAsBoolean(), what);
+    }
+
+    private static void comesBack(Thread t) {
+        try {
+            t.join(10_000);
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+        assertFalse(t.isAlive(), "the game thread is stuck");
+    }
+
+    /** The game thread asks for Lightning Bolt's target and waits. */
+    private static Thread choosingATarget(Table t, List<Object> out) {
+        SpellAbility bolt = add("Lightning Bolt", t.me, ZoneType.Hand).getFirstSpellAbility();
+        bolt.setActivatingPlayer(t.me);
+        Thread g = gameThread(() -> {
+            try {
+                out.add(t.controller.chooseTargetsFor(bolt));
+            } catch (Throwable e) {
+                out.add(e);
+            }
+        });
+        until("no target was asked for", () -> t.controller.getInputQueue().getInput() instanceof InputSelectTargets
+                && g.getState() == Thread.State.WAITING);
+        return g;
+    }
+
+    @Test
+    public void endingTheMatchLetsGoOfATargetChoice() {
+        Table t = new Table(3);
+        List<Object> out = new CopyOnWriteArrayList<>();
+        Thread g = choosingATarget(t, out);
+        t.session.endForHost();
+        comesBack(g);
+        assertTrue(t.game.isGameOver());
+        assertEquals(out, List.of(false));
+    }
+
+    @Test
+    public void concedingLetsGoOfATargetChoice() {
+        Table t = new Table(3);
+        List<Object> out = new CopyOnWriteArrayList<>();
+        Thread g = choosingATarget(t, out);
+        t.session.onClientMessage(client("concede"));
+        comesBack(g);
+        assertEquals(out, List.of(false));
+        until("the game goes on without a human", t.game::isGameOver);
+    }
+
+    private static Thread asking(Table t, List<Object> out) {
+        Thread g = gameThread(() -> {
+            for (int i = 0; i < 2; i++) { // the engine may well ask more before it sees that the game is over
+                out.add(t.session.confirm(null, "Again?", true, List.of("Yes", "No")));
+            }
+        });
+        until("nothing was asked", () -> t.last("ask") != null && g.getState() == Thread.State.WAITING);
+        return g;
+    }
+
+    @Test
+    public void endingTheMatchLetsGoOfAnOpenQuestion() {
+        Table t = new Table(3);
+        List<Object> out = new CopyOnWriteArrayList<>();
+        Thread g = asking(t, out);
+        t.session.endForHost();
+        comesBack(g);
+        assertTrue(t.game.isGameOver());
+        assertEquals(out.size(), 2);
+    }
+
+    @Test
+    public void anEndAskedForWhileTheGameRunsComesWithItsNextQuestion() {
+        Table t = new Table(3);
+        t.session.endForHost();
+        assertFalse(t.game.isGameOver(), "not while the game thread runs");
+        Thread g = gameThread(() -> t.session.confirm(null, "Sure?", true, List.of("Yes", "No")));
+        comesBack(g);
+        assertTrue(t.game.isGameOver());
+    }
+
+    @Test
+    public void concedingLetsGoOfAnOpenQuestion() {
+        Table t = new Table(3);
+        List<Object> out = new CopyOnWriteArrayList<>();
+        Thread g = asking(t, out);
+        t.session.onClientMessage(client("concede"));
+        comesBack(g);
+        assertTrue(t.game.isGameOver());
+        assertEquals(out.size(), 2);
     }
 
     // ------------------------------------------------------------------ board facts in combat

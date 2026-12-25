@@ -180,6 +180,10 @@ public class TargetSelection {
         if (!zones.contains(ZoneType.Stack) || controller.getGui().canPickStackTargets()) {
             InputSelectTargets inp = new InputSelectTargets(controller, validTargets, ability, mandatory, numTargets, divisionValues, filter, mustTargetFiltered);
             inp.showAndWait();
+            // Let go without an answer: the game ended or this player left it. Asking again would never end.
+            if (controller.getGame().isGameOver() || !controller.getPlayer().isInGame()) {
+                return false;
+            }
             choiceResult = !inp.hasCancelled();
             bTargetingDone = inp.hasPressedOk();
         } else {
