@@ -203,6 +203,8 @@ public class MatchHostTest {
         JsonObject r = result().deepCopy();
         assertEquals(r.get("status").getAsString(), "ended");
         assertTrue(b.got("gameOver"));
+        JsonArray events = r.getAsJsonArray("events");
+        assertEquals(events.get(events.size() - 1).getAsJsonObject().get("t").getAsString(), "end");
 
         release.countDown(); // it comes back after all: its own ending changes nothing
         until("the game never ended", game::isGameOver);

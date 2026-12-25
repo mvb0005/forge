@@ -200,6 +200,7 @@ public final class MatchHost {
             }
             log = cardStats;
         }
+        log.finish(); // first: finishGame leads to finished() on WebEdt, which sends the events
         for (WebGuiGame s : sessions) {
             try {
                 s.finishGame();
@@ -207,7 +208,6 @@ public final class MatchHost {
                 e.printStackTrace();
             }
         }
-        log.finish();
         finished(id);
     }
 

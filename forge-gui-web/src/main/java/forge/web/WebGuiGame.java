@@ -1336,7 +1336,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
 
     /** Blocks the calling thread until the client answers. Null means no answer will ever come (the game is over). */
     private JsonElement ask(JsonObject body, Collection<CardView> cards) {
-        if (disposed) {
+        if (disposed || gameIsOver()) {
             return null;
         }
         askLock.lock();
@@ -1344,7 +1344,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
             decisionPoint();
             OpenAsk a;
             synchronized (io) {
-                if (disposed || gameIsOver()) {
+                if (disposed) {
                     return null;
                 }
                 body.addProperty("id", ++askSeq);
@@ -1362,6 +1362,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
             if (ThreadUtil.isGameThread()) {
                 concedeIfPending();
             }
+            dropAskIfOver(); // it may have ended since the check above; not checked under io, which an ending game may want
             try {
                 return a.answer.get();
             } catch (InterruptedException e) {
