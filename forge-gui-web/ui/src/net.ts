@@ -1,4 +1,5 @@
 import type { ClientMessage } from './protocol'
+import { clicked } from './telemetry'
 
 // The WebSocket connection. Owned by the shell; components only call send().
 let socket: WebSocket | null = null
@@ -11,6 +12,7 @@ export function send(m: ClientMessage): boolean {
     return true
   }
   if (socket?.readyState === WebSocket.OPEN) {
+    clicked(m.t)
     socket.send(JSON.stringify(m))
     return true
   }

@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { goBack, inLobby, listenForVoice } from '../discord'
 import { setSocket } from '../net'
-import type { ServerMessage } from '../protocol'
+import type { PongMessage, ServerMessage } from '../protocol'
 import { useForge } from '../store'
+import { applied, errorSeen, helloReceived, pongReceived, socketClosed, socketDropped, socketOpened } from '../telemetry'
 import { GameOverModal, MilestoneBanner, Toasts } from './Global'
 import '@fontsource/spectral/latin-700.css'
 import './landing.css'
@@ -74,16 +75,21 @@ function useConnection() {
         if (disposed) return
         delay = 500
         setSocket(ws)
+        if (ws) socketOpened(ws)
         setConnected(true)
         setLink('open')
       }
       ws.onmessage = (e) => {
         if (disposed) return
-        let m: ServerMessage
+        let m: ServerMessage | PongMessage
         try {
           m = JSON.parse(e.data)
         } catch {
           console.warn('bad frame', e.data)
+          return
+        }
+        if (m.t === 'pong') {
+          pongReceived(m.id)
           return
         }
         if (m.t === 'hello' && m.ticket) {
@@ -95,12 +101,16 @@ function useConnection() {
           apply(m)
         } catch (err) {
           console.error('failed to apply', m, err)
+          errorSeen(err)
         }
+        if (m.t === 'hello') helloReceived(m.caps)
+        else applied(m.t, useForge.getState().game?.turn)
       }
       ws.onclose = (ev) => {
         if (disposed) return
         setSocket(null)
         setConnected(false)
+        socketClosed(ev.code)
         clearAsk() // the server re-sends the open ask after reconnecting
         setNote(ev.reason)
         if (ev.code === NO_SEAT) {
@@ -128,6 +138,7 @@ function useConnection() {
       disposed = true
       clearTimeout(timer)
       setSocket(null)
+      socketDropped()
       ws?.close()
     }
   }, [])

@@ -217,3 +217,21 @@ export type ClientMessage =
   | { t: 'alphaStrike' }
   | { t: 'reorderHand'; cardId: number; index: number }
   | { t: 'takeOver'; playerId: number }
+
+// What the page sends by itself, never as a player's action (telemetry.ts). Only with cap `telemetry`.
+export type BackgroundMessage =
+  | { t: 'telemetry'; events: TelemetryEvent[] }
+  | { t: 'ping'; id: number }
+
+// The answer to a ping. Not a ServerMessage: it isn't part of the game's stream, and the store never sees it.
+export type PongMessage = { t: 'pong'; id: number }
+
+// at_ms: the browser's clock (epoch ms) when it happened. A field with nothing to say is left out.
+export type TelemetryEvent = { at_ms: number } & (
+  | { ev: 'fe.load'; load_ms?: number; state_ms: number; build: string; w: number; h: number; discord: boolean }
+  | { ev: 'fe.ws_close'; code: number; open_s: number; hidden: boolean }
+  | { ev: 'fe.ws_open'; down_s: number; attempts: number }
+  | { ev: 'fe.min'; clicks: number; click_p50_ms?: number; click_p95_ms?: number; no_reply: number; rtt_p95_ms?: number; long_ms?: number }
+  | { ev: 'fe.slow'; ms: number; type: string; turn?: number }
+  | { ev: 'fe.err'; name: string; at?: string; build: string }
+)

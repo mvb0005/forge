@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react'
+import { errorSeen } from './telemetry'
 
 // Keeps a rendering bug in one part of the table from blanking the whole game; the server still
 // holds the real state, so "Try again" just re-renders from the store.
@@ -7,6 +8,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
 
   static getDerivedStateFromError(error: Error) {
     return { error }
+  }
+
+  componentDidCatch(error: Error) {
+    errorSeen(error)
   }
 
   render() {
