@@ -182,7 +182,8 @@ dies before the match ends sends no replay.
 every accepted connect. `seat` is this ticket's seat index (`-1` for a spectator connected with `watchTicket`) and `who` its name. One socket per human seat: the same
 seat ticket connecting again replaces the previous socket (closed with 4001), while any number of spectators may connect with `watchTicket`. A connect with no ticket, or one that
 isn't a seat or spectator at the match here, or at a `<matchId>/` path for a match that isn't running here, is closed with 4004. If `inMatch`, a full `state` follows, then for a seat the current
-prompt/buttons/selectables/ask and every current `assist`. When the seat's match has already ended, `ended`
+prompt/buttons/selectables/ask, a running `timer` and every current `assist`. What isn't sent is not there any more (nothing
+selectable, say): a client starts from nothing at a `hello`. When the seat's match has already ended, `ended`
 follows instead.
 
 ### `ended`
@@ -465,7 +466,8 @@ stack), and the server passes it for you in `seconds` unless you act first (`--r
 it off). `null`: no timer now. Every prompt ends the last timer, and only a priority prompt while responding starts
 one; your own turn's priority with an empty stack, priority in the declare attackers, declare blockers and first
 strike damage steps, and every other decision (targets, attackers, blockers, choices), is never timed. `{ t:"moreTime" }` from the client ("In response") stops a running timer and the server
-sends `timer` `null`; with no timer running it does nothing. When you have nothing you could do, the engine passes priority without asking at all (Forge's
+sends `timer` `null`; with no timer running it does nothing. While nobody is connected to the seat the timer waits: a connect to a timed
+prompt starts it from the beginning and sends `timer`. When you have nothing you could do, the engine passes priority without asking at all (Forge's
 "auto-pass when no actions", on for every seat).
 
 ### `ahead`

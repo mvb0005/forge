@@ -115,6 +115,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     });
     // guarded by io
     private ScheduledFuture<?> respondTimer;
+    private boolean respondHeld; // the open prompt is timed, but nobody is at the seat: the timer waits for them
     private PassAhead passAhead; // set once this seat has seen its game
     private String aheadKey; // what the last `ahead` said, so an unchanged one isn't sent again (io held)
     private JsonObject lastAhead; // resent on reconnect (io held)
@@ -319,6 +320,9 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                     ch.send(m);
                 }
             }
+            if (respondHeld || respondTimer != null && respondTimer.cancel(false)) {
+                scheduleRespondLocked(respondSeconds * 1000L); // from the start: they have the table to read again
+            }
             if (!highlighted.isEmpty()) {
                 JsonObject h = msg("highlight");
                 JsonArray a = new JsonArray();
@@ -355,6 +359,10 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         synchronized (io) {
             channels.remove(ch);
             gone = channels.isEmpty();
+            if (gone && respondTimer != null && respondTimer.cancel(false)) {
+                respondTimer = null;
+                respondHeld = true;
+            }
         }
         Rewinds r = gone && !disposed ? rewinds() : null;
         if (r != null) {
@@ -2009,6 +2017,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     /** The game was rewound to {@code p} (null: the point was gone): drop what this seat knew of the state it left. */
     void rewound(GameHistory.Point p) {
         synchronized (io) {
+            respondHeld = false;
             if (respondTimer != null) {
                 respondTimer.cancel(false);
                 respondTimer = null;
@@ -2220,6 +2229,8 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
      * Every prompt ends the last timer; one that is priority while responding starts a new one. When it runs
      * out and that same prompt is still open, priority passes as if OK were clicked (on WebEdt, where clicks run).
      * Never when someone else's spell or ability is about to wipe or targets this seat's things: take your time.
+     * While nobody is connected to the seat it waits, and starts from the beginning when they are back
+     * (docs/MULTIPLAYER.md D-M6: nothing is decided for a player who is away).
      */
     private void armRespondTimer() {
         int seconds = respondSeconds;
@@ -2240,6 +2251,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         sendThreat(threat);
         synchronized (io) {
             boolean wasArmed = respondTimer != null;
+            respondHeld = false;
             if (respondTimer != null) {
                 respondTimer.cancel(false);
                 respondTimer = null;
@@ -2332,6 +2344,11 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
 
     // io held
     private void scheduleRespondLocked(long ms) {
+        respondHeld = channels.isEmpty();
+        if (respondHeld) {
+            respondTimer = null;
+            return;
+        }
         respondTimer = RESPOND.schedule(respondPass, ms, TimeUnit.MILLISECONDS);
         JsonObject t = msg("timer");
         t.addProperty("seconds", (ms + 999) / 1000);

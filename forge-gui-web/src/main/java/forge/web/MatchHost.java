@@ -345,7 +345,17 @@ public final class MatchHost {
         ch.send(hello);
         WebGuiGame target = seat != null ? seat.session : watch;
         if (st == State.PLAYING && target != null) {
-            target.onConnect(ch);
+            if (seat == null) {
+                target.onConnect(ch);
+            } else {
+                // Two sockets for one seat at once, on two network threads: only the one that has the seat now may
+                // have the session, or the one left open would never hear the game.
+                synchronized (seat) {
+                    if (seat.channel == ch) {
+                        target.onConnect(ch);
+                    }
+                }
+            }
         } else if (st == State.FINISHED) {
             JsonObject over = new JsonObject();
             over.addProperty("t", "ended");

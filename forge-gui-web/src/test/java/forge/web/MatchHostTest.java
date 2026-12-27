@@ -69,6 +69,7 @@ public class MatchHostTest {
     private MatchHost host;
     private ResultsSender sender = new ResultsSender(null);
     private String matchId;
+    private String ticket;
     private CountDownLatch release = new CountDownLatch(1);
 
     @BeforeClass
@@ -91,8 +92,9 @@ public class MatchHostTest {
     }
 
     /** The seat's browser: keeps what it is sent. */
-    private static final class Browser implements ClientChannel {
+    private static class Browser implements ClientChannel {
         final List<JsonObject> sent = new CopyOnWriteArrayList<>();
+        volatile int closed; // the code, 0 while open
 
         @Override
         public void send(JsonObject m) {
@@ -101,6 +103,7 @@ public class MatchHostTest {
 
         @Override
         public void close(int code, String reason) {
+            closed = code;
         }
 
         int card(String name) {
@@ -153,7 +156,8 @@ public class MatchHostTest {
         JsonArray seats = started.getAsJsonArray("seats");
         Browser b = new Browser();
         host.onConnect(spectator, started.get("watchTicket").getAsString(), null);
-        host.onConnect(b, seats.get(0).getAsJsonObject().get("ticket").getAsString(), null);
+        ticket = seats.get(0).getAsJsonObject().get("ticket").getAsString();
+        host.onConnect(b, ticket, null);
         until("the game never asked for priority", () -> b.card("Lightning Bolt") >= 0 && b.prompted("Priority"));
         return b;
     }
@@ -202,6 +206,112 @@ public class MatchHostTest {
         assertWhole(r);
         assertFalse(r.has("winner"), r.toString());
         assertTrue(b.got("gameOver"));
+    }
+
+    /** Your page opened twice at once: the second socket takes the seat while the first is still being greeted. */
+    @Test
+    public void ofTwoSocketsAtOnceTheOneLeftOpenHearsTheGame() throws Exception {
+        start();
+        Browser second = new Browser();
+        Browser first = new Browser() {
+            @Override
+            public void send(JsonObject m) {
+                super.send(m);
+                if (m.get("t").getAsString().equals("hello")) {
+                    host.onConnect(second, ticket, null);
+                }
+            }
+        };
+        host.onConnect(first, ticket, null);
+        assertEquals(first.closed, MatchHost.SEAT_REPLACED);
+        assertEquals(second.closed, 0);
+        JsonObject cast = client("selectCard");
+        cast.addProperty("cardId", second.card("Lightning Bolt"));
+        host.onMessage(second, cast);
+        until("the open socket doesn't hear the game", () -> second.prompted("target"));
+        assertTrue(host.end(matchId));
+        result();
+    }
+
+    /** It's a bot's turn, and you could respond at each bot's end step, against the clock. */
+    private Browser startResponding() throws Exception {
+        WebGuiGame.respondSeconds = 1;
+        Browser b = start(BOARD.replace("activeplayer=p0", "activeplayer=p1"), new Browser(), null);
+        until("no respond timer: " + b.last("prompt"), () -> timer(b) != null);
+        return b;
+    }
+
+    /** The seconds in the last `timer` message, null when there is none running. */
+    private static Integer timer(Browser b) {
+        JsonObject t = b.last("timer");
+        return t == null || t.get("seconds").isJsonNull() ? null : t.get("seconds").getAsInt();
+    }
+
+    private String step() {
+        Game g = host.match().getGame();
+        return g.getPhaseHandler().getTurn() + " " + g.getPhaseHandler().getPhase();
+    }
+
+    @Test
+    public void theRespondTimerWaitsForAPlayerWhoIsAway() throws Exception {
+        try {
+            Browser b = startResponding();
+            String asked = step();
+            host.onDisconnect(b);
+            Thread.sleep(2500);
+            assertEquals(step(), asked, "priority was passed for a player who wasn't there");
+            Browser back = new Browser();
+            host.onConnect(back, ticket, null);
+            assertTrue(back.prompted("Priority"));
+            assertEquals(timer(back), Integer.valueOf(1), "a whole new timer");
+            until("the timer didn't run on", () -> !step().equals(asked));
+            assertTrue(host.end(matchId));
+            result();
+        } finally {
+            WebGuiGame.respondSeconds = 10;
+        }
+    }
+
+    @Test
+    public void aPromptThatComesWhileAPlayerIsAwayIsTimedOnceTheyAreBack() throws Exception {
+        try {
+            Browser b = startResponding();
+            String asked = step();
+            host.onMessage(b, client("ok"));
+            host.onDisconnect(b);
+            until("the game didn't go on to the next question", () -> !step().equals(asked));
+            Thread.sleep(3000);
+            String next = step();
+            Thread.sleep(1500);
+            assertEquals(step(), next, "priority was passed for a player who wasn't there");
+            Browser back = new Browser();
+            host.onConnect(back, ticket, null);
+            assertEquals(timer(back), Integer.valueOf(1));
+            assertTrue(host.end(matchId));
+            result();
+        } finally {
+            WebGuiGame.respondSeconds = 10;
+        }
+    }
+
+    @Test
+    public void aTimerYouStoppedStaysStoppedWhenYouComeBack() throws Exception {
+        try {
+            Browser b = startResponding();
+            String asked = step();
+            host.onMessage(b, client("moreTime"));
+            until("the timer didn't stop", () -> timer(b) == null);
+            host.onDisconnect(b);
+            Browser back = new Browser();
+            host.onConnect(back, ticket, null);
+            Thread.sleep(1500);
+            assertFalse(back.got("timer"));
+            assertEquals(step(), asked);
+            assertTrue(host.end(matchId));
+            result();
+        } finally {
+            WebGuiGame.respondSeconds = 10;
+        }
     }
 
     /** At the next phase change, on the game thread. */
