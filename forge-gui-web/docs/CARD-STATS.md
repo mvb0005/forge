@@ -129,10 +129,13 @@ log with a `hand` event has all of what follows.
 - **Ids** stay with a card across zones, so `hand`, `draw`, `cast`, `enter`, `leave` and `drop` of one card share one.
   A token's id is its own, with its maker's name in `card`.
 - **`draw`** is any move from library to hand, with the hand's owner as `seat`. A real draw has its `drawn` after it,
-  normally at once; a tutor or "put into your hand" has none. No `cause`: the draw step.
+  normally at once; a tutor or "put into your hand" has none. No `cause`: the draw step, or an effect whose
+  card has no paper name.
 - **`cast`** is a spell cast, never a copy. `mana` is the mana spent, commander tax, X and additional costs included;
   convoke, delve, life for Phyrexian mana and other costs are not mana. `by` is that mana by the id of the card that
-  made it (an id's name is in its `enter`) and adds up to `mana`; `{}` for a free cast. `x` is there when an X was
+  made it and adds up to `mana`. The id's name is in the last earlier event with that id: an `enter` for a permanent, a
+  `cast` for a ritual, a `hand`, `draw` or `drop` for a card that made mana from the hand, and nowhere for a permanent of
+  a saved board; `{}` for a free cast. `x` is there when an X was
   chosen. `from` is the zone, lower case: `hand`, `command`, `graveyard`, `exile`, `library`... `targets` are the ones chosen,
   each once, `[]` for none.
 - **`enter`** is a permanent, land or token entering, from anywhere, under `seat`'s control. No `cause`: it was cast or
@@ -140,19 +143,22 @@ log with a `hand` event has all of what follows.
   token that enters by a cast or in a way that names no ability.
 - **`leave.why`**: `sacrifice`; `destroy`, by a card with a `cause`, by lethal damage (or deathtouch) with `cause: null`;
   otherwise `effect` when a spell or ability moved it (exile, bounce, tuck) and `rule` when none did (no toughness, no
-  loyalty, the legend rule, an Aura with nothing to enchant). `cause` can be null with `why: "effect"` when the card that
-  did it has no paper name. `card` is null for a token with no known maker.
-- **`drop`** is a card that left the hand other than by being cast or put onto the battlefield: a discard (no `cause`
-  at the end of the turn), a pitch cost, foretell or suspend (`to: "exile"`), or a card put back (`to: "library"`,
-  Brainstorm).
+  loyalty, the legend rule, an Aura with nothing to enchant). So a creature killed by -X/-X is a `rule` with no `cause`. `cause` can be null
+  with `why: "effect"` when the card that did it has no paper name. `card` is null for a token with no known maker.
+- **`drop`** is a card that left the hand other than by being cast or put onto the battlefield: a discard, a
+  pitch cost (`to: "exile"`), or a card put back (`to: "library"`, Brainstorm). No `cause`: the discard down to the hand
+  size, or an effect whose card has no paper name. A card that pays a cost has what it paid for as its `cause`. When `cause.id` is the card's own `id`, the player used the card:
+  cycling (`to: "graveyard"`) or foretell (`to: "exile"`).
 - **`counter`** and **`fizzle`** carry the `seat` and `id` of the `cast` that didn't resolve. A countered ability or copy is not
   written, since it is no cast.
 - **`drain`** is life an opponent of the card's controller lost without damage. It includes life that opponent chose to
   pay to an effect of that card ("unless they pay 3 life"). Your own life, and life lost to no card, are not written.
 
 Gaps: a player who leaves the game takes their cards along with no `leave`; a change of control writes neither `leave` nor
-`enter`; what is in play when the log starts (a saved board) has no `enter`; cards under a mutated creature have no
-`leave` of their own.
+`enter`; what is in play when the log starts (a saved board) has no `enter`; a spell that mutates onto a creature
+has a `cast` and no `enter`, and the cards under a mutated creature have no `leave` of their own. A card that comes to
+the hand from the graveyard, exile or the stack (Regrowth, buyback) writes nothing, so a hand rebuilt from the events
+misses it until it is cast or dropped.
 
 Also: `seats[].cardStats?: Record<string, Partial<Record<Stat, number>>>` in the match spec (lifetime, this deck's
 names); `CardDto.stats?: Partial<Record<Stat, number>>` (lifetime + this game); a table message
