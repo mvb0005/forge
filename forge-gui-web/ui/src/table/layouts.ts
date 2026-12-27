@@ -1,6 +1,6 @@
 import { orderedHand } from '../board/handOrder'
 import { CARD_RATIO, buildGroups, combatRoles, type Group } from '../board/layout'
-import { layoutTable, PAD, type SideLayout } from '../board/fieldLayout'
+import { attachLift, attachStep, layoutTable, PAD, type SideLayout } from '../board/fieldLayout'
 import { isShelfCard, shelfWidth, trayGroups } from '../board/lands'
 import { COUNTS_H, TAX_OVER, countsBelow } from '../board/seatPlace'
 import type { CardDto, PhaseName, PlayerDto } from '../protocol'
@@ -92,27 +92,13 @@ export function foldsLands(cards: CardDto[], selectable?: Set<number>, open = fa
 }
 const PILE_SHOWN = 3 // newest cards of a graveyard/exile kept as anchors, so arrivals and departures fly
 
-const ATTACH_SHOWN = 2 // attachments drawn behind their host; the last one says how many more there are
-const ATTACH_STEP = 0.13 // how much of each sticks out above it, as a share of the card's height
 const attached = (host: CardDto, cards: Record<number, CardDto>) => host.attachmentIds.filter((a) => cards[a]?.zone === 'battlefield')
 
-/** Puts a card's auras and equipment behind it, their tops showing above it. */
-function tuck(host: CardDto, at: { x: number; y: number; w: number; z: number; edge: 'top' | 'bottom' }, cards: Record<number, CardDto>, put: (id: number, p: Placement) => void) {
+/** Puts a card's auras and equipment behind it, the top of every one showing above the card in front of it. */
+function tuck(host: CardDto, at: { x: number; y: number; w: number; z: number; edge: 'top' | 'bottom'; lift: number }, cards: Record<number, CardDto>, put: (id: number, p: Placement) => void) {
   const atts = attached(host, cards)
-  atts.forEach((a, i) => {
-    const k = Math.min(i, ATTACH_SHOWN - 1)
-    put(a, {
-      kind: 'attach',
-      x: at.x,
-      y: at.y - (k + 1) * at.w * CARD_RATIO * ATTACH_STEP,
-      w: at.w,
-      rot: 0,
-      z: at.z - 1 - k,
-      edge: at.edge,
-      opacity: i < ATTACH_SHOWN ? undefined : 0,
-      more: i === Math.min(atts.length, ATTACH_SHOWN) - 1 && atts.length > ATTACH_SHOWN ? atts.length - ATTACH_SHOWN : undefined,
-    })
-  })
+  const step = at.w * CARD_RATIO * attachStep(atts.length, at.lift)
+  atts.forEach((a, i) => put(a, { kind: 'attach', x: at.x, y: at.y - (i + 1) * step, w: at.w, rot: 0, z: at.z - 1 - i, edge: at.edge }))
 }
 
 function paintSide(
@@ -153,7 +139,7 @@ function paintSide(
       label: t.pile?.tapped ? `${t.pile.tapped} tapped` : undefined,
       pile: t.pile ? true : undefined,
     })
-    tuck(t.top, { x, y, w: t.w, z, edge }, cards, put)
+    tuck(t.top, { x, y, w: t.w, z, edge, lift: t.lift }, cards, put)
   }
 }
 
@@ -239,7 +225,7 @@ function engage(
   const pad = ENGAGE_PAD
   const gap = ENGAGE_GAP
   const n = fights.length
-  const lift = ATTACH_STEP * Math.min(ATTACH_SHOWN, Math.max(...fights.flatMap((f) => [f.g, ...f.blockers]).map((g) => attached(g.top, input.cards).length)))
+  const lift = attachLift(fights.flatMap((f) => [f.g, ...f.blockers]).map((g) => attached(g.top, input.cards).length))
   const { cols, perCol, w, step, sep } = fitFights(units, 1 + lift, field.w - 2 * pad - homeWidth(row.filter((c) => !used.has(c.id)), field, input.highlighted), field.h - 2 * pad)
   const cardH = w * CARD_RATIO
   const rowH = cardH * (1 + lift) + gap
@@ -259,9 +245,9 @@ function engage(
       const ax = right - laneW
       const head = g.ids[0]
       const stand = (b: Group, x: number, edge: 'top' | 'bottom', tag?: string) => {
+        z += 1 + attached(b.top, input.cards).length // its attachments go behind it, in front of the card before
         put(b.ids[0], { kind: 'field', x, y, w, rot: 0, z, edge, ...stackOf(b), tag })
-        tuck(b.top, { x, y, w, z, edge }, input.cards, put)
-        z += 1 + ATTACH_SHOWN
+        tuck(b.top, { x, y, w, z, edge, lift }, input.cards, put)
       }
       stand(g, ax, 'bottom', tagOf(g))
       blockers.forEach((b, k) => stand(b, ax + (k + 1) * step, 'top'))

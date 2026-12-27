@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FIXTURES } from '../board/fixtures'
 import type { CardDto, CombatDto, PlayerDto, ServerMessage } from '../protocol'
+import * as net from '../net'
 import { useForge } from '../store'
 import { CardLayer, renderCounts, useTableLayout } from './CardLayer'
 import { LAYOUTS } from './layouts'
@@ -234,5 +235,41 @@ describe('hover grow (D-09)', () => {
     send({ cards: [{ ...card, zone: 'battlefield' }], players: [withZones(me(), { hand: me().zones.hand.slice(1), battlefield: [...me().zones.battlefield, id] })] })
     expect(document.querySelector('[data-grown]')).toBeNull()
     act(() => peekTimer.close())
+  })
+})
+
+describe('a creature with three attachments', () => {
+  /** The first creature of a board, wearing three of its owner's other permanents. */
+  function gear(tapped: boolean) {
+    mount('quiet')
+    const mine = me().zones.battlefield.map((id) => useForge.getState().cards[id]).filter((c) => !c.types.includes('Land') && c.attachedToId == null && !c.attachmentIds.length)
+    const wearer = mine.find((c) => c.types.includes('Creature'))!
+    const worn = mine.filter((c) => c !== wearer).slice(0, 3)
+    expect(worn).toHaveLength(3)
+    send({ cards: [{ ...wearer, tapped, attachmentIds: worn.map((c) => c.id) }, ...worn.map((c) => ({ ...c, attachedToId: wearer.id }))] })
+    return { wearer, worn }
+  }
+
+  it('shows each of them, and a click on one acts on that one', () => {
+    const { worn } = gear(false)
+    const spy = vi.spyOn(net, 'send').mockReturnValue(true)
+    for (const c of worn) {
+      expect(el(c.id)!.style.opacity).toBe('1')
+      expect(el(c.id)!.className).toContain('pointer-events-auto')
+      act(() => el(c.id)!.click())
+      expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ t: 'selectCard', cardId: c.id }))
+    }
+    spy.mockRestore()
+  })
+
+  it("tapped: only its turned face takes the pointer, not the upright box over what it wears", () => {
+    const { wearer } = gear(true)
+    const box = el(wearer.id)!
+    expect(box.className.split(' ')).not.toContain('pointer-events-auto')
+    expect(box.className).toContain('[&_.lk-tap]:pointer-events-auto')
+    const spy = vi.spyOn(net, 'send').mockReturnValue(true)
+    act(() => box.querySelector<HTMLElement>('.lk-tap')!.click())
+    expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ t: 'selectCard', cardId: wearer.id }))
+    spy.mockRestore()
   })
 })

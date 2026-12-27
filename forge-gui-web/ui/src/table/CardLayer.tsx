@@ -221,6 +221,8 @@ const CardView = memo(function CardView({ id, p, ghost, from }: CardViewProps) {
   if (!card) return null
 
   const active = !ghost && p.kind !== 'zone'
+  // A tapped card's face lies across its upright box: only the face takes the pointer, so what it wears can be clicked above and below it.
+  const faceOnly = active && p.rot === 90 && card.attachmentIds.length > 0
   const onClick = (e: MouseEvent) => clickCards(e, p.kind === 'field' ? ids : [id])
   const pileHover = (open: boolean) => {
     if (!p.pile) return
@@ -235,7 +237,7 @@ const CardView = memo(function CardView({ id, p, ghost, from }: CardViewProps) {
       data-ids={ids.join(' ')}
       data-hand={p.kind === 'hand' && !ghost ? id : undefined}
       tabIndex={active ? 0 : undefined}
-      className={`absolute left-0 top-0 outline-none ${active ? 'pointer-events-auto cursor-pointer' : ''}`}
+      className={`absolute left-0 top-0 outline-none ${faceOnly ? 'cursor-pointer [&_.lk-tap]:pointer-events-auto' : active ? 'pointer-events-auto cursor-pointer' : ''}`}
       style={{ width: DESIGN_W, height: DESIGN_H, transform: tf(b), transformOrigin: '0 0', opacity: b.o, zIndex: pileOpen ? 5000 : p.z }}
       {...(active ? peek : {})}
       onPointerEnter={(e) => {

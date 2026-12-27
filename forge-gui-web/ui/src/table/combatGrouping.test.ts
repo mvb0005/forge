@@ -278,9 +278,8 @@ describe('auras and equipment in a fight', () => {
             expect(p.z).toBeLessThan(h.z)
           }
         }
-        expect(r.placements.get(theirs[1].id)!.more).toBe(1)
         expectFits(r, [...attackers, ...mine, ...theirs, ...ours], home, 'geared')
-        const zs = [...attackers, ...mine, ...theirs.slice(0, 2), ...ours].map((c) => r.placements.get(c.id)!.z)
+        const zs = [...attackers, ...mine, ...theirs, ...ours].map((c) => r.placements.get(c.id)!.z)
         expect(new Set(zs).size, 'no two at the same depth').toBe(zs.length)
       })
     }

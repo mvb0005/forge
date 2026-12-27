@@ -87,7 +87,7 @@ describe('card and band sizes today', () => {
   it('the smallest card on each board, by window', () => {
     expect(Object.fromEntries([...BOARDS, BIG].map((b) => [b.name, smallest(b)]))).toEqual({
       'duel, main': [74, 85, 94, 125],
-      'token pod, main': [71, 76, 92, 113],
+      'token pod, main': [64, 69, 83, 102],
       'token pod, combat': [47, 51, 62, 77],
       'four players, main': [59, 65, 80, 101],
       'four players, combat': [56, 58, 59, 101],

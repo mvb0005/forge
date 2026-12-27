@@ -12,6 +12,7 @@ export type TileSpec = {
   y: number
   w: number
   attachTop: number
+  lift: number // attachLift of its row
   shift: number
   role: Group['role']
   pile?: LandPile
@@ -24,9 +25,15 @@ const LANE_GAP = 10
 const FRONT = { minW: 44, slotX: 1.16 }
 const BACK = { minW: 40, slotX: 1.14 }
 
-function attachRows(groups: Group[]) {
-  return Math.max(0, ...groups.map((g) => Math.min(2, g.top.attachmentIds.length)))
-}
+const ATTACH_STEP = 0.13 // how much of each aura or equipment sticks out above the card in front, as a share of a card's height
+const ATTACH_MAX = 0.52 // how much all of them together stick out at most: more than four get narrower strips
+const ATTACH_TIGHT = 0.26 // the same where there is no room to spare
+
+/** The room above a row for its cards' attachments, as a share of a card's height: the card with the most decides. */
+export const attachLift = (counts: number[], max = ATTACH_MAX) => Math.min(max, ATTACH_STEP * Math.max(0, ...counts))
+/** How much of each of a card's n attachments is in view, in a row with this much room above it. */
+export const attachStep = (n: number, lift: number) => Math.min(ATTACH_STEP, lift / Math.max(1, n))
+const liftOf = (groups: Group[], max?: number) => attachLift(groups.map((g) => g.top.attachmentIds.length), max)
 
 export function layoutTable(
   topCards: CardDto[],
@@ -60,9 +67,11 @@ export function layoutTable(
     const share = !back.length ? 1 : !front.length && !columns.length ? 0.38 : fold ? 0.74 : 0.6
     const frontH = share === 1 ? H : (H - LANE_GAP) * share
     const backH = share === 1 ? 0 : H - LANE_GAP - frontH
-    const fAttach = attachRows(frontGroups) * 0.13
     const fCombat = inCombat ? 0.1 : 0
-    const bAttach = attachRows(lanes.others) * 0.13
+    // Two rows share the band: attachments may not push one over the other when even the smallest cards don't fit.
+    const room = (h: number, minW: number, row: number) => (back.length ? Math.min(ATTACH_MAX, Math.max(ATTACH_TIGHT, h / (minW * CARD_RATIO) - row)) : ATTACH_MAX)
+    const fAttach = liftOf(frontGroups, room(frontH, FRONT.minW, 1.04 + fCombat))
+    const bAttach = liftOf(lanes.others, room(backH, BACK.minW, 1.08))
     return { side, lanes, rest, ends, front, back, frontH, backH, fAttach, fCombat, bAttach }
   })
 
@@ -102,7 +111,7 @@ export function layoutTable(
     const attachTop = th * s.fAttach + (isTop ? 0 : th * s.fCombat)
     const shiftAmt = th * 0.09 * (isTop ? 1 : -1)
     const push = (g: Group, x: number, y: number) =>
-      tiles.push({ key: g.key, ids: g.ids, top: g.top, x: PAD + x, y: frontY0 + y, w, attachTop, shift: g.role ? shiftAmt : 0, role: g.role })
+      tiles.push({ key: g.key, ids: g.ids, top: g.top, x: PAD + x, y: frontY0 + y, w, attachTop, lift: s.fAttach, shift: g.role ? shiftAmt : 0, role: g.role })
     const cols: SideLayout['columns'] = []
     for (const c of columns) {
       const p = pos.get(c.key)!
@@ -126,11 +135,11 @@ export function layoutTable(
         const single = p.groups.length === 1
         const g = single ? p.groups[0] : null
         const top = g?.top ?? p.groups.find((x) => !x.top.tapped)?.top ?? p.groups[0].top
-        tiles.push({ key: p.key, ids: p.ids, top, x: PAD + at.x, y: backY0 + at.y, w: bf.w, attachTop: bAttachTop, shift: 0, role: g?.role ?? null, pile: single ? undefined : p })
+        tiles.push({ key: p.key, ids: p.ids, top, x: PAD + at.x, y: backY0 + at.y, w: bf.w, attachTop: bAttachTop, lift: ATTACH_TIGHT, shift: 0, role: g?.role ?? null, pile: single ? undefined : p })
       }
       for (const g of s.lanes.others) {
         const at = bpos.get(g.key)!
-        tiles.push({ key: g.key, ids: g.ids, top: g.top, x: PAD + at.x, y: backY0 + at.y, w: bf.w, attachTop: bAttachTop, shift: 0, role: g.role })
+        tiles.push({ key: g.key, ids: g.ids, top: g.top, x: PAD + at.x, y: backY0 + at.y, w: bf.w, attachTop: bAttachTop, lift: s.bAttach, shift: 0, role: g.role })
       }
     }
     return { tiles, frontH: s.frontH, backH: s.backH, columns: cols }
