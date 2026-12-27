@@ -10,6 +10,13 @@ metadata:
     app: forge-router
 spec:
   replicas: 1
+  # A new config or image starts a new router first. The old one leaves the Service at once and keeps the game sockets
+  # it has until they close, then exits (tools/router-drain.mjs checks it).
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: forge-router
@@ -19,6 +26,9 @@ spec:
         app: forge-router
     spec:
       automountServiceAccountToken: false
+      # The longest an old router waits for its last socket: a game is up to three hours. The image stops nginx with
+      # SIGQUIT, its graceful shutdown, which has no time limit of its own unless worker_shutdown_timeout sets one.
+      terminationGracePeriodSeconds: 14400
       securityContext:
         runAsNonRoot: true
         runAsUser: 101
@@ -36,6 +46,11 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /etc/nginx/conf.d
+          # nginx stops listening as soon as it's told to quit; first let every node stop sending it new connections.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           readinessProbe:
             httpGet:
               path: /healthz

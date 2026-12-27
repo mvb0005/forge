@@ -7,7 +7,7 @@ resources:
   - tables.yaml
   - router.yaml
 configMapGenerator:
-  # The router's nginx config; a change gets a new name, so the router restarts with it.
+  # The router's nginx config; a change gets a new name, so a new router starts with it (the old one drains).
   - name: forge-router
     files:
       - default.conf=router.conf

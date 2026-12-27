@@ -62,7 +62,8 @@ browser ── /play/... (tracker module: play page, tables, invites) ──> mt
 
 **Routing.** The tunnel keeps one hostname. `/play` and the play module's pages go to the tracker.
 `/play/table/…` goes to the forge router (nginx, Service `forge-web`), which sends
-`/play/table/<id>/…` (the page, its socket, card images) to the pod `<id>.tables.forge`.
+`/play/table/<id>/…` (the page, its socket, card images) to the pod `<id>.tables.forge`. Replacing the router doesn't cut a
+game: the old one keeps its open sockets until they close (`tools/router-drain.mjs`).
 
 **Table pods (D-M9).** The tracker (`mtgtracker/play/tables.py`) makes each game server pod from the
 `forge-table` template that `deploy/minikube.sh up` writes, named `forge-table-<id>` with hostname

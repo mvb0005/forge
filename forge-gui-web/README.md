@@ -102,6 +102,12 @@ and closes. To give them up, end the game from the Play page, which deletes the 
 later. A game the page no longer lists has its result already and only lacks its replay: delete its pod by hand
 (`kubectl --context mtg -n forge delete pod forge-table-<id>`).
 
+A ship that changes the router (`router.yaml`, `router.conf`) starts a new one and leaves the old one
+running, shown as `Terminating`, until the game sockets it holds have closed, for up to 4 hours: don't
+force-delete it. Several can drain at once, and `up` waits for none of them. `node tools/router-drain.mjs`
+checks this on a copy in `forge-dev` (about 75 s), and `node tools/router-log.mjs` that the router's log
+holds no seat tickets (Docker only, 15 s): run both after changing the router.
+
 Every `kubectl` and `minikube` call names the cluster's minikube profile (and kubectl context),
 `MTG_MINIKUBE_PROFILE`, default `mtg`, so whichever context kubectl has selected never decides
 where a deploy goes. `deploy/ship.sh` and `tools/dev.mjs` use it too; mtg-tracker's deploy shares it.
