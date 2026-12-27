@@ -98,27 +98,43 @@ type Result = {
 ```
 
 `events` is for the tracker only. `GET /match` keeps it so a result that never arrived can still be folded, and the
-replay's copy of this result does not: the events name every card in a deck. A receiver that doesn't know the field
+replay's copy of this result does not: the events name every card in a deck, and the hands and draws of every seat. A receiver that doesn't know the field
 ignores it. The shape:
 
 ```ts
 type Stat = "damage" | "life" | "kills" | "casts" | "games" | "wins";
+type Cause = { seat: number; card: string; id: number };                         // the card whose spell or ability did it, and who controlled that
 type StatEvent =
-  | { t: "deck";   seat: number; cards: string[] }                               // distinct paper names, at the start; not the sideboard
-  | { t: "cast";   turn: number; seat: number; card: string; id: number }
-  | { t: "damage"; turn: number; seat: number; card: string; id: number; amount: number; combat: boolean;
+  | { t: "deck";    seat: number; cards: string[] }                              // distinct paper names, at the start; not the sideboard
+  | { t: "hand";    seat: number; cards: string[]; ids: number[]; mulligans: number }  // the hand kept; ids[i] is cards[i]
+  | { t: "turn";    turn: number; seat: number }                                 // the table's turn number, and whose turn it is
+  | { t: "draw";    seat: number; card: string; id: number; cause?: Cause }      // library to hand
+  | { t: "drawn";   id: number }                                                 // the draw before it was a draw, not a tutor
+  | { t: "cast";    turn: number; seat: number; card: string; id: number;
+      mana: number; by: Record<string, number>; x?: number; from?: string; targets: Target[] }
+  | { t: "enter";   seat: number; card: string; id: number; token?: true; cause?: Cause }   // entered the battlefield
+  | { t: "leave";   turn: number; id: number; seat: number; card: string | null; creature: boolean;   // left the battlefield
+      to: "graveyard" | "exile" | "command" | "hand" | "library"; cause: Cause | null;
+      why: "sacrifice" | "destroy" | "effect" | "rule" }
+  | { t: "drop";    seat: number; card: string; id: number; to: "graveyard" | "exile" | "library"; cause?: Cause }   // left a hand uncast
+  | { t: "counter"; seat: number; card: string; id: number; by?: Cause }         // this cast spell was countered
+  | { t: "fizzle";  seat: number; card: string; id: number }                     // this cast spell had no legal target left
+  | { t: "damage";  turn: number; seat: number; card: string; id: number; amount: number; combat: boolean;
       target: { kind: "player"; seat: number } | { kind: "card"; id: number; seat: number } }
-  | { t: "life";   turn: number; seat: number; card: string; id: number; amount: number }
-  | { t: "leave";  turn: number; id: number; seat: number; creature: boolean;   // left the battlefield
-      to: "graveyard" | "exile" | "command"; cause: { seat: number; card: string; id: number } | null }
-  | { t: "end";    winner: number | null; battlefield: { seat: number; cards: string[] }[] };
+  | { t: "life";    turn: number; seat: number; card: string; id: number; amount: number }
+  | { t: "drain";   seat: number; card: string; id: number; amount: number; target: { kind: "player"; seat: number } }
+  | { t: "end";     winner: number | null; battlefield: { seat: number; cards: string[] }[] };
+type Target = { kind: "player"; seat: number }
+  | { kind: "card" | "spell" | "ability"; id: number; seat: number };            // on the stack: a spell, or an ability by its card's id
 ```
 
 `card` is the credited paper name (a token's maker, a copy's own card, a double-faced card's front face) and `id` is
 the object that did it, so the two differ for a token. `life` is only life that card's controller gained. A
 commander that dies is a `leave` to the graveyard (that is the kill); moving it on to the command zone is a later
 change and not another `leave`. Kills are not an event: the tracker folds them, and `tools/card-stats-fixture.json`
-is the fold both sides test against.
+is the fold both sides test against. A fold skips an event type it doesn't know, and only `leave`s to a graveyard,
+exile or the command zone can be kills. A field marked `?` is left out when there is nothing to say, never null.
+What each event means exactly, its gaps included, is in docs/CARD-STATS.md "What the efficiency events say".
 
 **Replays.** With `replayUrl`, the match is recorded once, by a table session that is never connected and
 may see every card anyone at the table may see (docs/REPLAYS.md D-R6). When the match ends, finished, ended or
