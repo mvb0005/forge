@@ -362,7 +362,8 @@ public class AutoPassTest {
         Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
         for (String name : battlefield) {
             boolean anns = name.startsWith("Ann's ");
-            add(anns ? name.substring(6) : name, anns ? ann : me, ZoneType.Battlefield);
+            boolean fresh = name.startsWith("fresh ");
+            add(anns || fresh ? name.substring(6) : name, anns ? ann : me, ZoneType.Battlefield).setSickness(fresh);
         }
         Card c = add(commander, me, ZoneType.Command);
         me.addCommander(c);
@@ -394,6 +395,29 @@ public class AutoPassTest {
         assertFalse(commanderLit(KRENKO, 0, "Mountain", "Island", "Island", "Azorius Signet"), "one red of two");
         assertFalse(commanderLit(KRENKO, 0, "Wastes", "Wastes", "Wastes", "Cascade Bluffs"), "nothing for the filter's {U/R}");
         assertFalse(commanderLit("Isamaru, Hound of Konda", 0, "Azorius Signet", "Azorius Signet"), "a Signet can't start a Signet");
+    }
+
+    @Test
+    public void aSignetOfTheRightColourMakesOneOfEach() {
+        assertFalse(commanderLit(KRENKO, 0, "Island", "Island", "Island", "Izzet Signet"), "one red of two");
+        assertTrue(commanderLit(KRENKO, 0, "Mountain", "Island", "Island", "Izzet Signet"));
+        assertTrue(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Mountain", "Izzet Signet"));
+        assertTrue(commanderLit(KRENKO, 0, "Island", "Island", "Island", "Cascade Bluffs"), "a filter land makes {R}{R}");
+        assertTrue(commanderLit("Niv-Mizzet, the Firemind", 0, "Island", "Island", "Mountain", "Mountain", "Island", "Izzet Signet")); // {2}{U}{U}{R}{R}
+        assertFalse(commanderLit("Niv-Mizzet, the Firemind", 0, "Island", "Island", "Island", "Island", "Island", "Izzet Signet"), "one red of two");
+    }
+
+    @Test
+    public void whatPaysForTheFilterDoesNotPayForTheCommander() {
+        assertFalse(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Azorius Signet", "Ruby Medallion"), "{1}{R}{R}, and a Mountain starts the Signet");
+        assertTrue(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Izzet Signet", "Ruby Medallion"));
+        assertTrue(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Island", "Azorius Signet"), "the Island starts it");
+    }
+
+    @Test
+    public void aManaCreatureThatJustCameDoesNotCount() {
+        assertFalse(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Azorius Signet", "fresh Llanowar Elves"));
+        assertTrue(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Azorius Signet", "Llanowar Elves"));
     }
 
     @Test

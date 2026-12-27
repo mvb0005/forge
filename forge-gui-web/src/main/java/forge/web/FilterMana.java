@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import forge.ai.AvailableActions;
 import forge.ai.ComputerUtilAbility;
@@ -77,25 +78,45 @@ final class FilterMana {
             }
         }
         int have = seat.getManaPool().totalMana();
-        boolean started = have > 0; // a filter needs mana from somewhere else first
+        int plain = have; // without the filters, which need mana from somewhere else first
         Map<Card, List<SpellAbility>> sources = new HashMap<>();
         for (Card c : seat.getCardsIn(Set.of(ZoneType.Hand, ZoneType.Battlefield))) {
             List<SpellAbility> usable = c.getManaAbilities().stream().filter(m -> usable(c, m)).toList();
             if (!usable.isEmpty() && (c != sa.getHostCard() || !sa.getPayCosts().hasTapCost())) {
                 sources.put(c, usable);
                 have += usable.stream().mapToInt(FilterMana::net).max().orElse(0);
-                started |= usable.stream().anyMatch(m -> !m.getPayCosts().hasManaCost());
+                plain += usable.stream().filter(m -> !m.getPayCosts().hasManaCost()).mapToInt(FilterMana::net).max().orElse(0);
             }
         }
-        if (need > 0 && !started) {
+        if (need > 0 && plain == 0) {
             return false;
         }
         int more = added(sources.keySet(), seat);
         if (have + more < need) {
             return false;
         }
-        return anyColorWillDo(sa, seat)
-                || colors.entrySet().stream().allMatch(e -> made(e.getKey(), sources, seat) + more >= e.getValue());
+        if (anyColorWillDo(sa, seat)) {
+            return true;
+        }
+        int needed = colors.keySet().stream().reduce(0, (a, b) -> a | b);
+        int pips = colors.values().stream().mapToInt(Integer::intValue).sum();
+        // when it takes a filter, and only mana of the needed colours can start one, that mana is gone
+        int start = plain + more < need && !startsWithout(needed, sources, seat) ? 1 : 0;
+        return colors.entrySet().stream().allMatch(e -> made(e.getKey(), sources, seat) + more >= e.getValue())
+                && made(needed, sources, seat) + more - start >= pips;
+    }
+
+    /** Whether there is mana to pay for a filter that isn't of these colours, nor made instead of them. */
+    private static boolean startsWithout(int colors, Map<Card, List<SpellAbility>> sources, Player seat) {
+        for (Mana m : seat.getManaPool()) {
+            if ((m.getColor() & colors) == 0) {
+                return true;
+            }
+        }
+        return sources.values().stream().anyMatch(ms -> {
+            int most = ms.stream().mapToInt(m -> amount(m, colors)).max().orElse(0);
+            return ms.stream().anyMatch(m -> !m.getPayCosts().hasManaCost() && amount(m, colors) == most && amount(m) > most);
+        });
     }
 
     /** As the engine's own scan does it: with the AI choosing, so that nobody is asked how to reduce a cost. */
@@ -106,13 +127,13 @@ final class FilterMana {
         return cost.get();
     }
 
-    /** The most mana of a colour there could be. A filter's counts only when something else could pay to use it. */
-    private static int made(int color, Map<Card, List<SpellAbility>> sources, Player seat) {
+    /** The most mana of these colours there could be. A filter's counts only when something else could pay to use it. */
+    private static int made(int wanted, Map<Card, List<SpellAbility>> sources, Player seat) {
         int pool = 0;
         int made = 0;
         for (Mana m : seat.getManaPool()) {
             pool |= m.getColor();
-            made += (m.getColor() & color) != 0 ? 1 : 0;
+            made += (m.getColor() & wanted) != 0 ? 1 : 0;
         }
         for (Card c : sources.keySet()) {
             int elsewhere = pool | sources.entrySet().stream().filter(e -> e.getKey() != c)
@@ -123,8 +144,9 @@ final class FilterMana {
                 for (ManaCostShard s : m.getPayCosts().getTotalMana()) {
                     payable &= s.getColorMask() == 0 || (s.getColorMask() & elsewhere) != 0;
                 }
-                if (payable && (colors(m) & color) != 0) {
-                    most = Math.max(most, once(m) ? amount(m) : PLENTY);
+                int amount = payable ? amount(m, wanted) : 0;
+                if (amount > 0) {
+                    most = Math.max(most, once(m) ? amount : PLENTY);
                 }
             }
             made += most;
@@ -165,7 +187,7 @@ final class FilterMana {
     }
 
     private static boolean usable(Card c, SpellAbility m) {
-        return c.isInZone(m.getRestrictions().getZone()) && !(m.getPayCosts().hasTapCost() && c.isTapped());
+        return c.isInZone(m.getRestrictions().getZone()) && !(m.getPayCosts().hasTapCost() && (c.isTapped() || c.isAbilitySick()));
     }
 
     /** What a mana ability adds beyond the mana it costs. */
@@ -180,6 +202,20 @@ final class FilterMana {
             made += s.getManaPart() != null && s.getManaPart().isSpecialMana() ? PLENTY : s.amountOfManaGenerated(true);
         }
         return made;
+    }
+
+    /** What of it could be of these colours: one of a Signet's two, both of a filter land's. */
+    private static int amount(SpellAbility m, int wanted) {
+        if ((colors(m) & wanted) == 0) {
+            return 0;
+        }
+        AbilityManaPart part = m.getManaPart();
+        if (m.getSubAbility() != null || part == null || m.getApi() != ApiType.Mana || part.isAnyMana() || part.isComboMana() || part.isSpecialMana()) {
+            return amount(m);
+        }
+        String[] made = part.mana(m).split(" ");
+        long ofThese = Stream.of(made).filter(s -> (ManaAtom.fromName(s) & wanted) != 0).count();
+        return ofThese == 0 ? amount(m) : (int) ofThese * (amount(m) / made.length);
     }
 
     private static boolean once(SpellAbility m) {
