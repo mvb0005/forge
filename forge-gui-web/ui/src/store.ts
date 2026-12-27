@@ -185,7 +185,9 @@ export const useForge = create<ForgeState>()((set) => ({
     set((s): Partial<ForgeState> => {
       switch (m.t) {
         case 'hello':
-          return { inMatch: m.inMatch, caps: m.caps ?? [], who: m.who ?? null, returnUrl: m.returnUrl ?? null, ended: null, milestone: null, respondBy: null, threat: null, ahead: null, undoOpen: false, undoPoints: null, undoRequest: null, autopass: { yield: null, hold: false, stopped: null, stackId: null } }
+          // The server says again what there is, and nothing about what ended while we were away: start from nothing.
+          return { selectable: { cardIds: new Set(), playerIds: new Set(), min: 0, max: 0 }, highlighted: new Set(), playable: new Set(), reveal: null, combatAssist: null, blockersAssist: null, manaAssist: null,
+             inMatch: m.inMatch, caps: m.caps ?? [], who: m.who ?? null, returnUrl: m.returnUrl ?? null, ended: null, milestone: null, respondBy: null, threat: null, ahead: null, undoOpen: false, undoPoints: null, undoRequest: null, autopass: { yield: null, hold: false, stopped: null, stackId: null } }
         case 'ended':
           return { inMatch: false, ended: { summary: m.summary ?? null } }
         case 'state': {

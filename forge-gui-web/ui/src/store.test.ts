@@ -136,4 +136,15 @@ describe('messages around a decision', () => {
     apply({ t: 'hello', inMatch: true, caps: ['autopass'] } as ServerMessage)
     expect(s()).toMatchObject({ respondBy: null, caps: ['autopass'], autopass: { yield: null, hold: false } })
   })
+
+  it('a new connection forgets what was selectable, lit up or predicted: the server only says what still is', () => {
+    apply({ t: 'selectables', cardIds: [9], playerIds: [1], min: 1, max: 2 } as ServerMessage)
+    apply({ t: 'highlight', entities: [{ kind: 'card', id: 9 }], on: true } as ServerMessage)
+    apply({ t: 'playable', cardIds: [9] } as ServerMessage)
+    apply({ t: 'reveal', title: 'Ann reveals', cardIds: [9] } as ServerMessage)
+    apply({ t: 'assist', kind: 'blockers', blockers: { mustBlock: [] } } as unknown as ServerMessage)
+    apply({ t: 'hello', inMatch: true, caps: [] } as unknown as ServerMessage)
+    expect(s()).toMatchObject({ selectable: { cardIds: new Set(), playerIds: new Set(), min: 0, max: 0 }, highlighted: new Set(), playable: new Set(), reveal: null, blockersAssist: null })
+    expect(s().reveals.at(-1)?.title).toBe('Ann reveals') // the Timeline keeps it
+  })
 })
