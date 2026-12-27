@@ -23,6 +23,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.ToIntFunction;
+import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 
 import org.testng.annotations.AfterMethod;
@@ -80,6 +81,7 @@ public class MatchHostTest {
             prefs.setPref(FPref.UI_LANGUAGE, "en-US");
             prefs.setPref(FPref.UI_RECORD_REPLAYS, false);
             prefs.setPref(FPref.UI_MATCHES_PER_GAME, "1");
+            prefs.setPref(FPref.UI_SHOW_ACTIONABLE_HIGHLIGHTS, true); // as WebMain does
             return null;
         });
     }
@@ -649,9 +651,13 @@ public class MatchHostTest {
         // the last untapped one of that name, wherever it is
         Card c = me().getCardsIn(Set.of(ZoneType.Hand, ZoneType.Battlefield)).stream()
                 .filter(x -> x.getName().equals(name) && x.isUntapped()).reduce((x, y) -> y).orElseThrow();
+        host.onMessage(b, select(c));
+    }
+
+    private static JsonObject select(Card c) {
         JsonObject m = client("selectCard");
         m.addProperty("cardId", c.getId());
-        host.onMessage(b, m);
+        return m;
     }
 
     /** Waits until this much is left to pay, and the buttons are up again after it. */
@@ -828,6 +834,67 @@ public class MatchHostTest {
         tap(b, "Mountain", "Goblin Chainwhirler", "{R}{R}");
         host.onMessage(b, client("ok"));
         assertEquals(castEvent("Goblin Chainwhirler").get("mana").getAsInt(), 3);
+    }
+
+    // ------------------------------------------------------------------ what is lit (playable)
+
+    /** Waits until exactly these cards of yours are lit, by name. */
+    private void lit(Browser b, String... names) throws InterruptedException {
+        List<String> want = Stream.of(names).sorted().toList();
+        until("lit: " + litNow(b) + ", not " + want, () -> litNow(b).equals(want));
+        Thread.sleep(200);
+        assertEquals(litNow(b), want);
+    }
+
+    private List<String> litNow(Browser b) {
+        List<Integer> ids = new ArrayList<>();
+        if (b.got("playable")) {
+            b.last("playable").getAsJsonArray("cardIds").forEach(e -> ids.add(e.getAsInt()));
+        }
+        return me().getCardsIn(Set.of(ZoneType.Hand, ZoneType.Battlefield, ZoneType.Command)).stream()
+                .filter(c -> ids.contains(c.getId())).map(Card::getName).sorted().toList();
+    }
+
+    @Test
+    public void whatYouCanCastNowIsLit() throws Exception {
+        Browser b = start(paying("Cloudgoat Ranger;Mind Stone;Mountain", "Mountain"), new Browser(), null);
+        lit(b, "Lightning Bolt", "Mountain");
+        host.onMessage(b, select(me().getCardsIn(ZoneType.Hand).stream().filter(Card::isLand).findFirst().orElseThrow()));
+        lit(b, "Lightning Bolt", "Mind Stone");
+        Browser back = new Browser();
+        host.onConnect(back, ticket, null);
+        lit(back, "Lightning Bolt", "Mind Stone");
+        click(back, "Mind Stone");
+        owes(back, "Mind Stone", "{2}");
+        lit(back, "Mountain", "Mountain");
+        cancelled(back, "Mind Stone", 0, 0);
+        lit(back, "Lightning Bolt", "Mind Stone");
+    }
+
+    @Test
+    public void aCommanderIsLitOnlyWhenItsTaxCanBePaid() throws Exception {
+        String board = paying("Mind Stone", "Mountain;Mountain;Mountain;%sAzorius Signet")
+                + "\np0command=Krenko, Mob Boss|IsCommander|Id:1\np0commandercast=1:1";
+        lit(start(board.formatted(""), new Browser(), null), "Lightning Bolt", "Mind Stone");
+        assertTrue(host.end(matchId));
+        lit(start(board.formatted("Mountain;Mountain;"), new Browser(), null), "Krenko, Mob Boss", "Lightning Bolt", "Mind Stone");
+    }
+
+    @Test
+    public void whatCanStillPayIsLit() throws Exception {
+        Browser b = signet();
+        lit(b, "Azorius Signet", "Island", "Island", "Island", "Plains");
+        tap(b, "Plains", "Cloudgoat Ranger", "{3}{W}");
+        lit(b, "Azorius Signet", "Island", "Island", "Island");
+        tap(b, "Island", "Cloudgoat Ranger", "{2}{W}");
+        tap(b, "Island", "Cloudgoat Ranger", "{1}{W}");
+        tap(b, "Island", "Cloudgoat Ranger", "{W}");
+        lit(b, "Azorius Signet");
+        host.onMessage(b, client("ok"));
+        until("Auto can't pay the rest, and stayed on", () -> !autoIsOn(b));
+        lit(b, "Azorius Signet");
+        cancelled(b, "Cloudgoat Ranger", 0, 0);
+        lit(b, "Cloudgoat Ranger");
     }
 
     /** No event list, and nothing shaped like one of its events, at any depth. */
