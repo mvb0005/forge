@@ -514,6 +514,33 @@ public class CardStatsTest {
     }
 
     @Test
+    public void aCardUsedFromTheHandIsItsOwnDropsCause() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 4; i++) {
+            add("Plains", me, ZoneType.Battlefield);
+        }
+        add("Island", me, ZoneType.Library);
+        for (String[] use : new String[][] {{"Renewed Faith", "Cycling", "graveyard"}, {"Doomskar", "Foretell", "exile"}}) {
+            Card c = add(use[0], me, ZoneType.Hand);
+            g.getAction().checkStateEffects(true);
+            SpellAbility sa = null;
+            for (SpellAbility a : c.getAllSpellAbilities()) {
+                sa = !a.isSpell() && a.toString().startsWith(use[1]) ? a : sa;
+            }
+            assertNotNull(sa, use[1] + ": " + c.getAllSpellAbilities());
+            sa.setActivatingPlayer(me);
+            assertTrue(ComputerUtil.handlePlayingSpellAbility(me, sa, null));
+            resolve(g);
+            List<JsonObject> drops = all(log, "drop");
+            assertEquals(drops.get(drops.size() - 1), json("{'t':'drop','seat':0,'card':'" + use[0] + "','id':" + c.getId() + ",'to':'" + use[2]
+                    + "','cause':{'seat':0,'card':'" + use[0] + "','id':" + c.getId() + "}}"), log.events().toString());
+        }
+        assertEquals(all(log, "cast").size(), 0);
+    }
+
+    @Test
     public void aCounteredSpellNamesTheCounterspell() {
         Game g = game();
         CardStatLog log = attached(g);

@@ -19,6 +19,7 @@ import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.TargetChoices;
 import forge.game.trigger.TriggerType;
+import forge.game.zone.CostPaymentStack;
 import forge.game.zone.ZoneType;
 import forge.item.PaperCard;
 
@@ -535,7 +536,11 @@ final class CardStatLog {
             JsonObject e = hidden("drop", card);
             if (e != null) {
                 e.addProperty("to", to.toLowerCase(Locale.ROOT));
-                addCause(e, cause(params.get(AbilityKey.Cause)));
+                Object cause = params.get(AbilityKey.Cause);
+                if (cause == null && params.get(AbilityKey.IndividualCostPaymentInstance) instanceof CostPaymentStack.Entry cost) {
+                    cause = cost.payment().getAbility(); // a discard that pays for something doesn't name it
+                }
+                addCause(e, cause(cause));
                 append(e);
             }
         }
