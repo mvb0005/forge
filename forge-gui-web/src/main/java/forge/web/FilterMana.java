@@ -5,22 +5,27 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import forge.ai.ComputerUtilAbility;
+import forge.ai.ComputerUtilMana;
+import forge.ai.PlayerControllerAi;
 import forge.card.mana.ManaAtom;
-import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostShard;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
+import forge.game.card.CardPlayOption;
 import forge.game.card.CardView;
-import forge.game.cost.Cost;
 import forge.game.cost.CostPart;
 import forge.game.mana.Mana;
+import forge.game.mana.ManaCostBeingPaid;
 import forge.game.player.Player;
+import forge.game.replacement.ReplacementEffect;
 import forge.game.replacement.ReplacementType;
 import forge.game.spellability.AbilityManaPart;
 import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbilityMode;
+import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
 
@@ -29,7 +34,7 @@ import forge.game.zone.ZoneType;
  * simulated payment gets those wrong: it can take the filter ability with nothing left to pay for it and never try the
  * land's own {C}, so auto-pass skipped a payable Sol Ring. Fixed upstream in #13374 and #12933: review after the next
  * upstream merge. This only counts mana and leans high: a wasted stop is better than a wrong pass.
- * It must stay a pure read. A colour choice stored on a mana ability would be used for the player's next tap.
+ * It must leave no trace. A colour choice stored on a mana ability would be used for the player's next tap.
  */
 final class FilterMana {
     private static final int PLENTY = 1000; // more than we can count
@@ -54,47 +59,73 @@ final class FilterMana {
         return cards;
     }
 
-    /** Floating mana, plus the most each source could add, covers the printed cost, and something can make each colour. */
+    /**
+     * Floating mana, plus the most each source could add, covers what it costs now (commander tax, Thalia, a Medallion),
+     * and there could be enough of each colour.
+     */
     static boolean enough(SpellAbility sa, Player seat) {
-        ManaCost cost = sa.getPayCosts().getTotalMana();
-        int need = Math.max(0, cost.getGenericCost());
-        int colors = 0; // the ones nothing else can stand in for
-        for (ManaCostShard s : cost) {
-            need += s == ManaCostShard.X || s.isPhyrexian() ? 0 : 1; // {2/W} can be one mana, {W/P} none
-            colors |= s.isMonoColor() && !s.isHybrid() && !s.isPhyrexian() ? s.getColorMask() : 0;
+        ManaCostBeingPaid cost = costNow(sa, seat);
+        int need = 0;
+        Map<Integer, Integer> colors = new HashMap<>(); // the ones nothing else can stand in for
+        for (ManaCostShard s : cost.getDistinctShards()) {
+            int n = s.isPhyrexian() ? 0 : cost.getUnpaidShards(s); // {2/W} can be one mana, {W/P} none
+            need += n;
+            if (n > 0 && s.isMonoColor() && !s.isHybrid()) {
+                colors.merge((int) s.getColorMask(), n, Integer::sum);
+            }
         }
         int have = seat.getManaPool().totalMana();
-        int pool = 0;
-        for (Mana m : seat.getManaPool()) {
-            pool |= m.getColor();
-        }
+        boolean started = have > 0; // a filter needs mana from somewhere else first
         Map<Card, List<SpellAbility>> sources = new HashMap<>();
         for (Card c : seat.getCardsIn(Set.of(ZoneType.Hand, ZoneType.Battlefield))) {
             List<SpellAbility> usable = c.getManaAbilities().stream().filter(m -> usable(c, m)).toList();
             if (!usable.isEmpty() && (c != sa.getHostCard() || !sa.getPayCosts().hasTapCost())) {
                 sources.put(c, usable);
                 have += usable.stream().mapToInt(FilterMana::net).max().orElse(0);
+                started |= usable.stream().anyMatch(m -> !m.getPayCosts().hasManaCost());
             }
         }
-        if (have > 0 && seat.getGame().getCardsIn(ZoneType.Battlefield).stream().anyMatch(FilterMana::addsMana)) {
-            return true;
+        if (need > 0 && !started) {
+            return false;
         }
-        return have >= need && (anyColorWillDo(sa, seat) || (colors & ~(pool | made(sources, pool))) == 0);
+        int more = added(sources.keySet(), seat);
+        if (have + more < need) {
+            return false;
+        }
+        return anyColorWillDo(sa, seat)
+                || colors.entrySet().stream().allMatch(e -> made(e.getKey(), sources, seat) + more >= e.getValue());
     }
 
-    /** The colours the sources can make. A filter's count only when something else could pay to use it. */
-    private static int made(Map<Card, List<SpellAbility>> sources, int pool) {
+    /** As the engine's own scan does it: with the AI choosing, so that nobody is asked how to reduce a cost. */
+    private static ManaCostBeingPaid costNow(SpellAbility sa, Player seat) {
+        AtomicReference<ManaCostBeingPaid> cost = new AtomicReference<>();
+        seat.runWithController(() -> cost.set(ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, seat, true, 0, false)),
+                new PlayerControllerAi(seat.getGame(), seat, seat.getOriginalLobbyPlayer()));
+        return cost.get();
+    }
+
+    /** The most mana of a colour there could be. A filter's counts only when something else could pay to use it. */
+    private static int made(int color, Map<Card, List<SpellAbility>> sources, Player seat) {
+        int pool = 0;
         int made = 0;
+        for (Mana m : seat.getManaPool()) {
+            pool |= m.getColor();
+            made += (m.getColor() & color) != 0 ? 1 : 0;
+        }
         for (Card c : sources.keySet()) {
             int elsewhere = pool | sources.entrySet().stream().filter(e -> e.getKey() != c)
                     .flatMap(e -> e.getValue().stream()).mapToInt(FilterMana::colors).reduce(0, (a, b) -> a | b);
+            int most = 0;
             for (SpellAbility m : sources.get(c)) {
-                boolean payable = true;
+                boolean payable = elsewhere != 0 || !m.getPayCosts().hasManaCost();
                 for (ManaCostShard s : m.getPayCosts().getTotalMana()) {
                     payable &= s.getColorMask() == 0 || (s.getColorMask() & elsewhere) != 0;
                 }
-                made |= payable && (elsewhere != 0 || !m.getPayCosts().hasManaCost()) ? colors(m) : 0;
+                if (payable && (colors(m) & color) != 0) {
+                    most = Math.max(most, once(m) ? amount(m) : PLENTY);
+                }
             }
+            made += most;
         }
         return made;
     }
@@ -123,7 +154,9 @@ final class FilterMana {
 
     /** Something may let the seat pay with the wrong colour (Chromatic Orrery, K'rrik, a card played off another's effect). */
     private static boolean anyColorWillDo(SpellAbility sa, Player seat) {
-        return sa.getMayPlayOption() != null || sa.getGrantorStatic() != null || sa.hasParam("ManaConversion")
+        CardPlayOption play = sa.getMayPlayOption(); // a commander has one too, and it doesn't change what pays for it
+        return play != null && (play.isIgnoreManaCostColor() || play.isIgnoreManaCostType() || play.isIgnoreSnowSourceManaCostColor())
+                || sa.getGrantorStatic() != null || sa.hasParam("ManaConversion")
                 || seat.hasKeyword("PayLifeInsteadOf:B")
                 || !seat.getGame().getCardsWithStaticAbility(StaticAbilityMode.ManaConvert).isEmpty()
                 || sa.getHostCard().getStaticAbilities().stream().anyMatch(s -> s.checkMode(StaticAbilityMode.ManaConvert));
@@ -135,18 +168,40 @@ final class FilterMana {
 
     /** What a mana ability adds beyond the mana it costs. */
     private static int net(SpellAbility m) {
-        Cost cost = m.getPayCosts();
-        int made = -cost.getTotalMana().getCMC();
+        int net = amount(m) - m.getPayCosts().getTotalMana().getCMC();
+        return net <= 0 ? 0 : once(m) ? net : PLENTY;
+    }
+
+    private static int amount(SpellAbility m) {
+        int made = 0;
         for (SpellAbility s = m; s != null; s = s.getSubAbility()) {
             made += s.getManaPart() != null && s.getManaPart().isSpecialMana() ? PLENTY : s.amountOfManaGenerated(true);
         }
-        boolean once = cost.hasTapCost() || cost.getCostParts().stream().anyMatch(CostPart::payCostFromSource);
-        return made <= 0 ? 0 : once ? made : PLENTY;
+        return made;
     }
 
-    /** Wild Growth, Mana Flare, Mana Reflection: lands make more than they say. */
-    private static boolean addsMana(Card c) {
-        return c.getTriggers().stream().anyMatch(t -> t.getMode() == TriggerType.TapsForMana)
-                || c.getReplacementEffects().stream().anyMatch(r -> r.getMode() == ReplacementType.ProduceMana);
+    private static boolean once(SpellAbility m) {
+        return m.getPayCosts().hasTapCost() || m.getPayCosts().getCostParts().stream().anyMatch(CostPart::payCostFromSource);
+    }
+
+    /** What Wild Growth, Mana Flare or Mana Reflection could add when the seat taps these: any colour, as far as we know. */
+    private static int added(Set<Card> sources, Player seat) {
+        int more = 0;
+        for (Card c : seat.getGame().getCardsIn(ZoneType.Battlefield)) {
+            for (Trigger t : c.getTriggers()) {
+                if (t.getMode() == TriggerType.TapsForMana && t.matchesValidParam("Activator", seat)) {
+                    SpellAbility adds = t.ensureAbility();
+                    int each = adds == null || !adds.getParamOrDefault("Amount", "1").matches("\\d+") ? PLENTY : Math.max(1, amount(adds));
+                    more += each * (int) sources.stream().filter(s -> t.matchesValidParam("ValidCard", s)).count();
+                }
+            }
+            for (ReplacementEffect r : c.getReplacementEffects()) {
+                if (r.getMode() == ReplacementType.ProduceMana && r.matchesValidParam("ValidPlayer", seat) && r.matchesValidParam("ValidActivator", seat)
+                        && sources.stream().anyMatch(s -> r.matchesValidParam("ValidCard", s))) {
+                    more += PLENTY;
+                }
+            }
+        }
+        return more;
     }
 }

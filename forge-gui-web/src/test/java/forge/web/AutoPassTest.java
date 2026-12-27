@@ -356,6 +356,59 @@ public class AutoPassTest {
         assertTrue(FilterMana.mayPayFor(me).isEmpty());
     }
 
+    /** What is lit on the seat's own turn for a commander cast this often before: the engine's say and the filter count's. */
+    private static boolean commanderLit(String commander, int casts, String... battlefield) {
+        Game g = game(2);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        for (String name : battlefield) {
+            boolean anns = name.startsWith("Ann's ");
+            add(anns ? name.substring(6) : name, anns ? ann : me, ZoneType.Battlefield);
+        }
+        Card c = add(commander, me, ZoneType.Command);
+        me.addCommander(c);
+        for (int i = 0; i < casts; i++) {
+            me.incCommanderCast(c);
+        }
+        g.getAction().checkStaticAbilities();
+        return AvailableActions.collectActionable(me, 60000).contains(c.getView()) || FilterMana.mayPayFor(me).contains(c.getView());
+    }
+
+    private static final String KRENKO = "Krenko, Mob Boss"; // {2}{R}{R}
+
+    @Test
+    public void aCommanderIsLitWhenItsTaxCanBePaid() {
+        assertFalse(commanderLit(KRENKO, 0));
+        assertTrue(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Mountain", "Mountain"));
+        assertFalse(commanderLit(KRENKO, 1, "Mountain", "Mountain", "Mountain", "Mountain"));
+        for (String filter : new String[] {"Azorius Signet", "Cascade Bluffs"}) {
+            assertTrue(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Mountain", filter), filter);
+            assertFalse(commanderLit(KRENKO, 1, "Mountain", "Mountain", "Mountain", filter), filter + ", {2} short");
+            assertTrue(commanderLit(KRENKO, 1, "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", filter), filter);
+            assertFalse(commanderLit(KRENKO, 2, "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", filter), filter + ", {2} short");
+        }
+    }
+
+    @Test
+    public void aFilterSourceDoesNotLightACommanderOfTheWrongColour() {
+        assertFalse(commanderLit(KRENKO, 0, "Island", "Island", "Island", "Azorius Signet"));
+        assertFalse(commanderLit(KRENKO, 0, "Mountain", "Island", "Island", "Azorius Signet"), "one red of two");
+        assertFalse(commanderLit(KRENKO, 0, "Wastes", "Wastes", "Wastes", "Cascade Bluffs"), "nothing for the filter's {U/R}");
+        assertFalse(commanderLit("Isamaru, Hound of Konda", 0, "Azorius Signet", "Azorius Signet"), "a Signet can't start a Signet");
+    }
+
+    @Test
+    public void aFilterSourceDoesNotHideWhatSpellsCostMoreOrLess() {
+        assertFalse(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Mountain", "Azorius Signet", "Ann's Sphere of Resistance"));
+        assertTrue(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Cascade Bluffs", "Ruby Medallion"));
+    }
+
+    @Test
+    public void moreManaFromLandsCountsForWhoeverGetsIt() {
+        assertFalse(commanderLit(KRENKO, 0, "Mountain", "Azorius Signet", "Ann's Vorinclex, Voice of Hunger"), "her lands, not mine");
+        assertFalse(commanderLit(KRENKO, 1, "Mountain", "Azorius Signet", "Ann's Mana Flare"), "three mana of six");
+        assertTrue(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Azorius Signet", "Ann's Mana Flare"));
+    }
+
     // ------------------------------------------------------------------ yields
 
     private static YieldController seatYields() {
