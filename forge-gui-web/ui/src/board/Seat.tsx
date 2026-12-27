@@ -384,7 +384,7 @@ function FactChips({ facts, shown, inline, prefer }: { facts: Fact[]; shown: num
 }
 
 /** Everything the chips say, above the table: in the seat it would be under the cards and the buttons. */
-function FactList({ facts, prefer, anchor, onClose }: { facts: Fact[]; prefer: 'up' | 'down'; anchor: RefObject<HTMLDivElement | null>; onClose: () => void }) {
+function FactList({ title, facts, prefer, anchor, onClose }: { title?: string; facts: Fact[]; prefer: 'up' | 'down'; anchor: RefObject<HTMLDivElement | null>; onClose: () => void }) {
   const root = useRef<HTMLDivElement>(null)
   const at = useAnchor(() => anchor.current)
   useEffect(() => {
@@ -405,7 +405,7 @@ function FactList({ facts, prefer, anchor, onClose }: { facts: Fact[]; prefer: '
     }
   }, [anchor, onClose])
   const w = 270
-  const p = at && placePopup(at, { w, h: facts.length * 24 + 20 }, { w: window.innerWidth, h: window.innerHeight }, prefer)
+  const p = at && placePopup(at, { w, h: (facts.length + (title ? 1 : 0)) * 24 + 20 }, { w: window.innerWidth, h: window.innerHeight }, prefer)
   return createPortal(
     <div
       ref={root}
@@ -415,6 +415,7 @@ function FactList({ facts, prefer, anchor, onClose }: { facts: Fact[]; prefer: '
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}
       style={{ position: 'fixed', left: p?.x, top: p?.y, width: w, maxHeight: p?.h, visibility: p ? undefined : 'hidden', boxSizing: 'border-box', overflowY: 'auto', zIndex: 60, padding: '10px 14px', borderRadius: 10, background: 'linear-gradient(#211a13, var(--lk-ink-2))', boxShadow: '0 0 0 2px var(--lk-ink), 0 0 0 3.5px var(--lk-metal), 0 16px 34px rgb(0 0 0 / .65)', color: 'var(--lk-parchment)', fontSize: 14, lineHeight: '24px' }}
     >
+      {title && <div className="lk-label" style={{ fontSize: 13, color: 'var(--lk-parchment-dim)' }}>{title}</div>}
       {facts.map((f) => (
         <div key={f.key} style={{ display: 'flex', gap: 12, justifyContent: 'space-between', color: f.danger ? 'var(--lk-ember-light)' : undefined }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.title ?? f.label}</span>
@@ -642,7 +643,7 @@ function CountingMark({ player: p, prefer, pile = false }: { player: PlayerDto; 
         <Icon g={MARK_GLYPH.time} size={10} color="var(--lk-frost)" />
         {facts[0].n}
       </button>
-      {open && <FactList facts={facts} prefer={prefer} anchor={root} onClose={() => setOpen(false)} />}
+      {open && <FactList title="Time counters in exile" facts={facts} prefer={prefer} anchor={root} onClose={() => setOpen(false)} />}
     </div>
   )
 }

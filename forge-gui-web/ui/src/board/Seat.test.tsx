@@ -189,7 +189,7 @@ describe('exiled cards with counters', () => {
     exile(2, some)
     expect(mark()!.textContent).toBe('1')
     act(() => mark()!.click())
-    expect(document.querySelector('[data-facts]')!.textContent).toBe('Rift Bolt1Ancestral Vision4')
+    expect(document.querySelector('[data-facts]')!.textContent).toBe('Time counters in exileRift Bolt1Ancestral Vision4')
     expect(useBoardUi.getState().zoneView).toBeNull()
     expect(useBoardUi.getState().focus).toBeNull()
     act(() => useForge.setState((s) => ({ cards: { ...s.cards, 902: { ...s.cards[902], counters: { time: 3 } }, 904: { ...s.cards[904], counters: {} } } })))
