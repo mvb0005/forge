@@ -9,7 +9,7 @@
 #   deploy/minikube.sh load-data DIR        copy a play log directory (DIR/play) into the forge-data volume
 #   deploy/minikube.sh forward [PORT]       port-forward the router to http://127.0.0.1:PORT/play/table/<id>/ (default 7781)
 #   deploy/minikube.sh tables               list the table pods (spare, playing, done)
-#   deploy/minikube.sh logs [ID]            follow a table's log, or the router's
+#   deploy/minikube.sh logs [ID]            follow a table's log, or the routers' (one may be draining)
 #   deploy/minikube.sh down                 delete the router and every table (games end) but keep the volumes
 set -euo pipefail
 
@@ -136,7 +136,7 @@ case "${1:-}" in
   load-data) shift; cmd_load_data "$@" ;;
   forward) shift; cmd_forward "$@" ;;
   tables) "${KUBECTL[@]}" get pods -l app=forge-table -L forge/state -o wide ;;
-  logs) if [[ -n ${2:-} ]]; then "${KUBECTL[@]}" logs -f "forge-table-$2"; else "${KUBECTL[@]}" logs -f deployment/forge-router; fi ;;
+  logs) if [[ -n ${2:-} ]]; then "${KUBECTL[@]}" logs -f "forge-table-$2"; else "${KUBECTL[@]}" logs -f -l app=forge-router --prefix --tail=100; fi ;; # by label: deployment/forge-router would follow the oldest, a draining one
   down)
     "${KUBECTL[@]}" delete deployment forge-router --ignore-not-found
     "${KUBECTL[@]}" delete pods -l app=forge-table --ignore-not-found ;;
