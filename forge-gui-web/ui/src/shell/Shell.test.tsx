@@ -132,3 +132,169 @@ describe('the table connection', () => {
     expect(host.textContent).toContain('No seat here')
   })
 })
+
+describe('a connection that is dead, or slow to come back', () => {
+  const hello = { t: 'hello', version: 2, caps: ['telemetry'], inMatch: true }
+  const asked = () => last().sent.map((m) => JSON.parse(m)).filter((m) => m.t === 'ping' && m.id >= 1_000_000)
+  const pong = () => last().get({ t: 'pong', id: asked()[asked().length - 1].id })
+  const see = (state: 'visible' | 'hidden') => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  }
+  const online = () => act(() => { window.dispatchEvent(new Event('online')) })
+  let day = 0
+  function play() {
+    vi.setSystemTime(Date.now() + ++day * 86_400_000) // net.ts remembers when the test before sent something
+    mount()
+    last().open()
+    last().get(hello)
+  }
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('gives up on an open socket that no longer answers, and connects again at once', () => {
+    play()
+    wait(25_000)
+    expect(asked()).toHaveLength(1)
+    wait(4000)
+    expect(useForge.getState().connected).toBe(false)
+    wait(500)
+    expect(sockets()).toHaveLength(2)
+    last().open()
+    expect(host.textContent).toBe('board')
+  })
+
+  it('leaves a quiet table alone while the server answers', () => {
+    play()
+    for (let i = 0; i < 20; i++) {
+      wait(5000)
+      if (asked().length) pong()
+    }
+    expect(sockets()).toHaveLength(1)
+  })
+
+  it('asks sooner when a click got no answer', () => {
+    play()
+    wait(4900)
+    send({ t: 'ok' })
+    wait(5100)
+    expect(asked()).toHaveLength(1)
+    wait(4000)
+    expect(useForge.getState().connected).toBe(false)
+  })
+
+  it('does not ask a server that knows no ping', () => {
+    mount()
+    last().open()
+    last().get({ ...hello, caps: [] })
+    wait(120_000)
+    expect(last().sent).toEqual([])
+    expect(sockets()).toHaveLength(1)
+  })
+
+  it('checks the connection when the player looks at the table again', () => {
+    play()
+    wait(4000)
+    see('hidden')
+    expect(asked()).toHaveLength(0)
+    see('visible')
+    expect(asked()).toHaveLength(1)
+    pong()
+    see('hidden')
+    see('visible') // heard from a moment ago
+    expect(asked()).toHaveLength(1)
+    wait(4000)
+    expect(sockets()).toHaveLength(1)
+  })
+
+  it('checks it when the clock jumps: the laptop slept with the table in front', () => {
+    play()
+    vi.setSystemTime(Date.now() + 3_600_000)
+    wait(5000)
+    expect(asked()).toHaveLength(1)
+  })
+
+  it('takes a late answer when the page itself stood still', () => {
+    play()
+    wait(25_000)
+    vi.setSystemTime(Date.now() + 60_000) // frozen while the pong came in
+    wait(4000)
+    expect(sockets()).toHaveLength(1)
+    expect(asked()).toHaveLength(2)
+    pong()
+    wait(4000)
+    expect(sockets()).toHaveLength(1)
+  })
+
+  it('ignores what a socket it gave up on says later', () => {
+    play()
+    const dead = last()
+    wait(29_500)
+    last().open()
+    last().get(hello)
+    dead.drop(4001) // the server closes the old one, as a second window
+    dead.get({ t: 'ended', summary: 'old news' })
+    expect(host.textContent).toBe('board')
+    expect(useForge.getState().connected).toBe(true)
+    last().drop()
+    wait(500)
+    expect(sockets()).toHaveLength(3)
+  })
+
+  it.each([['the network is back', online], ['the player looks at the table', () => see('visible')]])('tries at once when %s', (_, back) => {
+    play()
+    for (let i = 0; i < 5; i++) {
+      last().drop()
+      wait(8000)
+    }
+    last().drop() // the next try is 8 s away
+    const n = sockets().length
+    back()
+    expect(sockets()).toHaveLength(n + 1)
+    back() // already trying
+    expect(sockets()).toHaveLength(n + 1)
+    wait(8000)
+    expect(sockets()).toHaveLength(n + 1)
+  })
+
+  it('stops waiting for a connection that never opens', () => {
+    play()
+    last().drop()
+    wait(500)
+    expect(sockets()).toHaveLength(2)
+    wait(9999)
+    expect(sockets()).toHaveLength(2)
+    wait(1 + 1000)
+    expect(sockets()).toHaveLength(3)
+  })
+
+  it('stays closed after 4001, whatever wakes it', () => {
+    play()
+    last().drop(4001)
+    online()
+    see('visible')
+    wait(60_000)
+    expect(sockets()).toHaveLength(1)
+    expect(host.textContent).toContain('Opened in another window')
+  })
+
+  it.each([['redirects', 'opaqueredirect', true], ['answers', 'basic', false]])('when the page %s after four failures, says so: %s', async (_, type, says) => {
+    const fetch = vi.fn(async () => ({ type }))
+    vi.stubGlobal('fetch', fetch)
+    play()
+    for (let i = 0; i < 3; i++) {
+      last().drop()
+      wait(8000)
+    }
+    expect(fetch).not.toHaveBeenCalled()
+    last().drop()
+    await act(async () => {})
+    expect(fetch).toHaveBeenCalledWith('/play/table/0123456789abcdef/', { method: 'HEAD', redirect: 'manual', cache: 'no-store' })
+    expect(host.textContent?.includes('This table may have closed')).toBe(says)
+    // It could have been the router's bad moment: keep trying, and forget it once we're back.
+    wait(8000)
+    last().open()
+    last().get(hello)
+    last().drop()
+    expect(host.textContent).toContain('Disconnected')
+  })
+})

@@ -3,6 +3,8 @@ import { clicked } from './telemetry'
 
 // The WebSocket connection. Owned by the shell; components only call send().
 let socket: WebSocket | null = null
+/** Date.now() when the player last sent something. */
+export let sentAt = 0
 let tap: ((m: ClientMessage) => void) | null = null
 
 // Returns false when the message could not be sent (not connected).
@@ -13,6 +15,7 @@ export function send(m: ClientMessage): boolean {
   }
   if (socket?.readyState === WebSocket.OPEN) {
     clicked(m.t)
+    sentAt = Date.now()
     socket.send(JSON.stringify(m))
     return true
   }

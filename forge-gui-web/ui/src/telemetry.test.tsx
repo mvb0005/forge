@@ -22,7 +22,12 @@ class FakeSocket {
   onmessage?: (e: { data: string }) => void
   onclose?: (e: { code: number; reason: string }) => void
   constructor() { FakeSocket.all.push(this) }
-  send(data: string) { this.sent.push(data) }
+  send(data: string) {
+    const m = JSON.parse(data) as Json
+    // heartbeat.ts asking whether the connection is alive: it is, and that isn't telemetry
+    if (m.t === 'ping' && m.id! >= 1_000_000) this.onmessage?.({ data: JSON.stringify({ t: 'pong', id: m.id }) })
+    else this.sent.push(data)
+  }
   close() { this.readyState = 3 }
   open(caps?: string[]) {
     act(() => { this.readyState = 1; this.onopen?.() })
