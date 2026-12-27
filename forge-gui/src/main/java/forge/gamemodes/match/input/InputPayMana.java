@@ -394,11 +394,15 @@ public abstract class InputPayMana extends InputSyncronizedBase {
         if (supportAutoPay() && !locked) { //prevent AI taking over from double-clicking Auto
             locked = true;
             //use AI utility to automatically pay mana cost if possible
-            final Runnable proc = () -> ComputerUtilMana.payManaCost(manaCost, saPaidFor, player, effect);
+            final Runnable proc = () -> {
+                if (!ComputerUtilMana.payRestOfManaCost(manaCost, saPaidFor, player, effect)) {
+                    invalidateAutoPayManaSources(); // the plan was out of date, look again at what's left
+                }
+            };
             //must run in game thread as certain payment actions can only be automated there
             game.getAction().invoke(() -> {
                 runAsAi(proc);
-                onStateChanged();
+                showMessage(); // Auto goes out when it could not pay
             });
         }
     }

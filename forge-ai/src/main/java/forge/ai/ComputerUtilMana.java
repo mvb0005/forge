@@ -68,6 +68,13 @@ public class ComputerUtilMana {
     public static boolean payManaCost(ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
         return payManaCost(cost, sa, ai, false, true, effect) != null;
     }
+    /**
+     * Pays the rest of a cost a player may have paid part of already. If it can't all be paid, what has been paid stays
+     * paid and the cost keeps asking for the rest: refunding it here would leave a cost that is reduced for free.
+     */
+    public static boolean payRestOfManaCost(ManaCostBeingPaid cost, final SpellAbility sa, final Player player, final boolean effect) {
+        return payManaCost(cost, sa, player, false, true, effect, false) != null;
+    }
     public static boolean payManaCost(final Cost cost, final Player ai, final SpellAbility sa, final boolean effect) {
         return payManaCost(cost, sa, ai, false, 0, true, effect);
     }
@@ -628,6 +635,9 @@ public class ComputerUtilMana {
 
     // returns null if unpayable
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test, boolean checkPlayable, boolean effect) {
+        return payManaCost(cost, sa, ai, test, checkPlayable, effect, true);
+    }
+    private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test, boolean checkPlayable, boolean effect, final boolean refundUnpaid) {
         if ((sa.isOffering() && sa.getSacrificedAsOffering() == null) || (sa.isEmerge() && sa.getSacrificedAsEmerge() == null)) {
             // nothing was chosen
             return null;
@@ -866,7 +876,9 @@ public class ComputerUtilMana {
 
         // The cost is still unpaid, so refund the mana and report
         if (!cost.isPaid()) {
-            manapool.refundMana(manaSpentToPay);
+            if (refundUnpaid) {
+                manapool.refundMana(manaSpentToPay);
+            }
             if (test) {
                 resetPayment(paymentList);
                 // TODO should probably only record when canPlayAndPayFor

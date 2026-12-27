@@ -33,6 +33,7 @@ import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
 
 import forge.game.Game;
+import forge.game.card.Card;
 import forge.game.event.GameEventTurnPhase;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -112,6 +113,14 @@ public class MatchHostTest {
 
         boolean prompted(String text) {
             return sent.stream().anyMatch(m -> m.get("t").getAsString().equals("prompt") && m.toString().contains(text));
+        }
+
+        JsonObject last(String type) {
+            JsonObject found = null;
+            for (JsonObject m : sent) {
+                found = m.get("t").getAsString().equals(type) ? m : found;
+            }
+            return found;
         }
 
         boolean got(String type) {
@@ -352,6 +361,184 @@ public class MatchHostTest {
         } finally {
             tracker.stop(0);
         }
+    }
+
+    // ------------------------------------------------------------------ paying by hand, then Auto
+
+    /** With Cloudgoat Ranger ({3}{W}{W}): payable, if a land pays for the Signet. */
+    private static final String SIGNET = "Island;Island;Island;Plains;Azorius Signet";
+
+    private static String paying(String spell, String battlefield) {
+        return BOARD.replace("p0hand=Lightning Bolt", "p0hand=Lightning Bolt;" + spell)
+                .replace("p0battlefield=Mountain", "p0battlefield=" + battlefield);
+    }
+
+    private Player me() {
+        return host.match().getGame().getRegisteredPlayers().get(0);
+    }
+
+    private void click(Browser b, String name) {
+        // the last untapped one of that name, wherever it is
+        Card c = me().getCardsIn(Set.of(ZoneType.Hand, ZoneType.Battlefield)).stream()
+                .filter(x -> x.getName().equals(name) && x.isUntapped()).reduce((x, y) -> y).orElseThrow();
+        JsonObject m = client("selectCard");
+        m.addProperty("cardId", c.getId());
+        host.onMessage(b, m);
+    }
+
+    /** Waits until this much is left to pay, and the buttons are up again after it. */
+    private void owes(Browser b, String spell, String cost) throws InterruptedException {
+        until(spell + " should cost " + cost + " now: " + b.last("prompt"), () -> {
+            String prompt = b.last("prompt").get("message").getAsString();
+            return prompt.startsWith(spell) && prompt.endsWith("Pay Mana Cost: " + cost);
+        });
+        Thread.sleep(200);
+    }
+
+    private Browser cast(String spell, String cost, String battlefield) throws Exception {
+        Browser b = start(paying(spell, battlefield), new Browser(), null);
+        click(b, spell);
+        owes(b, spell, cost);
+        return b;
+    }
+
+    private void tap(Browser b, String land, String spell, String left) throws InterruptedException {
+        click(b, land);
+        owes(b, spell, left);
+    }
+
+    private static boolean autoIsOn(Browser b) {
+        return b.last("buttons").getAsJsonObject("ok").get("enabled").getAsBoolean();
+    }
+
+    private long tapped() {
+        return me().getCardsIn(ZoneType.Battlefield).stream().filter(Card::isTapped).count();
+    }
+
+    /** Auto finds nothing for the rest: it is still owed, and what was paid is not in the pool to pay it with. */
+    private void autoFails(Browser b, String spell, String left, int floating) throws InterruptedException {
+        for (int i = 0; i < 3; i++) {
+            host.onMessage(b, client("ok"));
+            Thread.sleep(300);
+            assertEquals(me().getManaPool().totalMana(), floating, "mana in the pool after Auto " + (i + 1));
+            assertTrue(host.match().getGame().getStack().isEmpty(), spell + " was cast without being paid for");
+            owes(b, spell, left);
+        }
+        assertFalse(autoIsOn(b), "Auto can't pay the rest");
+    }
+
+    private void cancelled(Browser b, String spell, int floating, int stillTapped) throws InterruptedException {
+        host.onMessage(b, client("cancel"));
+        until(spell + " never came back to the hand", () -> b.last("prompt").get("message").getAsString().startsWith("Priority")
+                && me().getCardsIn(ZoneType.Hand).stream().anyMatch(c -> c.getName().equals(spell)));
+        assertEquals(me().getManaPool().totalMana(), floating);
+        assertEquals(tapped(), stillTapped);
+    }
+
+    private JsonObject castEvent(String spell) throws InterruptedException {
+        until(spell + " was never cast", () -> !host.match().getGame().getStack().isEmpty());
+        assertEquals(me().getManaPool().totalMana(), 0);
+        assertTrue(host.end(matchId));
+        host.closeStuck(Duration.ZERO);
+        for (JsonElement e : result().getAsJsonArray("events")) {
+            JsonObject o = e.getAsJsonObject();
+            if (o.get("t").getAsString().equals("cast") && o.get("card").getAsString().equals(spell)) {
+                return o;
+            }
+        }
+        throw new AssertionError("no cast event for " + spell);
+    }
+
+    private Browser signet() throws Exception {
+        return cast("Cloudgoat Ranger", "{3}{W}{W}", SIGNET);
+    }
+
+    /** All lands tapped by hand leave nothing for the Signet's {1}: Auto gave the four mana back and still asked for {W}. */
+    @Test
+    public void autoAfterTappingEverythingByHandGivesNothingBack() throws Exception {
+        Browser b = signet();
+        tap(b, "Island", "Cloudgoat Ranger", "{2}{W}{W}");
+        tap(b, "Island", "Cloudgoat Ranger", "{1}{W}{W}");
+        tap(b, "Island", "Cloudgoat Ranger", "{W}{W}");
+        tap(b, "Plains", "Cloudgoat Ranger", "{W}");
+        autoFails(b, "Cloudgoat Ranger", "{W}", 0);
+        cancelled(b, "Cloudgoat Ranger", 0, 0);
+    }
+
+    /** As it happened: the Signet clicked first, and its own payment cancelled. */
+    @Test
+    public void autoAfterACancelledSignetGivesNothingBack() throws Exception {
+        Browser b = signet();
+        tap(b, "Island", "Cloudgoat Ranger", "{2}{W}{W}");
+        tap(b, "Island", "Cloudgoat Ranger", "{1}{W}{W}");
+        tap(b, "Island", "Cloudgoat Ranger", "{W}{W}");
+        tap(b, "Plains", "Cloudgoat Ranger", "{W}");
+        tap(b, "Azorius Signet", "Azorius Signet", "{1}");
+        host.onMessage(b, client("cancel"));
+        owes(b, "Cloudgoat Ranger", "{W}");
+        assertEquals(tapped(), 4, "the Signet untaps");
+        autoFails(b, "Cloudgoat Ranger", "{W}", 0);
+        cancelled(b, "Cloudgoat Ranger", 0, 0);
+    }
+
+    /** Auto taps the Plains itself before it gets stuck: that stays paid too, and comes back with the rest. */
+    @Test
+    public void whatAutoPaidBeforeItGotStuckStaysPaid() throws Exception {
+        Browser b = signet();
+        tap(b, "Island", "Cloudgoat Ranger", "{2}{W}{W}");
+        tap(b, "Island", "Cloudgoat Ranger", "{1}{W}{W}");
+        tap(b, "Island", "Cloudgoat Ranger", "{W}{W}");
+        autoFails(b, "Cloudgoat Ranger", "{W}", 0);
+        assertEquals(tapped(), 4);
+        cancelled(b, "Cloudgoat Ranger", 0, 0);
+    }
+
+    @Test
+    public void autoWithAFilterLandLeftGivesNothingBack() throws Exception {
+        Browser b = cast("Goblin Chainwhirler", "{R}{R}{R}", "Mountain;Mountain;Cascade Bluffs");
+        tap(b, "Mountain", "Goblin Chainwhirler", "{R}{R}");
+        tap(b, "Mountain", "Goblin Chainwhirler", "{R}");
+        autoFails(b, "Goblin Chainwhirler", "{R}", 0);
+        cancelled(b, "Goblin Chainwhirler", 0, 0);
+    }
+
+    /** A land tapped before the cast: its mana goes back to the pool on Cancel, once, and the land stays tapped. */
+    @Test
+    public void floatingManaComesBackOnce() throws Exception {
+        Browser b = start(paying("Cloudgoat Ranger", SIGNET), new Browser(), null);
+        click(b, "Island");
+        until("the Island never floated", () -> me().getManaPool().totalMana() == 1);
+        click(b, "Cloudgoat Ranger");
+        owes(b, "Cloudgoat Ranger", "{3}{W}{W}");
+        JsonObject blue = client("useMana");
+        blue.addProperty("color", "U");
+        host.onMessage(b, blue);
+        owes(b, "Cloudgoat Ranger", "{2}{W}{W}");
+        tap(b, "Island", "Cloudgoat Ranger", "{1}{W}{W}");
+        tap(b, "Island", "Cloudgoat Ranger", "{W}{W}");
+        tap(b, "Plains", "Cloudgoat Ranger", "{W}");
+        autoFails(b, "Cloudgoat Ranger", "{W}", 0);
+        cancelled(b, "Cloudgoat Ranger", 1, 1);
+    }
+
+    @Test
+    public void autoPaysTheRestAfterALandTappedByHand() throws Exception {
+        Browser b = signet();
+        tap(b, "Island", "Cloudgoat Ranger", "{2}{W}{W}");
+        assertTrue(autoIsOn(b));
+        host.onMessage(b, client("ok"));
+        assertEquals(castEvent("Cloudgoat Ranger").get("mana").getAsInt(), 5);
+    }
+
+    @Test
+    public void aSignetPaidForByALandPaysTheSpell() throws Exception {
+        Browser b = signet();
+        tap(b, "Plains", "Cloudgoat Ranger", "{3}{W}");
+        tap(b, "Island", "Cloudgoat Ranger", "{2}{W}");
+        tap(b, "Island", "Cloudgoat Ranger", "{1}{W}");
+        tap(b, "Azorius Signet", "Azorius Signet", "{1}");
+        click(b, "Island");
+        assertEquals(castEvent("Cloudgoat Ranger").get("mana").getAsInt(), 5);
     }
 
     /** No event list, and nothing shaped like one of its events, at any depth. */
