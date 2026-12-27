@@ -143,6 +143,8 @@ Pace setting: Cinematic / Brisk / Instant (AI turns follow it, Q-12).
   can be cast from the shelf.
 - Opponents' hands show the count plus cards you've seen (expiry rule: Q-08).
 - Cards held in exile by a permanent show on that permanent, not in the exile pile.
+- Exiled cards with counters come first in the exile viewer, the lowest time count first, each with its counters.
+  The exile count carries an hourglass with the lowest time count; click it for the cards counting down.
 - Designations (Monarch, Initiative, City's blessing) on the plaque; Day/Night on the type line.
 - Zone changes animate to the pile, and the count bumps.
 
