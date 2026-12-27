@@ -196,8 +196,10 @@ function useConnection() {
         beat?.check()
       }
     }
+    // Every page load ends with a pageshow too; only one out of the back/forward cache is a return.
+    const shown = (e: PageTransitionEvent) => { if (e.persisted) wake() }
     window.addEventListener('online', wake)
-    window.addEventListener('pageshow', wake)
+    window.addEventListener('pageshow', shown)
     document.addEventListener('visibilitychange', wake)
     // A tick later, so React's development double mount (StrictMode) cancels the first attempt before it opens a
     // socket: two sockets for one seat raced, and the later one took the seat ("Opened in another window").
@@ -207,7 +209,7 @@ function useConnection() {
       clearTimeout(timer)
       beat?.stop()
       window.removeEventListener('online', wake)
-      window.removeEventListener('pageshow', wake)
+      window.removeEventListener('pageshow', shown)
       document.removeEventListener('visibilitychange', wake)
       setSocket(null)
       socketDropped()

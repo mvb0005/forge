@@ -1,7 +1,8 @@
 // A router ship must not cut a game: puts a copy of the router (the real deploy/k8s/router.yaml and router.conf) in the
 // forge-dev namespace with a stub table behind it, holds game sockets through its Service from inside the cluster,
 // changes its config twice, and checks that open sockets go on, new connections reach the new router, and each old
-// router exits soon after its last socket closes. About a minute and a half; removes everything it made.
+// router exits soon after its last socket closes. About a minute and a half; removes everything it made. It starts and
+// stops several pods on the live node: not while a pod in namespace forge has forge/state=playing.
 // usage: node tools/router-drain.mjs [--manifest FILE] [--conf FILE] [--show]
 //        node tools/router-drain.mjs --clean     delete what a killed run left behind
 //   --manifest, --conf  other files, e.g. an older router.yaml, to see the test fail

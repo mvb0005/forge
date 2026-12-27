@@ -106,7 +106,8 @@ A ship that changes the router (`router.yaml`, `router.conf`) starts a new one a
 running, shown as `Terminating`, until the game sockets it holds have closed, for up to 4 hours: don't
 force-delete it. Several can drain at once, and `up` waits for none of them. `node tools/router-drain.mjs`
 checks this on a copy in `forge-dev` (about 75 s), and `node tools/router-log.mjs` that the router's log
-holds no seat tickets (Docker only, 15 s): run both after changing the router.
+holds no seat tickets (Docker only, 15 s): run both after changing the router. The first starts and stops several
+pods on the live node, so not while a pod in `forge` has `forge/state=playing`.
 
 Every `kubectl` and `minikube` call names the cluster's minikube profile (and kubectl context),
 `MTG_MINIKUBE_PROFILE`, default `mtg`, so whichever context kubectl has selected never decides

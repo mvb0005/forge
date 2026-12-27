@@ -305,6 +305,14 @@ describe('a connection that is dead, or slow to come back', () => {
     expect(sockets()).toHaveLength(3)
   })
 
+  it.each([[false, 1], [true, 2]])('a slow first attempt when the page shows, from the back/forward cache: %s', (persisted, n) => {
+    mount()
+    wait(2000)
+    act(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted })) })
+    wait(500)
+    expect(sockets()).toHaveLength(n)
+  })
+
   it('stays closed after 4001, whatever wakes it', () => {
     play()
     last().drop(4001)
