@@ -867,7 +867,8 @@ function ZoneCard({ card, w }: { card: CardDto; w: number }) {
     >
       <CardImage card={card} width={w} />
       {counters.length > 0 && (
-        <span style={{ position: 'absolute', left: -5, top: -7, right: 0, display: 'flex', flexWrap: 'wrap', gap: 3 }}>
+        // Over the foot of the art, clear of the name and the rules.
+        <span style={{ position: 'absolute', left: -5, bottom: '48%', right: 0, display: 'flex', flexWrap: 'wrap', gap: 3 }}>
           {counters.map(([k, n]) => <CounterGem key={k} name={k} count={n} size={15} one />)}
         </span>
       )}
