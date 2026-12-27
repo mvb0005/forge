@@ -419,7 +419,10 @@ public class MatchHostTest {
     private void autoFails(Browser b, String spell, String left, int floating) throws InterruptedException {
         for (int i = 0; i < 3; i++) {
             host.onMessage(b, client("ok"));
-            Thread.sleep(300);
+            if (i == 0) {
+                until("Auto can't pay the rest, and stayed on", () -> !autoIsOn(b));
+            }
+            Thread.sleep(300); // it goes out while Auto still works, and comes back on if the rest looks payable
             assertEquals(me().getManaPool().totalMana(), floating, "mana in the pool after Auto " + (i + 1));
             assertTrue(host.match().getGame().getStack().isEmpty(), spell + " was cast without being paid for");
             owes(b, spell, left);
@@ -539,6 +542,24 @@ public class MatchHostTest {
         tap(b, "Azorius Signet", "Azorius Signet", "{1}");
         click(b, "Island");
         assertEquals(castEvent("Cloudgoat Ranger").get("mana").getAsInt(), 5);
+    }
+
+    @Test
+    public void cancelAfterASignetGivesItsLandBackToo() throws Exception {
+        Browser b = signet();
+        tap(b, "Plains", "Cloudgoat Ranger", "{3}{W}");
+        tap(b, "Azorius Signet", "Azorius Signet", "{1}");
+        tap(b, "Island", "Cloudgoat Ranger", "{2}");
+        assertEquals(tapped(), 3);
+        cancelled(b, "Cloudgoat Ranger", 0, 0);
+    }
+
+    @Test
+    public void autoPaysThroughAFilterLand() throws Exception {
+        Browser b = cast("Goblin Chainwhirler", "{R}{R}{R}", "Mountain;Mountain;Cascade Bluffs");
+        tap(b, "Mountain", "Goblin Chainwhirler", "{R}{R}");
+        host.onMessage(b, client("ok"));
+        assertEquals(castEvent("Goblin Chainwhirler").get("mana").getAsInt(), 3);
     }
 
     /** No event list, and nothing shaped like one of its events, at any depth. */
