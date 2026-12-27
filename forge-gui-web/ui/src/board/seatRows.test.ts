@@ -141,7 +141,7 @@ describe('a seat with a commander in it', () => {
     })
     // Only the lowest windows, and two commanders over crowded counts, go without it: the viewer still has the counts.
     expect(lost.filter((at) => /^(1280x720|1366x768|1440x900)/.test(at))).toEqual([])
-    expect(new Set(lost).size).toBeLessThanOrEqual(6)
+    expect(new Set(lost).size).toBeLessThanOrEqual(4)
   })
 
   it('draws your piles under the commander or beside it, never behind it', () => {
