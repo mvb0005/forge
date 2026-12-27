@@ -1,6 +1,7 @@
 package forge.ai;
 
 import forge.game.card.Card;
+import forge.game.card.CardCopyService;
 import forge.game.card.CardLists;
 import forge.game.card.CardView;
 import forge.game.player.Player;
@@ -10,6 +11,7 @@ import org.tinylog.Logger;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -80,11 +82,25 @@ public final class AvailableActions {
     private static boolean cardHasActionable(Card card, Player player) {
         for (SpellAbility sa : card.getAllPossibleAbilities(player, true)) {
             if (!sa.isManaAbility() && canAfford(sa, player)
-                    && ComputerUtilAbility.isFullyTargetable(sa)) {
+                    && ComputerUtilAbility.isFullyTargetable(sa) && isAllowed(sa, player)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** Whether no "can't be cast" or "can't be activated" effect forbids it, which canPlay() doesn't say.
+     *  A spell is judged as it will be on the stack, on a copy: the check marks the card as being cast. */
+    public static boolean isAllowed(SpellAbility sa, Player player) {
+        Card host = sa.getHostCard();
+        if (sa.isSpell()) {
+            Card copy = CardCopyService.getLKICopy(host);
+            copy.setLKICMC(-1);
+            copy.setLastKnownZone(player.getGame().getStackZone());
+            copy.setCastFrom(host.getZone());
+            host = Objects.requireNonNullElse(sa.getAlternateHost(copy), copy);
+        }
+        return sa.checkRestrictions(host, player);
     }
 
     /** Timeout fallback: mark only the cards we never got to evaluate (FP-safe).

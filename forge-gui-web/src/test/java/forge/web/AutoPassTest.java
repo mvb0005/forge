@@ -403,6 +403,26 @@ public class AutoPassTest {
     }
 
     @Test
+    public void whatSomethingForbidsIsNotLit() {
+        for (String filter : new String[] {"Mountain", "Azorius Signet"}) {
+            assertFalse(commanderLit("Rakdos, Lord of Riots", 0, "Swamp", "Swamp", "Mountain", "Mountain", "Mountain", filter), "nobody lost life");
+            assertFalse(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Mountain", "Mountain", filter, "Ann's Drannith Magistrate"), "only from the hand");
+            assertTrue(commanderLit(KRENKO, 0, "Mountain", "Mountain", "Mountain", "Mountain", filter, "Drannith Magistrate"), "mine forbids Ann");
+            assertTrue(asksWith("Hill Giant", "Mountain", "Mountain", "Mountain", "Mountain", filter));
+        }
+        Game g = game(2);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        for (int i = 0; i < 4; i++) {
+            add("Mountain", me, ZoneType.Battlefield);
+        }
+        add("Drannith Magistrate", ann, ZoneType.Battlefield);
+        Card giant = add("Hill Giant", me, ZoneType.Hand);
+        assertTrue(AvailableActions.compute(me, 1500), "cast from the hand");
+        assertNull(giant.getCastSA(), "looking leaves no trace on the card");
+        assertNull(giant.getCastFrom());
+    }
+
+    @Test
     public void moreManaFromLandsCountsForWhoeverGetsIt() {
         assertFalse(commanderLit(KRENKO, 0, "Mountain", "Azorius Signet", "Ann's Vorinclex, Voice of Hunger"), "her lands, not mine");
         assertFalse(commanderLit(KRENKO, 1, "Mountain", "Azorius Signet", "Ann's Mana Flare"), "three mana of six");

@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
+import forge.ai.AvailableActions;
 import forge.ai.ComputerUtilAbility;
 import forge.ai.ComputerUtilMana;
 import forge.ai.PlayerControllerAi;
@@ -50,7 +51,8 @@ final class FilterMana {
         }
         for (Card c : seat.getCardsIn(Set.of(ZoneType.Hand, ZoneType.Battlefield, ZoneType.Flashback))) {
             for (SpellAbility sa : c.getAllPossibleAbilities(seat, true)) {
-                if (!sa.isManaAbility() && sa.getPayCosts().hasManaCost() && ComputerUtilAbility.isFullyTargetable(sa) && enough(sa, seat)) {
+                if (!sa.isManaAbility() && sa.getPayCosts().hasManaCost() && ComputerUtilAbility.isFullyTargetable(sa) && enough(sa, seat)
+                        && AvailableActions.isAllowed(sa, seat)) {
                     cards.add(c.getView());
                     break;
                 }

@@ -58,7 +58,8 @@ ended, per-seat settings on one host process, and a finer idea of a "meaningful"
 ### What counts as an action (verified in code)
 
 `AvailableActions.cardHasActionable` counts a card when one of its `getAllPossibleAbilities(player, true)` (timing
-already checked) is **not a mana ability**, is affordable (`ComputerUtilMana.canPayManaCost`) and has legal targets.
+already checked) is **not a mana ability**, is affordable (`ComputerUtilMana.canPayManaCost`), has legal targets and isn't
+forbidden (Drannith Magistrate, Rakdos, Lord of Riots before anyone lost life).
 It scans hand, battlefield and `Flashback` (cards castable from other zones). So tapping a land, a mana rock or a
 Treasure never counts today; "a land counts as an action" is not the cause of pointless stops. What does count:
 any non-mana activated ability you can pay for (firebreathing, fetchlands, manlands, Clues, Food, cycling in hand),
