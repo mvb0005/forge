@@ -27,16 +27,17 @@ const FIELDS: { [K in Kind]: Exclude<keyof Extract<TelemetryEvent, { ev: K }>, '
   'fe.err': ['name', 'at', 'build'],
 }
 
-type ReplyTo = 'question' | 'any'
+type Move = 'decision' | 'pick'
 /**
  * The player's moves that the game answers, and what counts as the answer. A decision is answered by the next state or
  * question: an ask, or a prompt with a button to press (one optional trigger after another sends no state). "Waiting
  * for …" has none, so it isn't an answer. A pick (a target, a card to cast) often changes only the prompt or what is
- * selected, so those count too. Other messages have answers of their own and aren't timed.
+ * selected, so those count too. The engine refuses a pick without a word (a card you can't play now), so one with no
+ * answer before the next click is neither slow nor "no reply": it isn't timed. Other messages have answers of their own.
  */
-const TIMED: Partial<Record<ClientMessage['t'], ReplyTo>> = {
-  ok: 'question', cancel: 'question', answer: 'question',
-  selectCard: 'any', selectPlayer: 'any', useMana: 'any', alphaStrike: 'any',
+const TIMED: Partial<Record<ClientMessage['t'], Move>> = {
+  ok: 'decision', cancel: 'decision', answer: 'decision',
+  selectCard: 'pick', selectPlayer: 'pick', useMana: 'pick', alphaStrike: 'pick',
 }
 const PICK_REPLIES = new Set<ServerMessage['t']>(['prompt', 'buttons', 'selectables', 'highlight', 'notice'])
 
@@ -165,7 +166,7 @@ export const socketClosed = safe((code: number) => {
   downSince = now()
   if (live) {
     // An answer after the reconnect is the whole table again, not the answer to the click.
-    noReply += clicks.length
+    noReply += clicks.filter(isDecision).length
     clicks = []
     if (clickCount || rtts.length) endMinute()
   }
@@ -199,7 +200,7 @@ export const helloReceived = safe((caps: string[] | undefined) => {
 // ---- the minute: clicks, round trips, a blocked main thread
 
 let minuteAt = 0
-let clicks: { type: ClientMessage['t']; at: number; reply: ReplyTo }[] = [] // sent, not answered yet
+let clicks: { type: ClientMessage['t']; at: number; move: Move }[] = [] // sent, not answered yet
 let clickCount = 0
 let noReply = 0
 let clickMs: number[] = []
@@ -233,17 +234,20 @@ const watchLongTasks = safe(() => {
   longMs = 0
 })
 
+const isDecision = (c: { move: Move }) => c.move === 'decision'
+
 function expireClicks() {
   const waiting = clicks.filter((c) => now() - c.at <= NO_REPLY_MS)
-  noReply += clicks.length - waiting.length
+  noReply += clicks.filter(isDecision).length - waiting.filter(isDecision).length
   clicks = waiting
 }
 
 /** A message the player's action is about to send. */
 export const clicked = safe((type: ClientMessage['t']) => {
-  const reply = TIMED[type]
-  if (!live || !reply) return
-  clicks.push({ type, at: now(), reply })
+  const move = TIMED[type]
+  if (!live || !move) return
+  clicks = clicks.filter(isDecision)
+  clicks.push({ type, at: now(), move })
   clickCount++
 })
 
@@ -256,7 +260,7 @@ export const applied = safe((m: ServerMessage, turn: number | undefined) => {
   expireClicks()
   const waiting: typeof clicks = []
   for (const c of clicks) {
-    if (!all && c.reply === 'question') {
+    if (!all && isDecision(c)) {
       waiting.push(c)
       continue
     }

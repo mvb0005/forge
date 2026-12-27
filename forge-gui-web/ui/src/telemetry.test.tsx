@@ -351,6 +351,21 @@ describe('click-to-state', () => {
     expect(events().filter((e) => e.ev === 'fe.min')[1]).toMatchObject({ clicks: 1, no_reply: 1 })
   })
 
+  it('does not take a pick the engine refused, which it does without a word, for a slow one', async () => {
+    const { send } = await page()
+    last().open(['telemetry'])
+    send({ t: 'selectCard', cardId: 5, shift: false, button: 1 })
+    wait(6000)
+    send({ t: 'ok' })
+    wait(80)
+    last().get(state)
+    send({ t: 'selectCard', cardId: 5, shift: false, button: 1 })
+    wait(12_000)
+    last().get(state)
+    expect(minute()).toEqual({ clicks: 3, no_reply: 0, click_p95_ms: 80 })
+    expect(events().filter((e) => e.ev === 'fe.slow')).toEqual([])
+  })
+
   it('does not time messages answered in another way, or never sent', async () => {
     const { send } = await page()
     send({ t: 'ok' })
