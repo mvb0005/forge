@@ -65,6 +65,11 @@ export const countsBelow = (seatW: number, bandH: number) => seatW < SEAT_NARROW
 export const MANA_CHIP = { small: { h: 19, gap: 3, sym: 14 }, full: { h: 26, gap: 6, sym: 18 } }
 const manaW = (n: number, small: boolean) => (small ? 20 + 7.5 * `${n}`.length : 33 + 9 * `${n}`.length)
 
+/** The lowest time count in a player's exile, beside its count: an hourglass and a number. The counts stand closer to make room for it. */
+export const countingWidth = (n: number) => 15 + 7 * `${n}`.length
+export const COUNTING_GAP = 4
+const COUNT_CHAR = 6.1 // the counts' 11 px type, spaces and gaps included
+
 export type SeatFacts = {
   isMe: boolean
   life: number
@@ -77,6 +82,7 @@ export type SeatFacts = {
   extra: number // width of the buttons beside the name (take over, the library's revealed top)
   chips: number[] // widths
   counts: number // characters in the row of counts
+  counting: number // width of the mark for exiled cards counting down, 0 without one
 }
 
 /**
@@ -117,6 +123,10 @@ export function seatRows(seat: { w: number; h: number }, bodyH: number | undefin
   const wide = !below && head >= cmdH
   const avail = wide ? full : inner
   const countsH = countsFor(wide ? full : inner + COUNTS_OUT)
+  // The mark beside the exile count shows where it takes nothing from anything else: on your pile, or in a row it fits in.
+  const countsW = f.counts * (below ? COUNT_CHAR : f.isMe ? 6.9 : 5.8)
+  const countsRoom = below ? full + 4 : wide ? full : inner + COUNTS_OUT
+  const markFits = Math.ceil((countsW + f.counting - (below ? 6 : 0)) / countsRoom) <= Math.max(1, below ? 1 : Math.ceil(countsW / countsRoom))
   const oneRow = f.pool.reduce((n, m) => n + manaW(m, false) + MANA_CHIP.full.gap, -MANA_CHIP.full.gap) <= avail
   const smallMana = seat.w < SEAT_NARROW || !oneRow
   const mana = smallMana ? MANA_CHIP.small : MANA_CHIP.full
@@ -147,5 +157,5 @@ export function seatRows(seat: { w: number; h: number }, bodyH: number | undefin
   const fits = fitChips(f.chips, chipW, inline ? 1 : chipRows)
   // Beside the name a chip can get too narrow for its label: then "+n" alone, not a number that doesn't say what it counts.
   const shown = poolAt === 'name' ? 0 : inline && f.chips.reduce((n, w) => n + w + CHIP.gap, -CHIP.gap) > chipW && chipW - CHIP.more - CHIP.gap < Math.min(f.chips[0], CHIP_MIN) ? 0 : fits
-  return { tall, gap, inner, below, countsY, stop, long, swords, pipsBy, pipLap, bannerIsName, piles, drop, inline, shown, head, bottom, wide, poolAt, poolY, smallMana }
+  return { tall, gap, inner, below, countsY, stop, long, swords, pipsBy, pipLap, bannerIsName, piles, drop, inline, shown, head, bottom, wide, poolAt, poolY, smallMana, counting: f.counting > 0 && (piles || markFits) }
 }

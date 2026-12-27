@@ -7,6 +7,7 @@ import { send } from '../net'
 import type { CardDto } from '../protocol'
 import { liveThreat, useForge, type ForgeState } from '../store'
 import { combatRoles, pickFromGroup } from './layout'
+import { countersOn } from './exile'
 import { useBoardUi } from './uiStore'
 
 export function clickCards(e: MouseEvent, ids: number[]) {
@@ -97,7 +98,10 @@ export function useCardLook(ids: number[], card: CardDto | undefined) {
 
 /** Cards exiled with a permanent, as a chip on it; names on hover. */
 export function HeldExile({ ids }: { ids: number[] }) {
-  const names = useForge(useShallow((s) => ids.map((id) => s.cards[id]?.name ?? 'Unknown card')))
+  const names = useForge(useShallow((s) => ids.map((id) => {
+    const c = s.cards[id]
+    return c ? [c.name, ...countersOn(c).map(([k, n]) => `${k} ${n}`)].join(' · ') : 'Unknown card'
+  })))
   const [open, setOpen] = useState(false)
   return (
     <span

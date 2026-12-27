@@ -2,9 +2,10 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CombatDto, PlayerDto } from '../protocol'
+import type { CardDto, CombatDto, PlayerDto } from '../protocol'
 import { useForge, type ForgeState } from '../store'
 import { FIXTURES } from './fixtures'
+import { card } from './fixtures/factory'
 import { PlayerBorder } from './Seat'
 import { useBoardUi } from './uiStore'
 
@@ -151,5 +152,60 @@ describe('a seat', () => {
     const text = draw({ poison: 9, counters: { energy: 3 } })
     expect(text).toContain('Exile')
     expect(text).toContain('Poison 9')
+  })
+})
+
+describe('exiled cards with counters', () => {
+  const exiled = (id: number, name: string, counters: Record<string, number> = {}, p: Partial<CardDto> = {}) => card({ id, name, zone: 'exile', counters, ...p })
+  // The zone's order: the last one in is the newest, which the viewer shows first.
+  const exile = (id: number, cards: CardDto[]) => {
+    useForge.setState((s) => ({ cards: { ...s.cards, ...Object.fromEntries(cards.map((c) => [c.id, c])) } }))
+    seat(id, { counters: {}, poison: 0, commanderDamage: [], zones: { ...useForge.getState().players[id].zones, exile: cards.map((c) => c.id) } })
+  }
+  const button = (re: RegExp) => [...host.querySelectorAll('button')].find((b) => re.test(b.textContent!))!
+  const mark = () => host.querySelector<HTMLElement>('[data-counting]')
+  const shown = () => [...host.querySelectorAll<HTMLElement>('[data-zone-viewer] [data-zone-card], [data-zone-viewer] [data-group]')].map((e) => e.dataset.zoneCard ?? e.textContent)
+  const badges = (id: number) => [...host.querySelectorAll(`[data-zone-viewer] [data-zone-card="${id}"] [title$="counter"], [data-zone-viewer] [data-zone-card="${id}"] [title$="counters"]`)].map((e) => e.textContent)
+  const some = [exiled(901, 'Ponder'), exiled(902, 'Ancestral Vision', { time: 4 }), exiled(903, 'Opt'), exiled(904, 'Rift Bolt', { time: 1, void: 2 }), exiled(905, 'Terror', { void: 1 })]
+
+  it.each([1, 2])('come first in the viewer, soonest first, apart from the rest (seat %i)', (id) => {
+    exile(id, some)
+    act(() => button(/^Exile/).click())
+    expect(shown()).toEqual(['With counters', '904', '902', '905', 'The rest', '903', '901'])
+    expect(badges(904)).toEqual(['Time 1', 'Void 2'])
+    expect(badges(902)).toEqual(['Time 4'])
+    expect(badges(905)).toEqual(['Void 1'])
+    expect(badges(901)).toEqual([])
+  })
+
+  it('leave the viewer as it was when no card has any', () => {
+    exile(1, [exiled(901, 'Ponder'), exiled(903, 'Opt')])
+    expect(mark()).toBeNull()
+    act(() => button(/^Exile/).click())
+    expect(shown()).toEqual(['903', '901'])
+  })
+
+  it('mark the seat with the lowest time count, which follows the cards; a click lists them', () => {
+    exile(2, some)
+    expect(mark()!.textContent).toBe('1')
+    act(() => mark()!.click())
+    expect(document.querySelector('[data-facts]')!.textContent).toBe('Rift Bolt1Ancestral Vision4')
+    expect(useBoardUi.getState().zoneView).toBeNull()
+    expect(useBoardUi.getState().focus).toBeNull()
+    act(() => useForge.setState((s) => ({ cards: { ...s.cards, 902: { ...s.cards[902], counters: { time: 3 } }, 904: { ...s.cards[904], counters: {} } } })))
+    expect(mark()!.textContent).toBe('3')
+  })
+
+  it('don’t mark the seat for counters that don’t count down', () => {
+    exile(2, [exiled(905, 'Terror', { void: 1 })])
+    expect(mark()).toBeNull()
+  })
+
+  it('say nothing of a face-down card you can’t see', () => {
+    exile(2, [exiled(901, 'Ponder'), exiled(906, '', { time: 2 }, { hidden: true, faceDown: true })])
+    expect(mark()).toBeNull()
+    act(() => button(/^Exile/).click())
+    expect(shown()).toEqual(['906', '901'])
+    expect(badges(906)).toEqual([])
   })
 })

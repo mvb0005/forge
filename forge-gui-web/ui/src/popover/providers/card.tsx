@@ -1,4 +1,5 @@
 import type { PeekProvider, PeekSection } from '../../table/peek'
+import { countersOn } from '../../board/exile'
 import { countLabel, countedLines } from '../counts'
 import { keywordsByTier } from '../keywords'
 import { statLine } from '../stats'
@@ -83,6 +84,8 @@ export const cardPeek: PeekProvider = {
           </ul>
         ),
       })
+    const onIt = countersOn(c).map(([k, n]) => `${n} × ${k} counter`)
+    if (ctx.depth !== 'inspect' && c.zone === 'exile' && onIt.length) out.push({ key: 'counters', title: 'Now', body: <div className="text-xs text-ink-dim">{onIt.join(' · ')}</div> })
     if (ctx.depth === 'inspect') {
       const facts = [
         c.tapped && 'Tapped',
@@ -90,7 +93,7 @@ export const cardPeek: PeekProvider = {
         c.damage > 0 && `${c.damage} damage marked`,
         c.token && 'Token',
         c.commander && 'Commander',
-        ...Object.entries(c.counters).filter(([, n]) => n > 0).map(([k, n]) => `${n} × ${k} counter`),
+        ...onIt,
         c.controllerId !== c.ownerId && `Owned by ${ctx.state.players[c.ownerId]?.name ?? c.ownerId}`,
       ].filter(Boolean)
       if (facts.length) out.push({ key: 'facts', title: 'Now', body: <div className="text-xs text-ink-dim">{facts.join(' · ')}</div> })

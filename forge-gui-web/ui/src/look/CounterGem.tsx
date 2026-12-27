@@ -14,10 +14,10 @@ const BG = { plus: 'var(--lk-counter-plus)', minus: 'var(--lk-counter-minus)', o
 
 const label = (name: string) => name.charAt(0).toUpperCase() + name.slice(1).toLowerCase()
 
-/** A counter on a card: +N / −N gems for P/T counters, a named chip for the rest. */
-export const CounterGem = memo(function CounterGem({ name, count, size = 13 }: { name: string; count: number; size?: number }) {
+/** A counter on a card: +N / −N gems for P/T counters, a named chip for the rest. `one`: say the number for a single counter too. */
+export const CounterGem = memo(function CounterGem({ name, count, size = 13, one = false }: { name: string; count: number; size?: number; one?: boolean }) {
   const k = counterKind(name)
-  const text = k === 'plus' ? `+${count}` : k === 'minus' ? `−${count}` : count > 1 ? `${label(name)} ${count}` : label(name)
+  const text = k === 'plus' ? `+${count}` : k === 'minus' ? `−${count}` : count > 1 || one ? `${label(name)} ${count}` : label(name)
   return (
     <span
       className={k === 'other' ? 'lk-text' : 'lk-title'}

@@ -5,6 +5,9 @@ import { CardFrame, RING } from '../look/CardFrame'
 import type { CommanderHit } from '../look/LifeShield'
 import { foldLands, type RibbonSource } from '../look/ManaRibbon'
 import { ManaSymbol } from '../look/ManaSymbol'
+import { CounterGem } from '../look/CounterGem'
+import { Icon, MARK_GLYPH } from '../look/glyphs'
+import { countersOn, countingDown, splitCounting, timeOn } from './exile'
 import { Face } from './Face'
 import { LandTray } from './LandTray'
 import { SHELF_INSET, isRock, isShelfCard, rockSym, trayGroups, type TrayGroup } from './lands'
@@ -18,7 +21,7 @@ import { COMMAND } from '../table/layouts'
 import { useForge, type ForgeState } from '../store'
 import { CardImage } from './CardImage'
 import { CARD_RATIO, pickFromGroup } from './layout'
-import { CHIP, COUNTS_H, COUNTS_OUT, MANA_CHIP, POPUP_GAP, chipWidth, countsBelow, placePopup, seatRows } from './seatPlace'
+import { CHIP, COUNTING_GAP, COUNTS_H, COUNTS_OUT, MANA_CHIP, POPUP_GAP, chipWidth, countingWidth, countsBelow, placePopup, seatRows } from './seatPlace'
 import { clickCards, useCardLook } from './Tile'
 import { useBoardUi } from './uiStore'
 import { useHolder } from './situation'
@@ -250,10 +253,12 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, cmdH = 0, turn, bo
   const canTake = spectating && !replaying && p.isAI && !p.hasLost
   const shortTake = region.w - 24 - cmdW < 170
   const topBeside = p.libraryTop != null && countsBelow(region.w, bodyH ?? region.h)
-  const { tall, gap, inner, below, countsY, stop, long, swords, pipsBy, pipLap, bannerIsName, piles, drop, inline, shown, bottom, wide, poolAt, poolY, smallMana } = seatRows(region, bodyH, cmdW, cmdH, {
+  const soonest = useSoonest(p)
+  const { tall, gap, inner, below, countsY, stop, long, swords, pipsBy, pipLap, bannerIsName, piles, drop, inline, shown, bottom, wide, poolAt, poolY, smallMana, counting } = seatRows(region, bodyH, cmdW, cmdH, {
     isMe, life: p.life, after: preview, priority, marked: underAttack || attackPick, pips: pips.length, banner,
     pool: MANA.map((c) => p.mana[c]).filter((n) => n > 0), extra: (canTake ? (shortTake ? 46 : 84) : 0) + (topBeside ? 40 : 0), chips: facts.map((f) => chipWidth(`${f.label} ${f.n}`)),
     counts: `Hand ${p.handCount} Lib ${p.libraryCount} GY ${p.zones.graveyard.length} Exile ${p.zones.exile.length}`.length + (p.libraryTop != null ? 20 : 0),
+    counting: soonest == null ? 0 : countingWidth(soonest),
   })
   const bannerStyle: CSSProperties = { color: attackPick ? '#2c261c' : 'var(--lk-on-ember)', background: attackPick ? 'var(--lk-gold)' : 'var(--lk-ember)', borderRadius: 3 }
   const pipRow = (
@@ -326,13 +331,13 @@ export function PlayerBorder({ player: p, isMe, region, cmdW, cmdH = 0, turn, bo
           {pipsBy === 'name' && !inline && pipRow}
         </div>}
         {piles && <div style={{ flex: `1 0 ${Math.max(0, drop - gap)}px` }} />}
-        {!below && <div style={{ flex: 'none', marginRight: wide ? -cmdW : piles ? undefined : -COUNTS_OUT }}><SeatZones player={p} isMe={isMe} piles={piles} /></div>}
+        {!below && <div style={{ flex: 'none', marginRight: wide ? -cmdW : piles ? undefined : -COUNTS_OUT }}><SeatZones player={p} isMe={isMe} piles={piles} counting={counting} /></div>}
         {!inline && chips && <div style={{ flex: 'none', ...under }}>{chips}</div>}
         {poolAt === 'rows' && <div style={{ flex: 'none', ...under }}><Pool player={p} isMe={isMe} small={smallMana} /></div>}
       </div>
       {below && (
         <div style={{ position: 'absolute', left: 10, right: 6, top: countsY - 3, height: COUNTS_H }}>
-          <SeatZones player={p} isMe={isMe} piles={false} below />
+          <SeatZones player={p} isMe={isMe} piles={false} below counting={counting} />
         </div>
       )}
     </div>
@@ -561,6 +566,7 @@ function Pool({ player: p, isMe, small = false }: { player: PlayerDto; isMe: boo
 
 type Zone = 'graveyard' | 'exile' | 'command' | 'hand'
 const VIEWER_HEAD = 50 // the zone viewer's title bar
+const VIEWER_GROUP = 16 // a heading between its cards
 const ZONE_TITLE = { graveyard: 'Graveyard', exile: 'Exile', command: 'Command', hand: 'Hand' }
 
 function useZoneMark(ids: number[]) {
@@ -570,7 +576,7 @@ function useZoneMark(ids: number[]) {
 function OppZones({ player: p }: { player: PlayerDto }) {
   return (
     <div style={{ display: 'flex', gap: 10, fontSize: 13.5, color: 'var(--lk-parchment-dim)', position: 'relative' }}>
-      {(['graveyard', 'exile', 'command'] as const).map((z) => (zoneIds(p, z).length ? <ZoneLink key={z} player={p} zone={z} /> : null))}
+      {(['graveyard', 'exile', 'command'] as const).map((z) => (zoneIds(p, z).length ? <ZoneLink key={z} player={p} zone={z} counting /> : null))}
     </div>
   )
 }
@@ -582,7 +588,7 @@ function HandCount({ player: p, style }: { player: PlayerDto; style?: CSSPropert
   return <span style={style}>Hand <b className="lk-title" style={{ color: 'var(--lk-parchment)' }}>{p.handCount}</b></span>
 }
 
-function ZoneLink({ player: p, zone, zero = false }: { player: PlayerDto; zone: Zone; zero?: boolean }) {
+function ZoneLink({ player: p, zone, zero = false, counting = false }: { player: PlayerDto; zone: Zone; zero?: boolean; counting?: boolean }) {
   const ids = useMemo(() => zoneIds(p, zone), [p, zone])
   const mark = useZoneMark(ids)
   const view = useBoardUi((s) => s.zoneView)
@@ -601,8 +607,43 @@ function ZoneLink({ player: p, zone, zero = false }: { player: PlayerDto; zone: 
       >
         {zone === 'graveyard' ? 'GY' : ZONE_TITLE[zone]} <b className="lk-title" style={{ color: 'var(--lk-parchment)' }}>{ids.length}</b>
       </button>
+      {counting && zone === 'exile' && <CountingMark player={p} prefer="down" />}
       {open && <ZoneViewer player={p} zone={zone} prefer="down" />}
     </span>
+  )
+}
+
+/** The lowest time count among a player's exiled cards. */
+const useSoonest = (p: PlayerDto) => useForge((s) => {
+  const first = countingDown(p, s.cards)[0]
+  return first ? timeOn(first) : null
+})
+
+/** Beside a player's exile: the lowest time count in it. Click lists the cards that are counting down. */
+function CountingMark({ player: p, prefer, pile = false }: { player: PlayerDto; prefer: 'up' | 'down'; pile?: boolean }) {
+  const cards = useForge(useShallow((s) => countingDown(p, s.cards)))
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  if (!cards.length) return null
+  const facts = cards.map((c): Fact => ({ key: `${c.id}`, label: c.name, n: timeOn(c)! }))
+  return (
+    <div ref={root} style={pile ? { position: 'absolute', right: -5, top: -6, zIndex: 1 } : { display: 'inline-block', marginLeft: 3 }}>
+      <button
+        type="button"
+        data-counting
+        title={`Time counters\n${facts.map((f) => `${f.label}: ${f.n}`).join('\n')}`}
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen(!open)
+        }}
+        className="lk-title"
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 1, border: 0, padding: pile ? '0 5px' : 0, borderRadius: 999, background: pile ? 'var(--lk-chip)' : 'none', boxShadow: pile ? '0 0 0 1px var(--lk-metal)' : undefined, color: 'var(--lk-parchment)', cursor: 'pointer', fontSize: pile ? 12 : 'inherit', lineHeight: pile ? '18px' : 'inherit', fontWeight: 700 }}
+      >
+        <Icon g={MARK_GLYPH.time} size={10} color="var(--lk-frost)" />
+        {facts[0].n}
+      </button>
+      {open && <FactList facts={facts} prefer={prefer} anchor={root} onClose={() => setOpen(false)} />}
+    </div>
   )
 }
 
@@ -621,7 +662,7 @@ export function Piles({ player: p }: { player: PlayerDto }) {
 const NO_IDS: number[] = []
 
 /** Library, graveyard and exile inside the seat. Yours are piles when the band is tall; everyone else gets counts. */
-function SeatZones({ player: p, isMe, piles, below = false }: { player: PlayerDto; isMe: boolean; piles: boolean; below?: boolean }) {
+function SeatZones({ player: p, isMe, piles, below = false, counting }: { player: PlayerDto; isMe: boolean; piles: boolean; below?: boolean; counting: boolean }) {
   if (piles) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 'none' }}>
@@ -635,12 +676,12 @@ function SeatZones({ player: p, isMe, piles, below = false }: { player: PlayerDt
     )
   }
   return (
-    <div style={{ display: 'flex', flexWrap: below ? 'nowrap' : 'wrap', gap: below ? (isMe ? 7 : 6) : isMe ? '2px 8px' : '2px 6px', flex: 'none', fontSize: isMe && !below ? 12 : below ? 11 : 10.5, lineHeight: below ? `${COUNTS_H}px` : undefined, color: 'var(--lk-parchment-dim)', whiteSpace: 'nowrap' }}>
+    <div style={{ display: 'flex', flexWrap: below ? 'nowrap' : 'wrap', gap: below ? (counting ? COUNTING_GAP : isMe ? 7 : 6) : isMe ? '2px 8px' : '2px 6px', flex: 'none', fontSize: isMe && !below ? 12 : below ? 11 : 10.5, lineHeight: below ? `${COUNTS_H}px` : undefined, color: 'var(--lk-parchment-dim)', whiteSpace: 'nowrap' }}>
       <HandCount player={p} />
       <span>Lib <b className="lk-title" style={{ color: 'var(--lk-parchment)' }}>{p.libraryCount}</b></span>
       {!below && <LibraryTopChip player={p} />}
       <ZoneLink player={p} zone="graveyard" zero />
-      <ZoneLink player={p} zone="exile" zero />
+      <ZoneLink player={p} zone="exile" zero counting={counting} />
     </div>
   )
 }
@@ -737,6 +778,7 @@ function Pile({ n, label, back, player, zone, mini = false }: { n: number; label
         {top && <span style={{ position: 'absolute', inset: 0, opacity: 0.55 }}><CardImage card={top} width={w} bare /></span>}
         <span style={{ position: 'absolute', left: 0, right: 0, bottom: mini ? 2 : 4, fontWeight: 700, fontSize: mini ? 14 : 18, textShadow: '0 2px 0 rgb(0 0 0 / .8)' }}>{n}</span>
       </button>
+      {zone === 'exile' && player && <CountingMark player={player} prefer="up" pile />}
       <span className="lk-label" style={{ fontSize: mini ? 10 : 13, color: 'var(--lk-parchment-dim)' }}>{mini ? (label === 'Library' ? 'Lib' : label === 'Graveyard' ? 'GY' : 'Ex') : label}</span>
       {open && player && zone && <ZoneViewer player={player} zone={zone} prefer="up" />}
     </div>
@@ -770,13 +812,16 @@ function ZoneViewer({ player, zone, prefer }: { player: PlayerDto; zone: Zone; p
       window.removeEventListener('pointerdown', onDown)
     }
   }, [setZoneView])
+  // Exile: the cards with counters on them first, apart from the rest.
+  const { counting, rest } = useMemo(() => (zone === 'exile' ? splitCounting(list) : { counting: [], rest: list }), [zone, list])
+  const apart = counting.length > 0 && rest.length > 0
   const cw = 120
   const cols = Math.min(5, Math.max(2, list.length))
   const width = cols * (cw + 10) + 30
-  const rows = Math.max(1, Math.ceil(list.length / cols))
+  const rows = Math.max(1, Math.ceil(counting.length / cols) + Math.ceil(rest.length / cols))
   const root = useRef<HTMLDivElement>(null)
   const anchor = useAnchor(() => root.current?.parentElement)
-  const p = anchor && placePopup(anchor, { w: width, h: Math.min(640, VIEWER_HEAD + rows * (Math.round(cw * CARD_RATIO) + 10) + 18) }, { w: window.innerWidth, h: window.innerHeight }, prefer)
+  const p = anchor && placePopup(anchor, { w: width, h: Math.min(640, VIEWER_HEAD + rows * (Math.round(cw * CARD_RATIO) + 10) + 18 + (apart ? 2 * (VIEWER_GROUP + 10) : 0)) }, { w: window.innerWidth, h: window.innerHeight }, prefer)
   const place: CSSProperties = p
     ? { left: p.x - anchor.x, maxHeight: p.h, ...(p.side === 'up' ? { bottom: '100%', marginBottom: POPUP_GAP.up } : { top: '100%', marginTop: POPUP_GAP.down }) }
     : { visibility: 'hidden' }
@@ -794,25 +839,38 @@ function ZoneViewer({ player, zone, prefer }: { player: PlayerDto; zone: Zone; p
         <button type="button" title="Close" onClick={() => setZoneView(null)} style={{ border: 0, background: 'none', color: 'var(--lk-parchment-dim)', fontSize: 18, cursor: 'pointer' }}>×</button>
       </div>
       <div className="bf-scroll" style={{ display: 'grid', gap: 10, overflowY: 'auto', padding: 14, gridTemplateColumns: `repeat(${cols}, ${cw}px)` }}>
-        {list.map((c) => <ZoneCard key={c.id} card={c} w={cw} />)}
+        {apart && <GroupHead>With counters</GroupHead>}
+        {counting.map((c) => <ZoneCard key={c.id} card={c} w={cw} />)}
+        {apart && <GroupHead>The rest</GroupHead>}
+        {rest.map((c) => <ZoneCard key={c.id} card={c} w={cw} />)}
       </div>
     </div>
   )
 }
 
+const GroupHead = ({ children }: { children: string }) => (
+  <div data-group className="lk-label" style={{ gridColumn: '1 / -1', height: VIEWER_GROUP, lineHeight: `${VIEWER_GROUP}px`, fontSize: 13, color: 'var(--lk-parchment-dim)' }}>{children}</div>
+)
+
 function ZoneCard({ card, w }: { card: CardDto; w: number }) {
   const { highlight } = useCardLook([card.id], card)
+  const counters = countersOn(card)
   const peek = usePeek({ kind: 'card', id: card.id })
   return (
     <div
       data-zone-card={card.id}
       tabIndex={0}
-      style={{ borderRadius: 7, cursor: 'pointer', boxShadow: highlight ? RING[highlight] : undefined }}
+      style={{ position: 'relative', borderRadius: 7, cursor: 'pointer', boxShadow: highlight ? RING[highlight] : undefined }}
       {...peek}
       onClick={(e) => clickCards(e, [card.id])}
       onContextMenu={(e) => clickCards(e, [card.id])}
     >
       <CardImage card={card} width={w} />
+      {counters.length > 0 && (
+        <span style={{ position: 'absolute', left: -5, top: -7, right: 0, display: 'flex', flexWrap: 'wrap', gap: 3 }}>
+          {counters.map(([k, n]) => <CounterGem key={k} name={k} count={n} size={15} one />)}
+        </span>
+      )}
     </div>
   )
 }

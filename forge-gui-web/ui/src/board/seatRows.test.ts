@@ -4,7 +4,7 @@ import type { Region } from '../table/contract'
 import { LAYOUTS, tableMode } from '../table/layouts'
 import { FIXTURES } from './fixtures'
 import { CARD_RATIO } from './layout'
-import { COUNTS_H, COUNTS_OUT, MANA_CHIP, TAX_OVER, chipWidth, countsBelow, seatRows, type SeatFacts } from './seatPlace'
+import { COUNTS_H, COUNTS_OUT, MANA_CHIP, TAX_OVER, chipWidth, countingWidth, countsBelow, seatRows, type SeatFacts } from './seatPlace'
 
 // A commander sits in its player's seat. On a laptop the seat is at its narrowest, and the card used to cover the
 // player's counts, colours and life. jsdom has no layout, so this checks the rows' own arithmetic against the slots
@@ -36,7 +36,7 @@ function seats([w, h]: readonly [number, number], players: number, commanders: n
 const crowded = (isMe: boolean, banner: string | null = null): SeatFacts => ({
   isMe, life: 142, after: null, priority: isMe, marked: banner != null, pips: 5, banner, pool: [], extra: 0,
   chips: ['Omnath 19', 'Talrand 14', 'Poison 7', 'Kenrith 6', 'Energy 12', 'Experience 3'].map(chipWidth),
-  counts: 'Hand 12 Lib 88 GY 23 Exile 14'.length,
+  counts: 'Hand 12 Lib 88 GY 23 Exile 14'.length,  counting: 0,
 })
 const COUNTS_W = 178 // that line at the seat's size, in one row
 const LIFE_W = { tall: 42 + 3 * 20, short: 36 + 3 * 16.5 } // the face and three digits
@@ -125,6 +125,23 @@ describe('a seat with a commander in it', () => {
     expect(r(46).pipsBy).toBeNull()
     const short = seats([1366, 650], 4, 2, false).find((x) => !x.isMe && x.seat.h < 100)!
     expect(seatRows(short.seat, short.bodyH, short.cmdW, short.cmdH, { ...crowded(false), extra: 46 })).toMatchObject({ inline: true, shown: 0 })
+  })
+
+  it('marks the exile count only where that changes nothing else in the seat', () => {
+    const lost: string[] = []
+    each((at, s) => {
+      for (const counts of ['Hand 7 Lib 71 GY 9 Exile 27'.length, crowded(false).counts]) for (const chips of [[], crowded(false).chips]) for (const n of [2, 12]) {
+        const f = { ...crowded(s.isMe), counts, chips }
+        const { counting: none, ...bare } = seatRows(s.seat, s.bodyH, s.cmdW, s.cmdH, f)
+        const { counting, ...marked } = seatRows(s.seat, s.bodyH, s.cmdW, s.cmdH, { ...f, counting: countingWidth(n) })
+        expect(none, at).toBe(false)
+        expect(marked, at).toEqual(bare)
+        if (!counting) lost.push(at)
+      }
+    })
+    // Only the lowest windows, and two commanders over crowded counts, go without it: the viewer still has the counts.
+    expect(lost.filter((at) => /^(1280x720|1366x768|1440x900)/.test(at))).toEqual([])
+    expect(new Set(lost).size).toBeLessThanOrEqual(6)
   })
 
   it('draws your piles under the commander or beside it, never behind it', () => {
