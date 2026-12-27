@@ -191,6 +191,17 @@ describe('a connection that is dead, or slow to come back', () => {
     expect(sockets()).toHaveLength(1)
   })
 
+  it('leaves a spectator alone until they take a seat', () => {
+    mount()
+    last().open()
+    last().get({ ...hello, seat: -1 })
+    wait(60_000)
+    expect(asked()).toHaveLength(0)
+    last().get({ ...hello, seat: 2 })
+    wait(26_000)
+    expect(asked()).toHaveLength(1)
+  })
+
   it('checks the connection when the player looks at the table again', () => {
     play()
     wait(4000)
@@ -252,7 +263,7 @@ describe('a connection that is dead, or slow to come back', () => {
     expect(sockets()).toHaveLength(n + 1)
     back() // already trying
     expect(sockets()).toHaveLength(n + 1)
-    wait(8000)
+    wait(2900)
     expect(sockets()).toHaveLength(n + 1)
   })
 
@@ -264,6 +275,33 @@ describe('a connection that is dead, or slow to come back', () => {
     wait(9999)
     expect(sockets()).toHaveLength(2)
     wait(1 + 1000)
+    expect(sockets()).toHaveLength(3)
+  })
+
+  it('drops an attempt that hangs when the network comes back, but not one that has just begun', () => {
+    play()
+    last().drop()
+    wait(500 + 5000)
+    expect(sockets()).toHaveLength(2)
+    online()
+    expect(sockets()).toHaveLength(3)
+    online()
+    expect(sockets()).toHaveLength(3)
+    last().open()
+    expect(useForge.getState().connected).toBe(true)
+    wait(12_000)
+    expect(sockets()).toHaveLength(3)
+  })
+
+  it('gives an attempt that began just before the network came back 3 s, not 10', () => {
+    play()
+    last().drop()
+    wait(500 + 1000)
+    online()
+    expect(sockets()).toHaveLength(2)
+    wait(2999)
+    expect(sockets()).toHaveLength(2)
+    wait(1 + 500)
     expect(sockets()).toHaveLength(3)
   })
 

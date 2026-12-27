@@ -14,6 +14,8 @@ type Link = 'connecting' | 'open' | 'retrying' | 'noSeat' | 'replaced' | 'over'
 const FIRST_RETRY_MS = 500
 const LAST_RETRY_MS = 8000
 const OPEN_WITHIN_MS = 10_000
+const SLOW_OPEN_MS = 1500 // an attempt older than this when the network comes back was lost with the old one
+const OPEN_AFTER_WAKE_MS = 3000 // and a younger one gets this long
 const SEAT_REPLACED = 4001
 const NO_SEAT = 4004
 
@@ -71,6 +73,7 @@ function useConnection() {
     let beat: Heartbeat | undefined
     let timer: ReturnType<typeof setTimeout> | undefined // to the next attempt, or to giving up on this one
     let waiting = false // for the next attempt
+    let trying = 0 // since when this attempt is on its way (Date.now()), 0 when none is
     let failed = 0 // attempts in a row
     let delay = FIRST_RETRY_MS
     // Once the match is over, a closed socket is the table closing (a table pod exits after its game), not a blip.
@@ -90,10 +93,12 @@ function useConnection() {
       const dir = location.pathname.replace(/[^/]*$/, '')
       const mine = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${dir}ws?ticket=${encodeURIComponent(ticket)}`)
       ws = mine
+      trying = Date.now()
       timer = setTimeout(lost, OPEN_WITHIN_MS)
       mine.onopen = () => {
         if (disposed || ws !== mine) return
         clearTimeout(timer)
+        trying = 0
         failed = 0
         delay = FIRST_RETRY_MS
         setGone(false)
@@ -127,7 +132,8 @@ function useConnection() {
           console.error('failed to apply', m, err)
           errorSeen(err)
         }
-        if (m.t === 'hello' && !beat && m.caps?.includes('telemetry')) beat = heartbeat(mine, () => sentAt, lost)
+        // Not for spectators: they share one allowance of pings, so an unanswered one says nothing.
+        if (m.t === 'hello' && !beat && m.seat !== -1 && m.caps?.includes('telemetry')) beat = heartbeat(mine, () => sentAt, lost)
         if (m.t === 'hello') helloReceived(m.caps)
         else applied(m, useForge.getState().game?.turn)
       }
@@ -138,6 +144,7 @@ function useConnection() {
 
     const closed = (code: number, reason: string) => {
       ws = null
+      trying = 0
       clearTimeout(timer)
       beat?.stop()
       beat = undefined
@@ -176,10 +183,15 @@ function useConnection() {
     // The network or the player is back: don't sit out the wait, and don't trust a socket that says it is open.
     const wake = () => {
       if (document.visibilityState === 'hidden') return
+      if (trying && Date.now() - trying > SLOW_OPEN_MS) lost()
       if (waiting) {
         clearTimeout(timer)
         delay = FIRST_RETRY_MS
         connect()
+      } else if (trying) {
+        clearTimeout(timer)
+        delay = FIRST_RETRY_MS
+        timer = setTimeout(lost, OPEN_AFTER_WAKE_MS)
       } else {
         beat?.check()
       }
