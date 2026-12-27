@@ -95,6 +95,13 @@ deploy/minikube.sh forward            # the router at http://127.0.0.1:7781/play
 deploy/minikube.sh logs [ID]          # a table's log, or the router's
 ```
 
+**A table that won't close.** A finished table whose log says "The tracker refuses this table's control secret"
+started before the secret was changed. It keeps its result and replay and tries for 24 hours. To save them, put
+the old secret back (`deploy/minikube.sh secret`, then restart mtg-tracker): the table delivers within a minute
+and closes. To give them up, end the game from the Play page, which deletes the table two to three minutes
+later. A game the page no longer lists has its result already and only lacks its replay: delete its pod by hand
+(`kubectl --context mtg -n forge delete pod forge-table-<id>`).
+
 Every `kubectl` and `minikube` call names the cluster's minikube profile (and kubectl context),
 `MTG_MINIKUBE_PROFILE`, default `mtg`, so whichever context kubectl has selected never decides
 where a deploy goes. `deploy/ship.sh` and `tools/dev.mjs` use it too; mtg-tracker's deploy shares it.

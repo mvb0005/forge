@@ -5,7 +5,9 @@ import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.PrintStream;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
@@ -383,6 +385,27 @@ public class MatchHostTest {
             until("it waits for a replay nobody will take", () -> host.closes(Duration.ZERO));
             assertEquals(tracker.tries("/replays/" + matchId), 1);
         }
+    }
+
+    @Test
+    public void aChangedSecretIsSaidOnceAndTriedAgain() throws Exception {
+        CountDownLatch right = new CountDownLatch(1);
+        sender = impatient(Duration.ofHours(24));
+        PrintStream err = System.err;
+        ByteArrayOutputStream said = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(said, true, StandardCharsets.UTF_8));
+        try (Tracker tracker = new Tracker(0, path -> right.getCount() > 0 ? 401 : 204)) {
+            JsonObject r = over(tracker.port());
+            until("it stopped trying", () -> tracker.tries("/results") > 6 && tracker.tries("/replays/" + matchId) > 6);
+            assertFalse(host.closes(Duration.ZERO));
+            right.countDown();
+            assertDelivered(tracker, r);
+        } finally {
+            System.setErr(err);
+        }
+        String log = said.toString(StandardCharsets.UTF_8);
+        assertEquals(log.split("HTTP 401", -1).length - 1, 1, log);
+        assertTrue(log.contains("refuses this table's control secret"), log);
     }
 
     @Test

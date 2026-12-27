@@ -84,7 +84,7 @@ refused with 400 naming the problem.
 
 **Results.** When a match ends, its result is kept for `GET /match` and, if the spec had `resultsUrl`, POSTed
 there with the control secret, until it is taken: any 2xx is a yes, 400 is a no for good, and anything else (or no
-answer) is tried again, at most a minute apart, for 24 hours. The receiver treats it as idempotent by `matchId`. With
+answer) is tried again, at most a minute apart, for 24 hours. A 401 is logged once (README "A table that won't close"). The receiver treats it as idempotent by `matchId`. With
 `--one-match` the server doesn't exit while a result or replay is still on its way.
 
 ```ts

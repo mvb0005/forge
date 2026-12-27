@@ -8,6 +8,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -24,6 +25,7 @@ final class ResultsSender {
     private static final Duration GIVE_UP = Duration.ofHours(24);
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final AtomicInteger undelivered = new AtomicInteger();
+    private final AtomicBoolean saidWrongSecret = new AtomicBoolean();
     private final String secret;
     private final Duration firstWait;
     private final Duration maxWait;
@@ -79,7 +81,13 @@ final class ResultsSender {
                     System.out.println("POST " + url + ": delivered, " + body.length + " B" + (tries > 1 ? ", try " + tries : ""));
                     return;
                 }
-                System.err.println("POST " + url + ": HTTP " + status);
+                if (status != 401) {
+                    System.err.println("POST " + url + ": HTTP " + status);
+                } else if (saidWrongSecret.compareAndSet(false, true)) {
+                    System.err.println("The tracker refuses this table's control secret (HTTP 401): was it changed since the table started?"
+                            + " This table keeps its result and replay and tries again for " + giveUp.toHours()
+                            + " hours (forge-gui-web/README.md, \"A table that won't close\")");
+                }
                 if (status == 400) { // the tracker read it and won't have it: it never will
                     System.err.println("Refused, not sent again: " + url);
                     return;
