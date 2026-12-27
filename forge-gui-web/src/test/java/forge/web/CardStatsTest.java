@@ -1,6 +1,7 @@
 package forge.web;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertTrue;
 
@@ -11,15 +12,19 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import forge.StaticData;
+import forge.ai.ComputerUtil;
 import forge.ai.LobbyPlayerAi;
 import forge.deck.Deck;
 import forge.game.Game;
@@ -293,6 +298,358 @@ public class CardStatsTest {
         assertEquals(stat(log, 0, token.getName(), "damage"), 0, log.events().toString());
     }
 
+    // ---------------------------------------------------------------- the events the tracker reads efficiency from
+
+    @Test
+    public void aCastSaysWhatWasPaidByWhatFromWhereAndAtWhat() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        Card one = add("Mountain", me, ZoneType.Battlefield), two = add("Mountain", me, ZoneType.Battlefield);
+        Card ring = add("Sol Ring", me, ZoneType.Battlefield);
+        add("Mountain", ann, ZoneType.Battlefield);
+        Card blaze = add("Blaze", me, ZoneType.Hand);
+        pay(g, me, blaze, sa -> {
+            sa.setXManaCostPaid(3);
+            sa.getTargets().add(ann);
+        });
+        JsonObject e = only(log, "cast");
+        assertEquals(e.get("mana").getAsInt(), 4, e.toString());
+        assertEquals(e.get("x").getAsInt(), 3, e.toString());
+        assertEquals(e.get("from").getAsString(), "hand");
+        assertEquals(e.get("by"), json("{'" + one.getId() + "':1,'" + two.getId() + "':1,'" + ring.getId() + "':2}"), e.toString());
+        assertEquals(e.get("targets"), json("[{'kind':'player','seat':1}]"), e.toString());
+    }
+
+    @Test
+    public void aCommandersCastIsFromTheCommandZoneWithItsTax() {
+        Game g = game(true);
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 5; i++) {
+            add("Plains", me, ZoneType.Battlefield);
+        }
+        Card isa = add("Isamaru, Hound of Konda", me, ZoneType.Command);
+        me.addCommander(isa);
+        me.incCommanderCast(isa);
+        pay(g, me, isa, null);
+        JsonObject e = only(log, "cast");
+        assertEquals(e.get("from").getAsString(), "command", e.toString());
+        assertEquals(e.get("mana").getAsInt(), 3, e.toString());
+        assertFalse(e.has("x"), e.toString());
+        assertEquals(e.get("targets"), json("[]"));
+    }
+
+    @Test
+    public void theLogOpensWithTheHandsAndTheTurn() {
+        Game g = game();
+        Player me = g.getPlayers().get(0);
+        Card bolt = add("Lightning Bolt", me, ZoneType.Hand), plains = add("Plains", me, ZoneType.Hand);
+        me.getStats().notifyHasMulliganed();
+        JsonArray events = attached(g).events();
+        assertEquals(types(events), List.of("deck", "deck", "hand", "hand", "turn"));
+        assertEquals(events.get(2), json("{'t':'hand','seat':0,'cards':['Lightning Bolt','Plains'],'ids':[" + bolt.getId() + ","
+                + plains.getId() + "],'mulligans':1}"));
+        assertEquals(events.get(3), json("{'t':'hand','seat':1,'cards':[],'ids':[],'mulligans':0}"));
+        assertEquals(events.get(4), json("{'t':'turn','turn':1,'seat':0}"));
+    }
+
+    @Test
+    public void eachTurnIsWrittenBeforeWhatHappensInIt() {
+        Game g = game();
+        for (Player p : g.getPlayers()) {
+            for (int i = 0; i < 5; i++) {
+                add("Island", p, ZoneType.Library);
+            }
+        }
+        CardStatLog log = attached(g);
+        for (int i = 0; i < 200 && g.getPhaseHandler().getTurn() < 3; i++) {
+            g.getPhaseHandler().mainLoopStep();
+        }
+        assertEquals(all(log, "turn"), List.of(json("{'t':'turn','turn':1,'seat':0}"), json("{'t':'turn','turn':2,'seat':1}"),
+                json("{'t':'turn','turn':3,'seat':0}")));
+        List<String> types = types(log.events());
+        assertTrue(types.lastIndexOf("draw") > types.indexOf("turn") + 1, types.toString());
+        JsonObject draw = all(log, "draw").get(0);
+        assertEquals(draw.get("seat").getAsInt(), 1);
+        assertFalse(draw.has("cause"), "the draw step's: " + draw);
+    }
+
+    @Test
+    public void aDrawNamesItsCauseAndATutoredCardIsNotDrawn() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        Card bears = add("Grizzly Bears", me, ZoneType.Library), island = add("Island", me, ZoneType.Library);
+        Card spell = play(g, me, "Divination");
+        assertEquals(types(log.events()).stream().filter(t -> t.startsWith("draw")).toList(), List.of("draw", "drawn", "draw", "drawn"));
+        String cause = "'cause':{'seat':0,'card':'Divination','id':" + spell.getId() + "}";
+        assertEquals(all(log, "draw").get(0), json("{'t':'draw','seat':0,'card':'Grizzly Bears','id':" + bears.getId() + "," + cause + "}"));
+        assertEquals(all(log, "draw").get(1), json("{'t':'draw','seat':0,'card':'Island','id':" + island.getId() + "," + cause + "}"));
+        assertEquals(all(log, "drawn").get(0), json("{'t':'drawn','id':" + bears.getId() + "}"));
+
+        add("Air Elemental", ann, ZoneType.Library);
+        play(g, ann, "Demonic Tutor");
+        assertEquals(all(log, "draw").size(), 3);
+        assertEquals(all(log, "draw").get(2).get("card").getAsString(), "Air Elemental");
+        assertEquals(all(log, "drawn").size(), 2, log.events().toString());
+    }
+
+    @Test
+    public void aSacrificedTokensDrawIsItsMakers() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0);
+        add("Island", me, ZoneType.Library);
+        add("Plains", me, ZoneType.Battlefield);
+        add("Plains", me, ZoneType.Battlefield);
+        play(g, me, "Hard Evidence");
+        Card clue = null;
+        for (Card c : g.getCardsIn(ZoneType.Battlefield)) {
+            clue = c.isToken() && c.getType().hasSubtype("Clue") ? c : clue;
+        }
+        SpellAbility sa = activated(clue);
+        sa.setActivatingPlayer(me);
+        assertTrue(ComputerUtil.handlePlayingSpellAbility(me, sa, null));
+        resolve(g);
+        assertEquals(only(log, "draw").get("cause"), json("{'seat':0,'card':'Hard Evidence','id':" + clue.getId() + "}"), log.events().toString());
+        assertEquals(leave(log, clue.getId()).get("why").getAsString(), "sacrifice");
+    }
+
+    @Test
+    public void enteringSaysWhatPutItThere() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0);
+        Card forest = add("Forest", me, ZoneType.Hand);
+        me.playLand(forest, null);
+        assertEquals(all(log, "enter").get(0), json("{'t':'enter','seat':0,'card':'Forest','id':" + forest.getId() + "}"));
+        Card bears = play(g, me, "Grizzly Bears");
+        assertEquals(all(log, "enter").get(1), json("{'t':'enter','seat':0,'card':'Grizzly Bears','id':" + bears.getId() + "}"));
+
+        Card command = play(g, me, "Krenko's Command");
+        List<JsonObject> tokens = all(log, "enter").subList(2, 4);
+        for (JsonObject t : tokens) {
+            assertEquals(t, json("{'t':'enter','seat':0,'card':\"Krenko's Command\",'id':" + t.get("id") + ",'token':true,"
+                    + "'cause':{'seat':0,'card':\"Krenko's Command\",'id':" + command.getId() + "}}"));
+        }
+        assertFalse(tokens.get(0).get("id").equals(tokens.get(1).get("id")));
+
+        Card dead = add("Air Elemental", me, ZoneType.Graveyard);
+        Card zombify = play(g, me, "Zombify", dead);
+        assertEquals(all(log, "enter").get(4), json("{'t':'enter','seat':0,'card':'Air Elemental','id':" + dead.getId()
+                + ",'cause':{'seat':0,'card':'Zombify','id':" + zombify.getId() + "}}"));
+    }
+
+    @Test
+    public void leavingSaysWhichCardWhereToAndWhy() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        assertLeft(g, log, ann, "graveyard", "destroy", "Murder");
+        assertLeft(g, log, ann, "graveyard", "destroy", "Lightning Bolt");
+        assertLeft(g, log, ann, "exile", "effect", "Swords to Plowshares");
+        assertLeft(g, log, ann, "hand", "effect", "Unsummon");
+        assertLeft(g, log, ann, "library", "effect", "Time Ebb");
+        assertLeft(g, log, ann, "graveyard", "rule", "Disfigure"); // 2/2 with -2/-2
+        Card bears = add("Grizzly Bears", ann, ZoneType.Battlefield);
+        play(g, me, "Diabolic Edict", ann);
+        assertEquals(leave(log, bears.getId()).get("why").getAsString(), "sacrifice", log.events().toString());
+        // a bounce or a tuck is no kill
+        assertEquals(stat(log, 0, "Unsummon", "kills"), 0);
+        assertEquals(stat(log, 0, "Time Ebb", "kills"), 0);
+        assertEquals(stat(log, 0, "Murder", "kills"), 1);
+    }
+
+    private static void assertLeft(Game g, CardStatLog log, Player ann, String to, String why, String with) {
+        Card bears = add("Grizzly Bears", ann, ZoneType.Battlefield);
+        play(g, g.getPlayers().get(0), with, bears);
+        JsonObject e = leave(log, bears.getId());
+        assertNotNull(e, with + ": " + log.events());
+        assertEquals(e.get("card").getAsString(), "Grizzly Bears");
+        assertEquals(e.get("to").getAsString(), to, with);
+        assertEquals(e.get("why").getAsString(), why, with);
+    }
+
+    @Test
+    public void aTokensLeaveNamesItsMakerAndACardWithNoNameIsNull() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0);
+        play(g, me, "Krenko's Command");
+        Card token = null;
+        for (Card c : g.getCardsIn(ZoneType.Battlefield)) {
+            token = c.isToken() ? c : token;
+        }
+        play(g, me, "Unsummon", token);
+        JsonObject e = leave(log, token.getId());
+        assertEquals(e.get("card").getAsString(), "Krenko's Command");
+        assertEquals(e.get("to").getAsString(), "hand");
+
+        play(g, me, "Krenko's Command");
+        for (Card c : g.getCardsIn(ZoneType.Battlefield)) {
+            token = c.isToken() ? c : token;
+        }
+        token.setTokenSpawningAbility(null);
+        play(g, me, "Murder", token);
+        assertTrue(leave(log, token.getId()).get("card").isJsonNull(), log.events().toString());
+    }
+
+    @Test
+    public void aDiscardAndACardPutBackAreDrops() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        Card bears = add("Grizzly Bears", ann, ZoneType.Hand);
+        Card rot = play(g, me, "Mind Rot", ann);
+        assertEquals(only(log, "drop"), json("{'t':'drop','seat':1,'card':'Grizzly Bears','id':" + bears.getId()
+                + ",'to':'graveyard','cause':{'seat':0,'card':'Mind Rot','id':" + rot.getId() + "}}"));
+        for (int i = 0; i < 3; i++) {
+            add("Island", me, ZoneType.Library);
+        }
+        play(g, me, "Brainstorm");
+        List<JsonObject> back = all(log, "drop").subList(1, 3);
+        assertTrue(back.stream().allMatch(e -> e.get("to").getAsString().equals("library")), back.toString());
+        assertEquals(all(log, "leave").size(), 0);
+    }
+
+    @Test
+    public void aCounteredSpellNamesTheCounterspell() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        SpellAbility bolt = put(g, me, "Lightning Bolt", ann);
+        SpellAbility no = put(g, ann, "Counterspell", bolt);
+        resolve(g);
+        int boltId = bolt.getHostCard().getId();
+        assertEquals(only(log, "counter"), json("{'t':'counter','seat':0,'card':'Lightning Bolt','id':" + boltId
+                + ",'by':{'seat':1,'card':'Counterspell','id':" + no.getHostCard().getId() + "}}"));
+        assertEquals(all(log, "cast").get(1).get("targets"), json("[{'kind':'spell','id':" + boltId + ",'seat':0}]"));
+        assertEquals(all(log, "damage").size(), 0);
+        assertEquals(all(log, "fizzle").size(), 0);
+    }
+
+    @Test
+    public void aCounteredAbilityIsNotItsCardCountered() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        Card pinger = add("Prodigal Sorcerer", me, ZoneType.Battlefield);
+        SpellAbility ping = activated(pinger);
+        ping.setActivatingPlayer(me);
+        ping.getTargets().add(ann);
+        g.getStack().addAndUnfreeze(ping);
+        put(g, ann, "Stifle", g.getStack().peekAbility());
+        resolve(g);
+        assertEquals(all(log, "damage").size(), 0, log.events().toString());
+        assertEquals(all(log, "counter").size(), 0, log.events().toString());
+        assertEquals(only(log, "cast").get("targets"), json("[{'kind':'ability','id':" + pinger.getId() + ",'seat':0}]"));
+    }
+
+    @Test
+    public void aSpellWithoutItsTargetFizzles() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        Card bears = add("Grizzly Bears", ann, ZoneType.Battlefield);
+        SpellAbility bolt = put(g, me, "Lightning Bolt", bears);
+        put(g, ann, "Unsummon", bears);
+        resolve(g);
+        assertEquals(only(log, "fizzle"), json("{'t':'fizzle','seat':0,'card':'Lightning Bolt','id':" + bolt.getHostCard().getId() + "}"));
+        assertEquals(all(log, "damage").size(), 0);
+    }
+
+    @Test
+    public void lifeAnOpponentLosesWithoutDamageIsADrain() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        for (int i = 0; i < 2; i++) {
+            add("Island", me, ZoneType.Library);
+            add("Island", ann, ZoneType.Library);
+        }
+        play(g, me, "Sign in Blood", me);
+        play(g, me, "Lightning Bolt", ann);
+        assertEquals(all(log, "drain").size(), 0, "your own life, and damage: " + log.events());
+        Card sign = play(g, me, "Sign in Blood", ann);
+        assertEquals(only(log, "drain"), json("{'t':'drain','seat':0,'card':'Sign in Blood','id':" + sign.getId()
+                + ",'amount':2,'target':{'kind':'player','seat':1}}"));
+    }
+
+    @Test
+    public void aRewindTakesTheNewEventsBackToo() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        play(g, me, "Krenko's Command");
+        JsonArray then = log.events();
+        int mark = CardStatLog.mark(g);
+        add("Island", me, ZoneType.Library);
+        add("Island", me, ZoneType.Library);
+        add("Grizzly Bears", ann, ZoneType.Hand);
+        play(g, me, "Divination");
+        play(g, me, "Mind Rot", ann);
+        Card bears = add("Grizzly Bears", ann, ZoneType.Battlefield);
+        play(g, me, "Unsummon", bears);
+        // a sacrifice whose move was taken back must not explain the next one
+        ann.addSacrificedThisTurn(bears, null);
+        assertTrue(CardStatLog.mark(g) > mark + 8, log.events().toString());
+        CardStatLog.rewound(g, mark);
+        assertEquals(log.events(), then);
+        Card again = add("Grizzly Bears", ann, ZoneType.Battlefield);
+        ann.addSacrificedThisTurn(again, null);
+        CardStatLog.rewound(g, mark);
+        play(g, me, "Unsummon", again);
+        assertEquals(leave(log, again.getId()).get("why").getAsString(), "effect");
+    }
+
+    @Test
+    public void theNewEventsChangeNoTotal() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        for (int i = 0; i < 2; i++) {
+            add("Island", ann, ZoneType.Library);
+        }
+        play(g, me, "Krenko's Command");
+        play(g, me, "Unsummon", add("Grizzly Bears", ann, ZoneType.Battlefield));
+        play(g, me, "Lightning Bolt", add("Grizzly Bears", ann, ZoneType.Battlefield));
+        play(g, me, "Sign in Blood", ann);
+        play(g, me, "Mind Rot", ann);
+        put(g, ann, "Counterspell", put(g, me, "Lightning Bolt", ann));
+        resolve(g);
+        log.finish();
+        Set<String> before = Set.of("deck", "cast", "damage", "life", "leave", "end");
+        JsonArray old = new JsonArray();
+        for (JsonElement el : log.events()) {
+            JsonObject e = el.getAsJsonObject();
+            boolean away = e.has("to") && Set.of("hand", "library").contains(e.get("to").getAsString());
+            if (before.contains(e.get("t").getAsString()) && !away) {
+                List.of("mana", "by", "x", "from", "targets", "why").forEach(e::remove);
+                old.add(e);
+            }
+        }
+        assertTrue(old.size() + 12 < log.events().size(), log.events().toString());
+        assertEquals(CardStats.bySeat(log.events()), CardStats.bySeat(old));
+        assertEquals(stat(log, 0, "Lightning Bolt", "casts"), 2);
+    }
+
+    @Test
+    public void nothingFollowsTheEnd() {
+        Game g = game();
+        CardStatLog log = attached(g);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        int mark = CardStatLog.mark(g);
+        play(g, me, "Lightning Bolt", ann);
+        log.finish();
+        JsonArray done = log.events();
+        play(g, me, "Lightning Bolt", ann);
+        CardStatLog.rewound(g, mark);
+        log.finish();
+        assertEquals(log.events(), done);
+        assertEquals(types(done).get(done.size() - 1), "end");
+    }
+
     private static Game game() {
         return game(false);
     }
@@ -345,6 +702,77 @@ public class CardStatsTest {
             g.getAction().checkStateEffects(true);
         }
         g.getAction().checkStateEffects(true);
+    }
+
+    /** Casts a card for its mana, as the AI pays it. */
+    private static void pay(Game g, Player who, Card c, Consumer<SpellAbility> choose) {
+        g.getAction().checkStateEffects(true);
+        SpellAbility sa = c.getFirstSpellAbility();
+        sa.setActivatingPlayer(who);
+        assertTrue(ComputerUtil.handlePlayingSpellAbility(who, sa, choose), "not cast: " + c);
+        resolve(g);
+    }
+
+    /** Puts a spell on the stack for free, through the stack zone as a real cast goes. */
+    private static SpellAbility put(Game g, Player who, String name, Object... targets) {
+        Card c = add(name, who, ZoneType.Hand);
+        g.getAction().checkStateEffects(true);
+        SpellAbility sa = c.getFirstSpellAbility();
+        sa.setActivatingPlayer(who);
+        sa.setHostCard(g.getAction().moveToStack(c, sa));
+        for (Object t : targets) {
+            sa.getTargets().add((forge.game.GameObject) t);
+        }
+        g.getStack().addAndUnfreeze(sa);
+        return sa;
+    }
+
+    private static SpellAbility activated(Card c) {
+        for (SpellAbility sa : c.getSpellAbilities()) {
+            if (sa.isActivatedAbility()) {
+                return sa;
+            }
+        }
+        throw new AssertionError("no activated ability on " + c);
+    }
+
+    private static Card play(Game g, Player who, String name, Object... targets) {
+        SpellAbility sa = put(g, who, name, targets);
+        resolve(g);
+        return sa.getHostCard();
+    }
+
+    private static void resolve(Game g) {
+        for (int i = 0; i < 12 && !g.getStack().isEmpty(); i++) {
+            g.getStack().resolveStack();
+            g.getAction().checkStateEffects(true);
+        }
+    }
+
+    private static JsonElement json(String s) {
+        return JsonParser.parseString(s); // lenient: 'single quotes'
+    }
+
+    private static List<String> types(JsonArray events) {
+        List<String> out = new ArrayList<>();
+        events.forEach(e -> out.add(e.getAsJsonObject().get("t").getAsString()));
+        return out;
+    }
+
+    private static List<JsonObject> all(CardStatLog log, String type) {
+        List<JsonObject> out = new ArrayList<>();
+        for (JsonElement e : log.events()) {
+            if (type.equals(e.getAsJsonObject().get("t").getAsString())) {
+                out.add(e.getAsJsonObject());
+            }
+        }
+        return out;
+    }
+
+    private static JsonObject only(CardStatLog log, String type) {
+        List<JsonObject> found = all(log, type);
+        assertEquals(found.size(), 1, log.events().toString());
+        return found.get(0);
     }
 
     private static int stat(CardStatLog log, int seat, String card, String stat) {
