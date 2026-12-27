@@ -1,0 +1,24 @@
+turn=9
+activeplayer=p0
+activephase=MAIN1
+p0life=33
+p0hand=Serra Angel;Hill Giant
+p0library=Forest;Island;Grizzly Bears;Island;Forest;Island;Forest;Island;Forest;Island;Forest;Island
+p0battlefield=Alaundo the Seer;Forest;Forest;Island;Island;Llanowar Elves
+p0graveyard=Counterspell;Giant Growth
+p0exile=Grizzly Bears;Ponder;Brainstorm;Greater Gargadon|Counters:TIME=7;Opt;Preordain;Divination;Cancel;Rampant Growth;Cultivate;Llanowar Elves;Elvish Mystic;Ancestral Vision|Counters:TIME=2;Negate;Unsummon;Essence Scatter;Naturalize;Fog;Craw Wurm;Air Elemental;Durkwood Baloth|Counters:TIME=4;Mulldrifter;Wind Drake;Giant Spider;Think Twice;Hill Giant;Shock
+p1life=31
+p1hand=
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain
+p1battlefield=Mountain;Mountain;Hill Giant
+p1exile=Lightning Bolt;Rift Bolt|Counters:TIME=1;Shock;Wheel of Fate|Counters:TIME=3
+p2life=40
+p2hand=
+p2library=Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp;Swamp
+p2battlefield=Swamp;Swamp;Dauthi Voidwalker
+p2exile=Terror;Duress
+p3life=22
+p3hand=
+p3library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p3battlefield=Plains;Plains;Serra Angel
+p3exile=Swords to Plowshares|Counters:VOID=1;Savannah Lions
