@@ -136,12 +136,12 @@ describe('a seat with a commander in it', () => {
         const { counting, ...marked } = seatRows(s.seat, s.bodyH, s.cmdW, s.cmdH, { ...f, counting: countingWidth(n) })
         expect(none, at).toBe(false)
         expect(marked, at).toEqual(bare)
-        if (!counting) lost.push(at)
+        if (!counting) lost.push(`${at}${chips.length ? '' : ', no chips'}`)
       }
     })
     // Only the lowest windows, and two commanders over crowded counts, go without it: the viewer still has the counts.
     expect(lost.filter((at) => /^(1280x720|1366x768|1440x900)/.test(at))).toEqual([])
-    expect(new Set(lost).size).toBeLessThanOrEqual(4)
+    expect([...new Set(lost)].filter((at) => at.endsWith('no chips'))).toEqual([])
   })
 
   it('draws your piles under the commander or beside it, never behind it', () => {
