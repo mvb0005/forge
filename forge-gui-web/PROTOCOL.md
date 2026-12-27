@@ -207,6 +207,7 @@ A client ignores caps it doesn't know and must not rely on a feature whose cap i
 | `timer.respond` | the `timer` message: the server passes priority for you when you don't respond in time |
 | `match.commander` | the server plays Commander (`MatchSpec.format: "commander"`) |
 | `autopass` | the `autopass` message and `yield` / `unyield` / `holdPriority` (docs/AUTOPASS.md) |
+| `telemetry` | the server answers `ping` and takes `telemetry` (see "Telemetry"). Only in a live `hello`, never in a replay's header |
 
 Changes from v1: `caps`; `GameDto.log` replaced by `state.logAppend`/`logReset`;
 `selectables.playerIds`; assists are computed when the engine asks the human for input (not on
@@ -595,14 +596,66 @@ permanents changed), so during most of an AI turn it shows the board at your las
 | `{t:"concede"}` / `{t:"alphaStrike"}` | |
 | `{t:"reorderHand", cardId:number, index:number}` | |
 | `{t:"takeOver", playerId:number}` | spectator only: takes over a living AI seat (`playerId`), receives a new `hello` (with `seat`, `who`, `ticket`) and full `state` for that seat |
+| `{t:"ping", id:number}` / `{t:"telemetry", events:TelemetryEvent[]}` | only with the cap `telemetry`; see "Telemetry" |
 
-Every message is handled by the seat's `WebGameSession.onClientMessage` on WebEdt (`answer` directly).
+Every message is handled by the seat's `WebGameSession.onClientMessage` on WebEdt (`answer` directly),
+except `ping` and `telemetry`, which never get that far.
+
+## Telemetry
+
+How the table feels to a player, for the server's log. With the cap `telemetry` (and only then) a page may send two
+messages. Both are handled on the network thread and stop there: they don't reach the game, the replay or anyone else's
+socket, and a seat and a spectator may both send them.
+
+**Round trip.** `{t:"ping", id:number}` is answered at once, on that socket only, with `{t:"pong", id:number}`: the same
+`id`, a whole number from 0 to 2^53-1. The page sends one every 20 s; past 30 a minute from one seat they go unanswered,
+as does one with a bad `id`. `pong` has no section under "Server to client" because it isn't part of the game's stream:
+it is only ever an answer to a `ping`, and no game tool sends one.
+
+**Events.** `{t:"telemetry", events:[...]}`, oldest first. Nothing is answered, whatever is wrong with it.
+
+```ts
+type TelemetryEvent = { at_ms: number } & (    // when it happened, by the browser's clock (Date.now())
+  | { ev: "fe.load"; load_ms: number; state_ms: number; build: string; w: number; h: number; discord: boolean }
+                                               // page load, first state applied; window size in CSS px; inside Discord
+  | { ev: "fe.ws_close"; code: number; open_s: number; hidden: boolean }   // close code, how long it was open, tab hidden
+  | { ev: "fe.ws_open"; down_s: number; attempts: number }                 // back after this long and this many tries
+  | { ev: "fe.min"; clicks: number; click_p50_ms: number; click_p95_ms: number; no_reply: number;
+      rtt_p95_ms: number; long_ms: number }    // the last minute; no_reply: no answer in 10 s; long_ms: main thread blocked
+  | { ev: "fe.slow"; ms: number; type: string; turn: number }              // a click over 1 s; type: the message's `t`
+  | { ev: "fe.err"; name: string; at: string; build: string });            // error class, file:line:column
+```
+
+A field with nothing to say (no click this minute) is left out. The server trusts none of it:
+
+- A message is at most 4 KB, and a seat (all spectators together count as one) gets 30 events a minute, reconnects
+  included. What is over is dropped and counted. A page with more saved up sends it over the next minutes.
+- An event it doesn't know is dropped and counted. A field it doesn't know, or of the wrong type or form, is left out.
+- Numbers become whole, from 0 to a limit per field: durations 1 hour in ms or 7 days in s, `code` 4999, counts 100000.
+- `type` is a client message type of this file, else `other`. `name` is letters ending in `Error` or `Exception`, else
+  `other`. `at` is `file:line:column` with no path or query (`index-Bx12_a.js:1:4821`, at most 100 characters). `build` is
+  up to 20 letters, digits, `.`, `_` or `-`. So no error text, address, card name or ticket fits.
+
+**In the log.** Each event is one JSON line on stdout, with `ev` and `msg` both its name, the `seat` that sent it (-1: a
+spectator) and its fields. The server adds its own:
+
+| `ev` | Fields | When |
+|---|---|---|
+| `tm.match` | `start`, `end`, `status` | at the start (`status:"playing"`, no `end`), and at the end with the result's `status` |
+| `tm.ws_open` | `seat` | a socket took a seat, or a spectator's place |
+| `tm.ws_close` | `seat`, `open_s` | that socket closed. `seat` is the one it had last (`takeOver`) |
+| `tm.table` | `turn`, `cards`, `sockets`, `flushes`, `flush_p95_ms`, `flush_max_ms`, `state_max_b`, `heap_mb`, `edt_lag_max_ms`, `dropped` | every minute of a match, about that minute |
+
+`cards` is the most cards in any one client's state. Flushes are every client's and the replay's, and `state_max_b` is
+the biggest state message. `edt_lag_max_ms` is the longest a no-op waited for WebEdt, which handles every click; while
+one is still waiting, how long so far. `dropped` counts browser events. Time spent in garbage collection is in the JVM's
+own `[gc]` lines.
 
 ## Threading (server)
 
 - Game thread: Forge calls IGuiGame methods. `ask` blocks it on a future until `answer` arrives
   (or the match is torn down, which completes it with a safe default).
-- Netty I/O threads: only parse JSON and hand messages to WebEdt.
+- Netty I/O threads: only parse JSON and hand messages to WebEdt. They answer `ping` and log `telemetry` themselves.
 - WebEdt (`forge.web.WebEdt`): the single "UI thread". IGuiBase.invokeInEdt* and every
   IGameController call run here.
 - Assists and `selectables.playerIds` are computed at decision points, only by a thread that owns
