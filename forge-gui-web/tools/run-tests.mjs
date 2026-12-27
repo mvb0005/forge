@@ -2,7 +2,7 @@
 // retried, so a flaky failure shows.
 // usage: node tools/run-tests.mjs --pod [--quick]                      this branch's dev pod (tools/dev.mjs up)
 //        node tools/run-tests.mjs --port 7777 --control-port 7790 [--ui http://127.0.0.1:5173/] [--quick] [--logs DIR]
-//   --quick   without the full random game (that one takes 0.5 to 6 minutes, the rest about 2)
+//   --quick   without the full random game (that one takes 0.5 to 6 minutes, the rest about 3)
 //   --logs    keep each tool's output there (default: a new temp folder); a failed tool's output is printed as well.
 //             The full game's messages are there too (full-game.jsonl), since its decks are random
 // KNOWN in the summary counts bugs the tools know of and don't fail on (tools/protocol.mjs names them): look at them.
@@ -49,6 +49,7 @@ const TOOLS = [
   { name: "counter", run: ["counter.mjs"], limit: 180 },
   { name: "hidden", run: ["hidden.mjs"], limit: 180 },
   { name: "undo", run: ["undo.mjs"], limit: 180 },
+  { name: "reconnect", run: ["reconnect.mjs"], limit: 180 },
   // the saved boards smoke has expected values for
   ...["blockers-evasion", "blockers-menace", "fields-badges", "stack-order", "targets-hexproof"].map(smoke),
   ...(args.includes("--quick") ? [] : [{ name: "smoke, a full game", run: ["smoke.mjs", "--save", join(logs, "full-game.jsonl")], limit: 660 }]),

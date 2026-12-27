@@ -154,7 +154,7 @@ node forge-gui-web/tools/run-tests.mjs --port 7777 --control-port 7790 [--ui URL
 `run-tests.mjs` runs the tools below one after another, ends a match one leaves behind, prints one table and exits
 non-zero if anything failed. It retries nothing. A server keeps memory of every match it played, so a pod that has
 run about 100 of them runs out (a game then stops with "no state for 120s"): bring it up again now and then. `--quick` leaves out the full
-random game (0.5 to 6 minutes; the rest take about 2). Each
+random game (0.5 to 6 minutes; the rest take about 3). Each
 tool also runs alone, with `--port` and `--control-port`:
 
 | Tool | What it checks |
@@ -166,6 +166,7 @@ tool also runs alone, with `--port` and `--control-port`:
 | `counter.mjs` | A counterspell at your spell stops your yield, shows as a threat and isn't timed |
 | `hidden.mjs` | No seat, nor a spectator, is sent the name of a card it can't know |
 | `undo.mjs` | Undo: ask, decline, withdraw, accept, a seat in a choice, a seat that left, bots; the board comes back exactly |
+| `reconnect.mjs` | A dropped socket gets back what it was asked, at any moment; nothing is passed for a player who is away; two sockets at once |
 | `smoke.mjs --turns 5 --state FILE` | The five saved boards smoke has expected values for |
 | `smoke.mjs` | A full game with random decks against the AI |
 
