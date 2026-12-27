@@ -78,7 +78,7 @@ It runs on the same minikube cluster as mtg-tracker (in WSL), in namespace `forg
 pod per game, made by mtg-tracker from the `forge-table` template, plus one warm spare
 (docs/MULTIPLAYER.md D-M9). Each has card data from `forge-gui/res` and a read-only volume of card
 images copied from the desktop's pics cache, and runs with `--one-match` (it closes 10 minutes after
-its game ends, and ends a game no human has been at for 10 minutes; `--linger` and `--abandon` change
+its game ends, or once the tracker has taken the result and replay if that is later, and ends a game no human has been at for 10 minutes; `--linger` and `--abandon` change
 both, in seconds). The `forge-web` Service is the router: mtg-tracker's Cloudflare Tunnel connector
 routes `^/play/table(/|$)` to `http://forge-web.forge.svc.cluster.local:80`, and the router sends
 `/play/table/<id>/` to pod `<id>.tables.forge`; the rest of the hostname, `/play` included, is the

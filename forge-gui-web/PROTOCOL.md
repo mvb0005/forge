@@ -83,7 +83,9 @@ The map itself is never sent to a client. A `list` deck with a card Forge doesn'
 refused with 400 naming the problem.
 
 **Results.** When a match ends, its result is kept for `GET /match` and, if the spec had `resultsUrl`, POSTed
-there with the control secret (retried a few times; the receiver treats it as idempotent by `matchId`):
+there with the control secret, until it is taken: any 2xx is a yes, 400 is a no for good, and anything else (or no
+answer) is tried again, at most a minute apart, for 24 hours. The receiver treats it as idempotent by `matchId`. With
+`--one-match` the server doesn't exit while a result or replay is still on its way.
 
 ```ts
 type Result = {
@@ -139,7 +141,7 @@ What each event means exactly, its gaps included, is in docs/CARD-STATS.md "What
 **Replays.** With `replayUrl`, the match is recorded once, by a table session that is never connected and
 may see every card anyone at the table may see (docs/REPLAYS.md D-R6). When the match ends, finished, ended or
 abandoned, the file is POSTed to `<replayUrl>/<matchId>` as `application/gzip` with the control secret, retried
-like results. It is gzipped JSON lines (format 2):
+like results. Nothing else has a copy: `GET /match` doesn't give it. It is gzipped JSON lines (format 2):
 
 ```ts
 // line 1

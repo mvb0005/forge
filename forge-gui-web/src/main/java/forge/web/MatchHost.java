@@ -122,6 +122,8 @@ public final class MatchHost {
     /** When a human was last at the table, or the match started. */
     private Instant lastSeen;
     private Instant finishedAt;
+    /** The match is over, and its result and replay aren't all with {@link #results} yet. */
+    private boolean handingOver;
 
     public MatchHost(Path repoRoot, ResultsSender results) {
         this(repoRoot, results, new Telemetry());
@@ -230,8 +232,8 @@ public final class MatchHost {
 
     /**
      * A table pod hosts one match (docs/MULTIPLAYER.md D-M9): no humans for {@code abandon} ends it as abandoned, and
-     * {@code linger} after it's over (results sent, the board still viewable) the server exits. Until a match
-     * starts it waits as a spare, for as long as it takes.
+     * {@code linger} after it's over (the board still viewable) the server exits, once the tracker has its result and
+     * replay ({@link #closes}). Until a match starts it waits as a spare, for as long as it takes.
      */
     void oneMatch(Duration linger, Duration abandon, Duration joinWait) {
         oneMatch = true;
@@ -245,7 +247,7 @@ public final class MatchHost {
             Duration waited;
             synchronized (lock) {
                 Instant now = Instant.now();
-                if (state == State.FINISHED && now.isAfter(finishedAt.plus(linger))) {
+                if (closes(linger)) {
                     System.out.println("Match " + matchId + " is over; this table closes");
                     System.exit(0);
                 }
@@ -270,6 +272,13 @@ public final class MatchHost {
             System.out.println("Nobody has been at match " + id + " for " + waited.toSeconds() + " s; ending it");
             end(id);
         }, 15, 15, TimeUnit.SECONDS);
+    }
+
+    /** Whether this table is done: over for {@code linger}, and nothing it holds still has to reach the tracker. */
+    boolean closes(Duration linger) {
+        synchronized (lock) {
+            return state == State.FINISHED && !handingOver && !results.undelivered() && Instant.now().isAfter(finishedAt.plus(linger));
+        }
     }
 
     private volatile boolean oneMatch;
@@ -989,7 +998,7 @@ public final class MatchHost {
         }
     }
 
-    /** The match is over: keep its result for GET /match, send it to resultsUrl and each seat's replay to
+    /** The match is over: keep its result for GET /match, send it to resultsUrl and the match's replay to
      * replayUrl, and free the sessions. Once: a match closed without its game thread may still finish by itself. */
     private void finished(String id) {
         List<Seat> done;
@@ -1025,38 +1034,46 @@ public final class MatchHost {
             state = State.FINISHED;
             currentMatch = null;
             finishedAt = Instant.now();
+            handingOver = true;
             start = startedAt;
             end = finishedAt;
             url = resultsUrl;
             replays = replayUrl;
         }
-        telemetry.ended(start, end, r.get("status").getAsString());
-        if (recording != null) {
-            JsonObject replayResult = r.deepCopy();
-            replayResult.remove("events");
-            String last = null;
-            try {
-                last = recording.snapshot();
-            } catch (RuntimeException e) {
-                e.printStackTrace(); // a broken game's board may be half changed; the result still goes out
+        try {
+            telemetry.ended(start, end, r.get("status").getAsString());
+            // first: a replay too big to write must not keep the result here
+            if (url != null) {
+                JsonObject body = r.deepCopy();
+                body.add("seats", status().get("seats"));
+                results.send(url, body);
             }
-            byte[] file = recording.recorder().finish(last, replayResult);
-            System.out.println("Replay of match " + id + ": " + recording.recorder().lines() + " lines, " + file.length + " B");
-            results.send(replays + "/" + id, file, "application/gzip");
-            recording.dispose();
-        }
-        for (Seat s : done) {
-            if (s.session != null) {
-                s.session.dispose();
+            if (recording != null) {
+                JsonObject replayResult = r.deepCopy();
+                replayResult.remove("events");
+                String last = null;
+                try {
+                    last = recording.snapshot();
+                } catch (RuntimeException e) {
+                    e.printStackTrace(); // a broken game's board may be half changed; the result still goes out
+                }
+                byte[] file = recording.recorder().finish(last, replayResult);
+                System.out.println("Replay of match " + id + ": " + recording.recorder().lines() + " lines, " + file.length + " B");
+                results.send(replays + "/" + id, file, "application/gzip");
+                recording.dispose();
             }
-        }
-        if (watch != null) {
-            watch.dispose();
-        }
-        if (url != null) {
-            JsonObject body = r.deepCopy();
-            body.add("seats", status().get("seats"));
-            results.send(url, body);
+            for (Seat s : done) {
+                if (s.session != null) {
+                    s.session.dispose();
+                }
+            }
+            if (watch != null) {
+                watch.dispose();
+            }
+        } finally {
+            synchronized (lock) {
+                handingOver = false;
+            }
         }
     }
 

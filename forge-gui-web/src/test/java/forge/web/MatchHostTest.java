@@ -7,6 +7,7 @@ import static org.testng.Assert.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -19,6 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.ToIntFunction;
 import java.util.zip.GZIPInputStream;
 
 import org.testng.annotations.AfterMethod;
@@ -63,6 +65,7 @@ public class MatchHostTest {
     private static final Set<String> STAT_EVENTS = Set.of("deck", "hand", "turn", "draw", "drawn", "cast", "enter", "leave", "drop",
             "counter", "fizzle", "damage", "life", "drain", "end");
     private MatchHost host;
+    private ResultsSender sender = new ResultsSender(null);
     private String matchId;
     private CountDownLatch release = new CountDownLatch(1);
 
@@ -80,6 +83,7 @@ public class MatchHostTest {
 
     @AfterMethod
     public void letGo() {
+        sender = new ResultsSender(null);
         release.countDown();
         release = new CountDownLatch(1);
     }
@@ -134,7 +138,7 @@ public class MatchHostTest {
     }
 
     private Browser start(String board, Browser spectator, String tracker) throws Exception {
-        host = new MatchHost(REPO, new ResultsSender(null));
+        host = new MatchHost(REPO, sender);
         JsonObject spec = new JsonObject();
         spec.addProperty("version", 1);
         spec.addProperty("stateText", board);
@@ -258,6 +262,137 @@ public class MatchHostTest {
         until("the game never ended", game::isGameOver);
         Thread.sleep(500);
         assertEquals(result(), r);
+    }
+
+    /** The tracker's side of a delivery: what it took, and how often each path was asked. */
+    private static final class Tracker implements AutoCloseable {
+        /** Reads the request and drops the connection, as a tracker that is killed does. */
+        static final int DROPS = -1;
+        final Map<String, byte[]> taken = new ConcurrentHashMap<>();
+        final List<String> asked = new CopyOnWriteArrayList<>();
+        private final HttpServer server;
+
+        Tracker(int port, ToIntFunction<String> answer) throws Exception {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+            server.createContext("/", x -> {
+                String path = x.getRequestURI().getPath();
+                byte[] body = x.getRequestBody().readAllBytes();
+                asked.add(path);
+                int status = answer.applyAsInt(path);
+                if (status == 204) {
+                    taken.put(path, body);
+                }
+                if (status != DROPS) {
+                    x.sendResponseHeaders(status, -1);
+                }
+                x.close();
+            });
+            server.start();
+        }
+
+        int port() {
+            return server.getAddress().getPort();
+        }
+
+        long tries(String path) {
+            return asked.stream().filter(path::equals).count();
+        }
+
+        @Override
+        public void close() {
+            server.stop(0);
+        }
+    }
+
+    private static ResultsSender impatient(Duration giveUp) {
+        return new ResultsSender(null, Duration.ofMillis(20), Duration.ofMillis(50), giveUp);
+    }
+
+    /** A match that posts to that port and has ended. */
+    private JsonObject over(int port) throws Exception {
+        start(BOARD, new Browser(), "http://127.0.0.1:" + port);
+        assertTrue(host.end(matchId));
+        return result();
+    }
+
+    private void assertDelivered(Tracker tracker, JsonObject r) throws Exception {
+        until("the table never closed; asked " + tracker.asked, () -> host.closes(Duration.ZERO));
+        assertEquals(tracker.taken.keySet(), Set.of("/results", "/replays/" + matchId));
+        assertEquals(JsonParser.parseString(new String(tracker.taken.get("/results"), StandardCharsets.UTF_8))
+                .getAsJsonObject().getAsJsonArray("events"), r.getAsJsonArray("events"));
+        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(tracker.taken.get("/replays/" + matchId)))) {
+            assertTrue(new String(in.readAllBytes(), StandardCharsets.UTF_8).contains(matchId));
+        }
+    }
+
+    @Test
+    public void aTableWaitsForATrackerThatIsDown() throws Exception {
+        int port;
+        try (ServerSocket free = new ServerSocket(0)) {
+            port = free.getLocalPort();
+        }
+        sender = impatient(Duration.ofMinutes(5));
+        JsonObject r = over(port);
+        Thread.sleep(1000); // some twenty tries: it used to stop after five
+        assertFalse(host.closes(Duration.ZERO), "it has the only copy of the replay");
+        try (Tracker tracker = new Tracker(port, path -> 204)) {
+            assertDelivered(tracker, r);
+        }
+    }
+
+    @Test
+    public void aResultWithoutItsReplayIsntEnough() throws Exception {
+        CountDownLatch room = new CountDownLatch(1);
+        sender = impatient(Duration.ofMinutes(5));
+        try (Tracker tracker = new Tracker(0, path -> path.startsWith("/replays") && room.getCount() > 0 ? 503 : 204)) {
+            JsonObject r = over(tracker.port());
+            until("the replay was never tried again", () -> tracker.tries("/replays/" + matchId) > 6);
+            assertTrue(tracker.taken.containsKey("/results"));
+            assertFalse(host.closes(Duration.ZERO));
+            room.countDown();
+            assertDelivered(tracker, r);
+            assertEquals(tracker.tries("/results"), 1);
+        }
+    }
+
+    @Test
+    public void aTrackerThatDiesWhileItIsSentToGetsItAgain() throws Exception {
+        sender = impatient(Duration.ofMinutes(5));
+        Set<String> dropped = ConcurrentHashMap.newKeySet();
+        try (Tracker tracker = new Tracker(0, path -> dropped.add(path) ? Tracker.DROPS : 204)) {
+            assertDelivered(tracker, over(tracker.port()));
+            assertEquals(dropped.size(), 2);
+        }
+    }
+
+    @Test
+    public void aTableStopsWaitingInTheEnd() throws Exception {
+        sender = impatient(Duration.ofMillis(300));
+        try (Tracker tracker = new Tracker(0, path -> 503)) {
+            over(tracker.port());
+            until("it waits for good", () -> host.closes(Duration.ZERO));
+            assertTrue(tracker.tries("/replays/" + matchId) > 1);
+        }
+    }
+
+    @Test
+    public void whatTheTrackerRefusesIsNotSentAgain() throws Exception {
+        sender = impatient(Duration.ofMinutes(5));
+        try (Tracker tracker = new Tracker(0, path -> path.startsWith("/replays") ? 400 : 204)) {
+            over(tracker.port());
+            until("it waits for a replay nobody will take", () -> host.closes(Duration.ZERO));
+            assertEquals(tracker.tries("/replays/" + matchId), 1);
+        }
+    }
+
+    @Test
+    public void aTableStaysForALastLook() throws Exception {
+        start();
+        assertFalse(host.closes(Duration.ZERO), "its match is on");
+        assertTrue(host.end(matchId));
+        result();
+        until("nothing to deliver, and it stays", () -> host.closes(Duration.ZERO));
+        assertFalse(host.closes(Duration.ofMinutes(1)));
     }
 
     /** The stat events name hands and draws: the tracker gets them, and nobody at the table nor the replay does. */
