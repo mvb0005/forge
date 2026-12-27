@@ -104,7 +104,7 @@ function useConnection() {
           errorSeen(err)
         }
         if (m.t === 'hello') helloReceived(m.caps)
-        else applied(m.t, useForge.getState().game?.turn)
+        else applied(m, useForge.getState().game?.turn)
       }
       ws.onclose = (ev) => {
         if (disposed) return

@@ -40,6 +40,7 @@ const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
 const saved = () => JSON.parse(sessionStorage.getItem(`forge.telemetry:${PATH}`) ?? '[]') as Record<string, unknown>[]
 
 const state = { t: 'state', seq: 1, full: true, game: { turn: 7, phase: 'MAIN1', localPlayerIds: [1] }, players: [], cards: [] }
+const buttons = (ok: boolean, cancel: boolean) => ({ t: 'buttons', playerId: 1, ok: { label: 'OK', enabled: ok }, cancel: { label: 'No', enabled: cancel }, focusOk: ok })
 const prompt = { t: 'prompt', playerId: 1, message: 'Pay for Kumena', cardId: 5 }
 
 let root: Root | undefined
@@ -121,6 +122,7 @@ describe('what the page sends', () => {
   it('is exactly these events and fields', async () => {
     const { send, ErrorBoundary } = await page({ stateAt: 800 })
     last().open(['telemetry'])
+    const stateAt = Math.round(performance.now())
     last().get(state)
 
     send({ t: 'ok' })
@@ -152,7 +154,7 @@ describe('what the page sends', () => {
     wait(20_000)
 
     expect(events()).toEqual([
-      { ev: 'fe.load', at_ms: T0 + 800, load_ms: 412, state_ms: expect.any(Number), build: 'dev', w: 1366, h: 768, discord: false },
+      { ev: 'fe.load', at_ms: T0 + 800, load_ms: 412, state_ms: stateAt, build: 'dev', w: 1366, h: 768, discord: false },
       { ev: 'fe.slow', at_ms: T0 + 2420, ms: 1500, type: 'selectCard', turn: 7 },
       { ev: 'fe.err', at_ms: T0 + 2420, name: 'RangeError', at: 'index-Bx12_a.js:1:4821', build: 'dev' },
       { ev: 'fe.err', at_ms: T0 + 2420, name: 'TypeError', at: 'index-Bx12_a.js:1:99', build: 'dev' },
@@ -307,12 +309,27 @@ describe('click-to-state', () => {
     return { clicks, no_reply, click_p95_ms }
   }
 
-  it('waits for the state or question after a decision, not for the prompt before it', async () => {
+  it('takes a prompt with a button to press as the answer, so thinking about it is not waiting', async () => {
+    const { send } = await page()
+    last().open(['telemetry'])
+    send({ t: 'cancel' })
+    wait(40)
+    last().get(buttons(true, true))
+    wait(9000)
+    send({ t: 'ok' })
+    wait(60)
+    last().get(state)
+    expect(minute()).toEqual({ clicks: 2, no_reply: 0, click_p95_ms: 60 })
+    expect(events().filter((e) => e.ev === 'fe.slow')).toEqual([])
+  })
+
+  it('waits for the state or question after a decision, not for "Waiting for …" before it', async () => {
     const { send } = await page()
     last().open(['telemetry'])
     send({ t: 'ok' })
     wait(10)
     last().get(prompt)
+    last().get(buttons(false, false))
     wait(290)
     last().get({ t: 'ask', id: 1, kind: 'confirm', title: '', message: '', options: [], defaultIndex: 0, cardId: null })
     expect(minute()).toEqual({ clicks: 1, no_reply: 0, click_p95_ms: 300 })

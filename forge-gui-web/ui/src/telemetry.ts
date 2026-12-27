@@ -27,14 +27,15 @@ const FIELDS: { [K in Kind]: Exclude<keyof Extract<TelemetryEvent, { ev: K }>, '
   'fe.err': ['name', 'at', 'build'],
 }
 
-type ReplyTo = 'state' | 'any'
+type ReplyTo = 'question' | 'any'
 /**
  * The player's moves that the game answers, and what counts as the answer. A decision is answered by the next state or
- * question: the prompt it sends at once ("Waiting for …") isn't it. A pick (a target, a card to cast) often changes
- * only the prompt or what is selected, which sends no state. Other messages have answers of their own and aren't timed.
+ * question: an ask, or a prompt with a button to press (one optional trigger after another sends no state). "Waiting
+ * for …" has none, so it isn't an answer. A pick (a target, a card to cast) often changes only the prompt or what is
+ * selected, so those count too. Other messages have answers of their own and aren't timed.
  */
 const TIMED: Partial<Record<ClientMessage['t'], ReplyTo>> = {
-  ok: 'state', cancel: 'state', answer: 'state',
+  ok: 'question', cancel: 'question', answer: 'question',
   selectCard: 'any', selectPlayer: 'any', useMana: 'any', alphaStrike: 'any',
 }
 const PICK_REPLIES = new Set<ServerMessage['t']>(['prompt', 'buttons', 'selectables', 'highlight', 'notice'])
@@ -247,15 +248,15 @@ export const clicked = safe((type: ClientMessage['t']) => {
 })
 
 /** The store has just applied this message (React hasn't drawn it yet). */
-export const applied = safe((type: ServerMessage['t'], turn: number | undefined) => {
-  if (type === 'state') firstState()
+export const applied = safe((m: ServerMessage, turn: number | undefined) => {
+  if (m.t === 'state') firstState()
   if (!clicks.length) return
-  const all = type === 'state' || type === 'ask'
-  if (!all && !PICK_REPLIES.has(type)) return
+  const all = m.t === 'state' || m.t === 'ask' || (m.t === 'buttons' && (m.ok.enabled || m.cancel.enabled))
+  if (!all && !PICK_REPLIES.has(m.t)) return
   expireClicks()
   const waiting: typeof clicks = []
   for (const c of clicks) {
-    if (!all && c.reply === 'state') {
+    if (!all && c.reply === 'question') {
       waiting.push(c)
       continue
     }
