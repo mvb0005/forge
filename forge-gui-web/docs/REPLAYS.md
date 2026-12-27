@@ -116,7 +116,7 @@ game is over hidden hands don't matter much, but the guests can't even see the g
 ### Serving the viewer
 
 The viewer is the game server's UI, and card images (`CardDto.img`, a relative `img/card/<key>`) are only
-answered by a game server. A finished game's pod exits 10 minutes after the end, and the router sends a
+answered by a game server. A finished game's pod exits 2 minutes after the end, and the router sends a
 gone table's id to `/play`. The replay file comes from the tracker, which is the same origin as the table
 (`/play/...`), so the viewer fetches it with the person's own Access cookie and `readReplay` unzips it.
 

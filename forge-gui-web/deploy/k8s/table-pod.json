@@ -16,7 +16,7 @@
         "imagePullPolicy": "Never",
         "env": [
           {"name": "JAVA_OPTS", "value": "-Xmx1536m -XX:+UseG1GC -Xlog:gc:stdout:time,uptime"},
-          {"name": "FORGE_ARGS", "value": "--one-match"},
+          {"name": "FORGE_ARGS", "value": "--one-match --linger 120"},
           {"name": "FORGE_CONTROL_SECRET", "valueFrom": {"secretKeyRef": {"name": "forge-control", "key": "secret"}}}
         ],
         "ports": [

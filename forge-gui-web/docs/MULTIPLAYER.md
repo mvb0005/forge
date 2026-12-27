@@ -68,8 +68,8 @@ browser ── /play/... (tracker module: play page, tables, invites) ──> mt
 `forge-table` template that `deploy/minikube.sh up` writes, named `forge-table-<id>` with hostname
 `<id>`; the match takes the same id. It keeps two spares warm (a game starts in under a second; a new pod takes about 15 s),
 runs at most 30 games, marks a table `done` once its game is over, and deletes the pod once it has
-exited. A pod runs with `--one-match`: 10 minutes with no human connected ends the game as abandoned,
-and 10 minutes after the game ends (the board still viewable) the server exits. It stays longer while the
+exited. A pod runs with `--one-match --linger 120`: 10 minutes with no human connected ends the game as abandoned,
+and 2 minutes after the game ends (the board still viewable) the server exits. It stays longer while the
 tracker hasn't taken its result and replay, at most 24 hours: the pod's `/data` goes with the pod, so it
 holds the only copy of the replay. A
 deploy only changes the template: the spare is swapped for one on the new build, and running games
