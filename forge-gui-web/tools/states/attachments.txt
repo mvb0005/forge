@@ -1,0 +1,11 @@
+turn=5
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0library=Island;Island;Island;Island;Island
+p0battlefield=Grizzly Bears|Id:1|Tapped;Swiftfoot Boots|AttachedTo:1;Pemmin's Aura|AttachedTo:1;Instill Energy|AttachedTo:1;Hill Giant|Id:2;Lightning Greaves|AttachedTo:2;Freed from the Real|AttachedTo:2;Firebreathing|AttachedTo:2;Shimmering Wings|AttachedTo:2;Pemmin's Aura|AttachedTo:2;White Knight|Id:3;Rancor|AttachedTo:3;Elvish Mystic|Id:6;Swiftfoot Boots|AttachedTo:6;Firebreathing|AttachedTo:6;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier;T:w_1_1_soldier|Id:4;Bonesplitter|AttachedTo:4;Leather Armor|AttachedTo:4;Short Sword|AttachedTo:4;Island;Island;Island;Island;Mountain;Mountain;Forest;Plains
+p1life=20
+p1hand=
+p1library=Island;Island;Island;Island;Island
+p1battlefield=Phantom Warrior|Id:5;Swiftfoot Boots|AttachedTo:5;Pemmin's Aura|AttachedTo:5;Freed from the Real|AttachedTo:5;Island;Island
