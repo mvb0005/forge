@@ -634,14 +634,14 @@ A field with nothing to say (no click this minute) is left out. The server trust
 - Numbers become whole, from 0 to a limit per field: durations 1 hour in ms or 7 days in s, `code` 4999, counts 100000.
 - `type` is a client message type of this file, else `other`. `name` is letters ending in `Error` or `Exception`, else
   `other`. `at` is `file:line:column` with no path or query (`index-Bx12_a.js:1:4821`, at most 100 characters). `build` is
-  up to 20 letters, digits, `.`, `_` or `-`. So no error text, address, card name or ticket fits.
+  up to 20 letters, digits, `.`, `_` or `-`. So there is no room for error text, an address or a ticket.
 
 **In the log.** Each event is one JSON line on stdout, with `ev` and `msg` both its name, the `seat` that sent it (-1: a
 spectator) and its fields. The server adds its own:
 
 | `ev` | Fields | When |
 |---|---|---|
-| `tm.match` | `start`, `end`, `status` | at the start (`status:"playing"`, no `end`), and at the end with the result's `status` |
+| `tm.match` | `start`, `end`, `status` | at the start (`status:"playing"`, no `end`), and at the end with the result's `status`, or `failed` when it couldn't start |
 | `tm.ws_open` | `seat` | a socket took a seat, or a spectator's place |
 | `tm.ws_close` | `seat`, `open_s` | that socket closed. `seat` is the one it had last (`takeOver`) |
 | `tm.table` | `turn`, `cards`, `sockets`, `flushes`, `flush_p95_ms`, `flush_max_ms`, `state_max_b`, `heap_mb`, `edt_lag_max_ms`, `dropped` | every minute of a match, about that minute |

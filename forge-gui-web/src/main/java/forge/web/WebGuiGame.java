@@ -196,6 +196,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
 
     private final Assists assists = Assists.standard();
     private final BoardFacts facts;
+    private volatile Telemetry telemetry;
     // latches of the game threads waiting in awaitInput for the human. Usually one; paying mana can nest a second
     // (InputPayMana runs the mana ability on another game-pool thread, which may ask again). WebEdt owns the game
     // while every one of them is waiting.
@@ -233,6 +234,10 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     WebGuiGame(HostedMatch match, BoardFacts facts) {
         this.match = match;
         this.facts = facts;
+    }
+
+    void telemetry(Telemetry t) {
+        telemetry = t;
     }
 
     void watch(WebGuiGame s) {
@@ -861,6 +866,10 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         stateCount++;
         stateBytes += json.length();
         stateMaxBytes = Math.max(stateMaxBytes, json.length());
+        Telemetry t = telemetry;
+        if (t != null) {
+            Telemetry.safely(() -> t.state(json.length()));
+        }
         sendLocked(m);
         if (full && resendAfterFull) {
             // the client drops its open ask and reveal on a full state
@@ -879,6 +888,10 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         flushCount++;
         flushNanos += dt;
         flushTimes.add(dt);
+        Telemetry t = telemetry;
+        if (t != null) {
+            Telemetry.safely(() -> t.flush(dt, getGameView().getTurn(), knownCards.size()));
+        }
     }
 
     // ---------------------------------------------------------------- decision points

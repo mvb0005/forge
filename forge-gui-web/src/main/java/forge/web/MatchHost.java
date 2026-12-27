@@ -93,6 +93,7 @@ public final class MatchHost {
 
     private final Path repoRoot;
     private final ResultsSender results;
+    private final Telemetry telemetry;
     private final Object lock = new Object();
     // guarded by lock
     private State state = State.IDLE;
@@ -123,8 +124,13 @@ public final class MatchHost {
     private Instant finishedAt;
 
     public MatchHost(Path repoRoot, ResultsSender results) {
+        this(repoRoot, results, new Telemetry());
+    }
+
+    MatchHost(Path repoRoot, ResultsSender results, Telemetry telemetry) {
         this.repoRoot = repoRoot;
         this.results = results;
+        this.telemetry = telemetry;
         Decks.warmUp();
         ScheduledExecutorService watch = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "Match watch");
@@ -282,6 +288,13 @@ public final class MatchHost {
         return caps;
     }
 
+    /** What a socket is told: {@link #caps}, and what only a live server does (a replay's header has the rest). */
+    private static JsonArray liveCaps() {
+        JsonArray caps = caps();
+        caps.add("telemetry");
+        return caps;
+    }
+
     /** A seat's socket, or a spectator's. {@code table} is the match id from the page's path (/play/table/&lt;id&gt;/), or null at the bare path. */
     void onConnect(ClientChannel ch, String ticket, String table) {
         Seat seat;
@@ -309,6 +322,7 @@ public final class MatchHost {
             st = state;
             back = returnUrl;
         }
+        telemetry.opened(ch, seat != null ? seat.index : -1);
         JsonObject hello = new JsonObject();
         hello.addProperty("t", "hello");
         hello.addProperty("version", 2);
@@ -317,7 +331,7 @@ public final class MatchHost {
         if (back != null) {
             hello.addProperty("returnUrl", back);
         }
-        hello.add("caps", caps());
+        hello.add("caps", liveCaps());
         hello.addProperty("inMatch", st == State.PLAYING);
         ch.send(hello);
         WebGuiGame target = seat != null ? seat.session : watch;
@@ -339,6 +353,7 @@ public final class MatchHost {
     }
 
     void onDisconnect(ClientChannel ch) {
+        telemetry.closed(ch);
         Seat seat = seatOf(ch);
         if (seat == null) {
             WebGuiGame watch;
@@ -363,9 +378,12 @@ public final class MatchHost {
     }
 
     void onMessage(ClientChannel ch, JsonObject msg) {
+        String t = msg.has("t") && msg.get("t").isJsonPrimitive() ? msg.get("t").getAsString() : "";
+        if (telemetry.received(ch, t, msg)) {
+            return;
+        }
         Seat seat = seatOf(ch);
         WebGuiGame s = seat == null ? null : seat.session;
-        String t = msg.has("t") && msg.get("t").isJsonPrimitive() ? msg.get("t").getAsString() : "";
         if (s == null && t.equals("takeOver")) {
             int pid = msg.has("playerId") && msg.get("playerId").isJsonPrimitive() ? msg.get("playerId").getAsInt() : -1;
             WebEdt.invokeLater(() -> takeOver(ch, pid));
@@ -446,6 +464,7 @@ public final class MatchHost {
             seat.human = true;
             seat.ticket = HexFormat.of().formatHex(Seat.bytes(16));
             session = new WebGuiGame(match, watch.facts());
+            session.telemetry(telemetry);
             session.faces(faces);
             session.watch(watch);
             if (table != null) {
@@ -454,6 +473,7 @@ public final class MatchHost {
             seat.session = session;
             seat.channel = ch;
         }
+        telemetry.moved(ch, seat.index);
         watch.onDisconnect(ch);
         LobbyPlayerHuman lp = new LobbyPlayerHuman(
                 seat.name,
@@ -476,7 +496,7 @@ public final class MatchHost {
         if (back != null) {
             hello.addProperty("returnUrl", back);
         }
-        hello.add("caps", caps());
+        hello.add("caps", liveCaps());
         hello.addProperty("inMatch", true);
         ch.send(hello);
         session.onConnect(ch);
@@ -637,6 +657,7 @@ public final class MatchHost {
             Seat seat = newSeats.get(i);
             if (seat.human) {
                 seat.session = new WebGuiGame(match);
+                seat.session.telemetry(telemetry);
                 seat.session.faces(faces);
                 guis.put(players.get(i), seat.session.gui());
                 if (firstSession == null) {
@@ -645,6 +666,7 @@ public final class MatchHost {
             }
         }
         WebGuiGame watchSession = new WebGuiGame(match, firstSession.facts());
+        watchSession.telemetry(telemetry);
         watchSession.faces(faces);
         firstSession.watch(watchSession);
         String watchTok = HexFormat.of().formatHex(Seat.bytes(16));
@@ -691,6 +713,7 @@ public final class MatchHost {
             header.addProperty("startedAt", startedAt.toString());
             header.add("seats", seatsOut);
             tableSession = new WebGuiGame(match, firstSession.facts());
+            tableSession.telemetry(telemetry);
             tableSession.faces(faces);
             tableSession.table(new Recorder(header), seatNames);
             for (Seat s : newSeats) {
@@ -731,9 +754,12 @@ public final class MatchHost {
         rules.setGamesPerMatch(1);
         rules.setFromSavedBoard(savedBoard);
         CardStatLog.setAnnouncer(this::milestones);
+        Instant start = startedAt;
+        telemetry.started(start);
         try {
             match.startMatch(rules, variants, players, guis, null);
         } catch (RuntimeException e) {
+            telemetry.ended(start, Instant.now(), "failed");
             CardStatLog.setAnnouncer(null);
             synchronized (lock) {
                 state = State.IDLE;
@@ -972,6 +998,8 @@ public final class MatchHost {
         String url;
         String replays;
         JsonObject r;
+        Instant start;
+        Instant end;
         synchronized (lock) {
             if (state != State.PLAYING || !id.equals(matchId)) {
                 return;
@@ -997,9 +1025,12 @@ public final class MatchHost {
             state = State.FINISHED;
             currentMatch = null;
             finishedAt = Instant.now();
+            start = startedAt;
+            end = finishedAt;
             url = resultsUrl;
             replays = replayUrl;
         }
+        telemetry.ended(start, end, r.get("status").getAsString());
         if (recording != null) {
             JsonObject replayResult = r.deepCopy();
             replayResult.remove("events");
