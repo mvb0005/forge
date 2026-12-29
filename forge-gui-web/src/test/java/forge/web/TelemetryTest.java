@@ -7,6 +7,10 @@ import static org.testng.Assert.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -18,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.zip.GZIPInputStream;
 
 import org.testng.annotations.BeforeClass;
@@ -283,6 +288,65 @@ public class TelemetryTest {
                 800_000_000L, 400_040_000L, 60_000_000L, 2_100_000_000L, 5_000_000L));
         printed("{'ev':'tm.rewind','msg':'tm.rewind','turn':32,'points':209,'undone':10,'objects':1200000,'known':700000,"
                 + "'compose_ms':800.0,'restore_ms':400.0,'refresh_ms':60.0,'seed_ms':2100.0,'told_ms':5.0,'total_ms':3365.0}");
+    }
+
+    @Test
+    public void aPlayersThinkingIsNotLag() {
+        telemetry.started(Instant.EPOCH);
+        edt.remove().run();
+        telemetry.tick();
+        now += TimeUnit.MILLISECONDS.toNanos(40); // the click that opens the question was slow
+        telemetry.asking(true);
+        for (int i = 0; i < 50; i++) {
+            seconds(1);
+            telemetry.tick();
+        }
+        telemetry.asking(false);
+        now += TimeUnit.MILLISECONDS.toNanos(15); // and so was what it did with the answer
+        edt.remove().run();
+        seconds(10);
+        telemetry.tick();
+        assertEquals(json(lines.get(lines.size() - 1)).get("edt_lag_max_ms").getAsDouble(), 40.0);
+    }
+
+    /** Real sockets: the browser's code, the server's own, and none when the connection just breaks. */
+    @Test
+    public void aClosedSocketSaysItsCode() throws Exception {
+        MatchHost host = new MatchHost(REPO, new ResultsSender(null), telemetry);
+        JsonObject spec = json("{'version':1}");
+        spec.addProperty("stateText", String.join("\n", "turn=3", "activeplayer=p0", "activephase=MAIN1", "p0life=20", "p0hand=",
+                "p0library=Mountain;Mountain", "p0battlefield=Mountain", "p1life=20", "p1hand=", "p1library=Island;Island", "p1battlefield=Island"));
+        JsonObject started = host.start(spec);
+        String ticket = started.getAsJsonArray("seats").get(0).getAsJsonObject().get("ticket").getAsString();
+        int port;
+        try (ServerSocket free = new ServerSocket(0)) {
+            port = free.getLocalPort();
+        }
+        WebServer server = new WebServer(port, null, host, null);
+        server.start();
+        try {
+            URI ws = URI.create("ws://127.0.0.1:" + port + "/ws?ticket=" + ticket);
+            HttpClient http = HttpClient.newHttpClient();
+            Supplier<WebSocket> connect = () -> http.newWebSocketBuilder().buildAsync(ws, new WebSocket.Listener() { }).join();
+            connect.get().sendClose(4321, "bye").join();
+            closedWith(4321);
+            connect.get().abort();
+            closedWith(null);
+            WebSocket first = connect.get();
+            until("the socket never opened", () -> lines.stream().anyMatch(l -> l.contains("tm.ws_open")));
+            connect.get(); // the seat's new window: the server closes the first one
+            closedWith(4001);
+            first.abort();
+        } finally {
+            host.end(started.get("matchId").getAsString());
+        }
+    }
+
+    private void closedWith(Integer code) throws Exception {
+        until("the socket never closed", () -> lines.stream().anyMatch(l -> l.contains("tm.ws_close")));
+        JsonObject o = json(lines.stream().filter(l -> l.contains("tm.ws_close")).findFirst().orElseThrow());
+        assertEquals(o.has("code") ? (Integer) o.get("code").getAsInt() : null, code);
+        lines.clear();
     }
 
     @Test

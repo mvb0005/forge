@@ -20,7 +20,7 @@ export function send(m: ClientMessage): boolean {
     return true
   }
   if (socket?.readyState === WebSocket.OPEN) {
-    clicked(m.t)
+    clicked(m)
     sentAt = Date.now()
     socket.send(JSON.stringify(m))
     return true

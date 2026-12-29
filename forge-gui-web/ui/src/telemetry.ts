@@ -30,8 +30,9 @@ const FIELDS: { [K in Kind]: Exclude<keyof Extract<TelemetryEvent, { ev: K }>, '
 type Move = 'decision' | 'pick'
 /**
  * The player's moves that the game answers, and what counts as the answer. A decision is answered by the next state or
- * question: an ask, or a prompt with a button to press (one optional trigger after another sends no state). "Waiting
- * for …" has none, so it isn't an answer. A pick (a target, a card to cast) often changes only the prompt or what is
+ * question: an ask, a new prompt (choosing targets starts with both buttons off), or a button to press (one optional
+ * trigger after another sends no state). "Waiting for …" asks nothing, so it isn't an answer. An ask answered with
+ * nothing (cancelled) isn't timed: the engine often has nothing to say to that. A pick (a target, a card to cast) often changes only the prompt or what is
  * selected, so those count too. The engine refuses a pick without a word (a card you can't play now), so one with no
  * answer before the next click is neither slow nor "no reply": it isn't timed. Other messages have answers of their own.
  */
@@ -234,6 +235,9 @@ const watchLongTasks = safe(() => {
   longMs = 0
 })
 
+/** The engine asks something, rather than saying whom it waits for or that it is passing for you. */
+const asks = (message: string) => message !== '' && !/^(Waiting for|Yielding until) /.test(message)
+
 const isDecision = (c: { move: Move }) => c.move === 'decision'
 
 function expireClicks() {
@@ -243,9 +247,10 @@ function expireClicks() {
 }
 
 /** A message the player's action is about to send. */
-export const clicked = safe((type: ClientMessage['t']) => {
+export const clicked = safe((m: ClientMessage) => {
+  const type = m.t
   const move = TIMED[type]
-  if (!live || !move) return
+  if (!live || !move || (m.t === 'answer' && m.value == null)) return
   clicks = clicks.filter(isDecision)
   clicks.push({ type, at: now(), move })
   clickCount++
@@ -255,7 +260,7 @@ export const clicked = safe((type: ClientMessage['t']) => {
 export const applied = safe((m: ServerMessage, turn: number | undefined) => {
   if (m.t === 'state') firstState()
   if (!clicks.length) return
-  const all = m.t === 'state' || m.t === 'ask' || (m.t === 'buttons' && (m.ok.enabled || m.cancel.enabled))
+  const all = m.t === 'state' || m.t === 'ask' || (m.t === 'prompt' && asks(m.message)) || (m.t === 'buttons' && (m.ok.enabled || m.cancel.enabled))
   if (!all && !PICK_REPLIES.has(m.t)) return
   expireClicks()
   const waiting: typeof clicks = []

@@ -1401,7 +1401,11 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                 concedeIfPending();
             }
             dropAskIfOver(); // it may have ended since the check above; not checked under io, which an ending game may want
+            Telemetry t = WebEdt.isEdt() ? telemetry : null;
             try {
+                if (t != null) {
+                    t.asking(true);
+                }
                 return a.answer.get();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -1409,6 +1413,9 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
             } catch (Exception e) {
                 return null;
             } finally {
+                if (t != null) {
+                    t.asking(false);
+                }
                 synchronized (io) {
                     open = null;
                     askCards.clear();
@@ -2062,13 +2069,6 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         }
     }
 
-    void rewindCost(GameHistory.Cost c) {
-        Telemetry t = telemetry;
-        if (t != null) {
-            t.rewound(c);
-        }
-    }
-
     /** Game thread: a rewind starts or is over. */
     void rewinding(boolean on) {
         rewinding = on;
@@ -2096,6 +2096,13 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     /** The message was meant for the game as it was before a rewind, or came during one: it must not touch this one. */
     boolean tooLate(String type, int arrival) {
         return INPUT.contains(type) && (rewinding || arrival != rewinds);
+    }
+
+    void rewindCost(GameHistory.Cost c) {
+        Telemetry t = telemetry;
+        if (t != null) {
+            t.rewound(c);
+        }
     }
 
     @Override

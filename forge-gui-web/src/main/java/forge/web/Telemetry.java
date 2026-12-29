@@ -131,6 +131,7 @@ class Telemetry {
     private int cards;
     private boolean probing;
     private long probedAt;
+    private boolean asking; // WebEdt waits for a player's answer
     private long lagMax;
 
     Telemetry() {
@@ -210,6 +211,9 @@ class Telemetry {
                 }
                 o.addProperty("seat", s.seat);
                 o.addProperty("open_s", TimeUnit.NANOSECONDS.toSeconds(nanos.getAsLong() - s.opened));
+            }
+            if (ch.closeCode() > 0) {
+                o.addProperty("code", ch.closeCode());
             }
             out.accept(o.toString());
         });
@@ -382,9 +386,9 @@ class Telemetry {
                     return;
                 }
                 long now = nanos.getAsLong();
-                if (probing) {
+                if (probing && !asking) {
                     lagMax = Math.max(lagMax, now - probedAt); // still waiting: a stuck WebEdt shows up too
-                } else {
+                } else if (!probing) {
                     probe = true;
                     probing = true;
                     probedAt = now;
@@ -403,6 +407,16 @@ class Telemetry {
                 out.accept(line);
             }
         });
+    }
+
+    /** WebEdt starts or stops waiting for a player's answer to a question a click opened: their thinking isn't lag. */
+    synchronized void asking(boolean on) {
+        long now = nanos.getAsLong();
+        if (probing && on) {
+            lagMax = Math.max(lagMax, now - probedAt);
+        }
+        probedAt = now;
+        asking = on;
     }
 
     private synchronized void probed() {

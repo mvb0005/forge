@@ -333,11 +333,33 @@ describe('click-to-state', () => {
     last().open(['telemetry'])
     send({ t: 'ok' })
     wait(10)
-    last().get(prompt)
+    last().get({ ...prompt, message: 'Waiting for Ann...' })
     last().get(buttons(false, false))
     wait(290)
     last().get({ t: 'ask', id: 1, kind: 'confirm', title: '', message: '', options: [], defaultIndex: 0, cardId: null })
     expect(minute()).toEqual({ clicks: 1, no_reply: 0, click_p95_ms: 300 })
+  })
+
+  it('takes a new prompt as the answer, whether or not it has a button to press', async () => {
+    const { send } = await page()
+    last().open(['telemetry'])
+    send({ t: 'answer', id: 1, value: [0] }) // a mode; its target is next
+    wait(70)
+    last().get({ ...prompt, message: 'Select target creature' })
+    last().get(buttons(false, false))
+    wait(20_000) // looking for one
+    last().get(state)
+    expect(minute()).toEqual({ clicks: 1, no_reply: 0, click_p95_ms: 70 })
+    expect(events().filter((e) => e.ev === 'fe.slow')).toEqual([])
+  })
+
+  it('does not time a cancelled question, which may get no answer', async () => {
+    const { send } = await page()
+    last().open(['telemetry'])
+    send({ t: 'answer', id: 1, value: null })
+    wait(12_000)
+    last().get(state)
+    expect(minute()).toEqual({ clicks: 0, no_reply: 0, click_p95_ms: undefined })
   })
 
   it('counts what got no answer in 10 s, or before the connection dropped, and times neither', async () => {

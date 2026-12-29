@@ -50,6 +50,7 @@ public final class WebServer {
     private static final String IMG_PREFIX = "/img/card/";
     private static final AttributeKey<String> TICKET_ATTR = AttributeKey.valueOf("forgeTicket");
     private static final AttributeKey<String> TABLE_ATTR = AttributeKey.valueOf("forgeTable");
+    private static final AttributeKey<Integer> CLOSE_ATTR = AttributeKey.valueOf("forgeCloseCode");
     private static final Pattern TABLE_PATH = Pattern.compile("/([0-9a-f]{16})(/.*)?");
 
     private final int port;
@@ -84,6 +85,7 @@ public final class WebServer {
                         ch.pipeline().addLast(new HttpServerCodec());
                         ch.pipeline().addLast(new HttpObjectAggregator(1 << 20));
                         ch.pipeline().addLast(new MountPrefix());
+                        ch.pipeline().addLast(new CloseCode());
                         ch.pipeline().addLast(new WebSocketServerProtocolHandler("/ws", null, true, 1 << 20));
                         ch.pipeline().addLast(new WebSocketFrameAggregator(1 << 22));
                         ch.pipeline().addLast(new SocketHandler());
@@ -169,6 +171,17 @@ public final class WebServer {
         return null;
     }
 
+    /** Notes the browser's close code on its way to the protocol handler, which answers it and passes nothing on. */
+    private static final class CloseCode extends ChannelInboundHandlerAdapter {
+        @Override
+        public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
+            if (msg instanceof CloseWebSocketFrame close) {
+                ctx.channel().attr(CLOSE_ATTR).setIfAbsent(close.statusCode());
+            }
+            super.channelRead(ctx, msg);
+        }
+    }
+
     private static final class NettyClient implements ClientChannel {
         private final Channel ch;
 
@@ -186,8 +199,15 @@ public final class WebServer {
         @Override
         public void close(int code, String reason) {
             if (ch.isActive()) {
+                ch.attr(CLOSE_ATTR).setIfAbsent(code);
                 ch.writeAndFlush(new CloseWebSocketFrame(code, reason)).addListener(ChannelFutureListener.CLOSE);
             }
+        }
+
+        @Override
+        public int closeCode() {
+            Integer code = ch.attr(CLOSE_ATTR).get();
+            return code == null ? 0 : Math.max(0, code); // -1: a close frame with no code in it
         }
     }
 
