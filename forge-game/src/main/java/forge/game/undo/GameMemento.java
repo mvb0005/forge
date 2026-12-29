@@ -122,7 +122,7 @@ public final class GameMemento {
         final GameMemento all = compose(parts);
         final IdentityHashMap<Object, Snap> snapOf = new IdentityHashMap<>(all.targets.length * 2);
         for (int i = 0; i < all.targets.length; i++) { snapOf.put(all.targets[i], all.snaps[i]); }
-        final IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+        final IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>(all.targets.length);
         final ArrayDeque<Object> queue = new ArrayDeque<>();
         queue.add(root);
         seen.put(root, Boolean.TRUE);
@@ -161,9 +161,15 @@ public final class GameMemento {
     /**
      * One memento holding, for every object, its snapshot in the last of {@code parts} that has it: a full capture
      * followed by {@link Recorder#captureChanges} deltas composes into the state at the last delta.
+     * <p>
+     * The maps here are sized up front. A composed memento lists its objects in the order of the map it came from, and
+     * filling a smaller identity map in that order, letting it grow, puts long runs into it: every insert then walks
+     * them, and a million objects took 9 seconds instead of 0.2.
      */
     public static GameMemento compose(List<GameMemento> parts) {
-        final IdentityHashMap<Object, Snap> all = new IdentityHashMap<>();
+        int most = 0;
+        for (GameMemento m : parts) { most += m.targets.length; }
+        final IdentityHashMap<Object, Snap> all = new IdentityHashMap<>(most);
         for (GameMemento m : parts) {
             for (int i = 0; i < m.targets.length; i++) { all.put(m.targets[i], m.snaps[i]); }
         }
@@ -431,7 +437,7 @@ public final class GameMemento {
      * Keep one per game (UndoManager does). Game thread only.
      */
     public static final class Recorder {
-        private final IdentityHashMap<Object, Node> registry = new IdentityHashMap<>();
+        private IdentityHashMap<Object, Node> registry = new IdentityHashMap<>();
         private final ArrayDeque<Node> queue = new ArrayDeque<>();
         private final ArrayList<Node> order = new ArrayList<>();
         private Object[] sRefs = new Object[256];
@@ -472,6 +478,7 @@ public final class GameMemento {
          */
         public void seed(GameMemento m) {
             reset();
+            registry = new IdentityHashMap<>(m.targets.length); // sized up front: see compose
             for (int i = 0; i < m.targets.length; i++) {
                 final Node n = new Node(m.targets[i]);
                 n.snap = m.snaps[i];
