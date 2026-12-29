@@ -62,7 +62,7 @@ uses `GameHistory` instead:
   objects (turn 32, 170 points kept) took 8.0 s and one of 2.2 million (turn 41, 265 points) 25.4 s, almost all of it
   reseeding the recorder. Its identity map was filled in another map's order while it grew, which is quadratic. With
   the maps sized up front: 1.7 s and 2.7 s (3 GB heap). With the 1 GB heap, folding included, 11 rewinds of 1.0 to 1.8
-  million objects took 0.8 to 1.9 s each. Most of those objects are layer tables the game no longer reaches (the
+  million objects took 0.8 to 1.6 s each. Most of those objects are layer tables the game no longer reaches (the
   board itself was 0.3 to 0.5 million), so composing only what is reachable would be the next step.
 
 ## Web (`forge-gui-web`)
