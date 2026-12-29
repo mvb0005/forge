@@ -3072,6 +3072,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                     continue;
                 }
                 for (final StaticAbility stAb : ca.getStaticAbilities()) {
+                    // the mode first: it is a lookup, while a condition may count cards all over the game
+                    if (!stAb.checkMode(StaticAbilityMode.CantBlockBy) && !stAb.checkMode(StaticAbilityMode.MinMaxBlocker)) {
+                        continue;
+                    }
                     if (!stAb.checkConditions()) {
                         continue;
                     }
