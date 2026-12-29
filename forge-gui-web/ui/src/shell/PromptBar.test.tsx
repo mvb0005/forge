@@ -475,6 +475,9 @@ describe('a "you may" trigger', () => {
     expect(show(10, 'inspect')).toBe('Trigger: always yesAsk again')
     click('Ask again')
     expect(sent).toEqual([{ t: 'trigger', id: 3, answer: 'ask' }])
+    act(() => useBoardUi.setState({ replaying: true })) // a replay shows it, with nothing to press
+    expect(show(10, 'inspect')).toBe('Trigger: always yes')
+    act(() => useBoardUi.setState({ replaying: false }))
   })
 
   it('a new connection starts with none', () => {

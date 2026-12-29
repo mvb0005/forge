@@ -114,10 +114,11 @@ export function PassMenu() {
 
 /** An optional trigger answered for good, and the way back. */
 export function AlwaysLine({ a, name }: { a: AlwaysDto; name?: boolean }) {
+  const replaying = useBoardUi((s) => s.replaying)
   return (
     <span className="lk-text" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--lk-parchment-dim)' }}>
       <span title={a.text} style={{ flex: 1, minWidth: 0 }}>{name ? a.card : 'Trigger'}: <b style={{ color: 'var(--lk-parchment)' }}>always {a.yes ? 'yes' : 'no'}</b></span>
-      <button type="button" onClick={() => send({ t: 'trigger', id: a.id, answer: 'ask' })} title={`Be asked again: ${a.text}`} style={{ ...small, flex: 'none' }}>Ask again</button>
+      {!replaying && <button type="button" onClick={() => send({ t: 'trigger', id: a.id, answer: 'ask' })} title={`Be asked again: ${a.text}`} style={{ ...small, flex: 'none' }}>Ask again</button>}
     </span>
   )
 }
