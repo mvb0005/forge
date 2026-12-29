@@ -2055,6 +2055,13 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         }
     }
 
+    void rewindCost(GameHistory.Cost c) {
+        Telemetry t = telemetry;
+        if (t != null) {
+            t.rewound(c);
+        }
+    }
+
     @Override
     public void afterGameEnd() {
         super.afterGameEnd();

@@ -663,6 +663,7 @@ spectator) and its fields. The server adds its own:
 | `tm.ws_open` | `seat` | a socket took a seat, or a spectator's place |
 | `tm.ws_close` | `seat`, `open_s` | that socket closed. `seat` is the one it had last (`takeOver`) |
 | `tm.table` | `turn`, `cards`, `sockets`, `flushes`, `flush_p95_ms`, `flush_max_ms`, `state_max_b`, `heap_mb`, `edt_lag_max_ms`, `dropped` | every minute of a match, about that minute |
+| `tm.rewind` | `turn`, `points`, `undone`, `objects`, `known`, `compose_ms`, `restore_ms`, `refresh_ms`, `seed_ms`, `told_ms`, `total_ms` | after every undo: the history's points before it and how many were taken back, objects restored and objects the recorder knew before, and the time of each step on the game thread (docs/UNDO.md) |
 
 `cards` is the most cards in any one client's state. Flushes are every client's and the replay's, and `state_max_b` is
 the biggest state message. `edt_lag_max_ms` is the longest a no-op waited for WebEdt, which handles every click; while

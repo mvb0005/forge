@@ -22,6 +22,14 @@ public final class GameHistory {
     /** Where a point is: the turn and step, whose turn it is and who was about to act (player ids). */
     public record Point(int id, int turn, String phase, int activeId, int priorityId, int logSize) {}
 
+    /**
+     * What a rewind cost, step by step in nanoseconds: {@code points} kept before it, {@code undone} of them taken back,
+     * {@code objects} restored, {@code known} objects the recorder held before. {@code refresh} is cutting the log, the
+     * views and the events; {@code told} is the listener's own work.
+     */
+    public record Cost(Point to, int points, int undone, int objects, int known, long compose, long restore, long refresh,
+                       long seed, long told) {}
+
     private record Entry(Point point, GameMemento memento, long bytes) {}
 
     private final GameMemento.Recorder rec = new GameMemento.Recorder();
@@ -41,6 +49,7 @@ public final class GameHistory {
     private volatile int pending;
     private volatile Consumer<Point> onPoint = p -> { };
     private volatile Consumer<Point> onRewound = p -> { };
+    private volatile Consumer<Cost> onCost = c -> { };
     private volatile Predicate<Player> asks = p -> true;
 
     /**
@@ -54,6 +63,9 @@ public final class GameHistory {
         this.onRewound = onRewound;
         enabled = true;
     }
+
+    /** Game thread: called after every rewind, once {@code onRewound} has returned. */
+    public void onCost(Consumer<Cost> listener) { onCost = listener; }
 
     public boolean enabled() { return enabled; }
 
@@ -137,6 +149,8 @@ public final class GameHistory {
     public boolean rewind(Game game, int id) {
         final GameMemento state;
         final Point target;
+        final int points, undone, known = rec.registrySize();
+        final long t0 = System.nanoTime();
         synchronized (this) {
             int k = -1;
             for (int i = 0; i < entries.size(); i++) { if (entries.get(i).point().id() == id) { k = i; break; } }
@@ -145,17 +159,25 @@ public final class GameHistory {
             final List<GameMemento> parts = new ArrayList<>(k + 1);
             for (int i = 0; i <= k; i++) { parts.add(entries.get(i).memento()); }
             state = GameMemento.compose(parts);
+            points = entries.size();
+            undone = points - k - 1;
             while (entries.size() > k + 1) { bytes -= entries.remove(entries.size() - 1).bytes(); }
         }
+        final long composed = System.nanoTime();
         game.fireEvent(new GameEventSnapshotRestored(true));
         state.restore();
+        final long restored = System.nanoTime();
         game.getGameLog().truncateTo(target.logSize());
         UndoManager.refreshViews(game);
         game.fireEvent(new GameEventSnapshotRestored(false));
         if (!state.problems.isEmpty()) { System.err.println("History: rewind problems: " + state.problems); }
+        final long refreshed = System.nanoTime();
         rec.seed(state);
+        final long seeded = System.nanoTime();
         lastLog = game.getGameLog().size();
         onRewound.accept(target);
+        onCost.accept(new Cost(target, points, undone, state.objectCount(), known, composed - t0, restored - composed,
+                refreshed - restored, seeded - refreshed, System.nanoTime() - seeded));
         return true;
     }
 

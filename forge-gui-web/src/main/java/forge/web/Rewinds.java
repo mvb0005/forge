@@ -58,6 +58,7 @@ final class Rewinds {
         this.game = game;
         this.history = game.getUndoManager().history();
         history.enable(p -> !p.getController().isAI(), this::pointTaken, this::rewound);
+        history.onCost(this::cost);
     }
 
     synchronized void seat(Player p, WebGuiGame session) {
@@ -219,6 +220,16 @@ final class Rewinds {
             s.rewound(p);
         }
         tellAll(state());
+    }
+
+    private void cost(GameHistory.Cost c) {
+        WebGuiGame any;
+        synchronized (this) {
+            any = seats.values().stream().findFirst().orElse(null);
+        }
+        if (any != null) {
+            any.rewindCost(c);
+        }
     }
 
     private void clear() {

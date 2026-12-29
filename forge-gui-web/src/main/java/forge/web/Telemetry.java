@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import forge.game.undo.GameHistory;
 import forge.web.assist.Samples;
 
 import java.nio.charset.StandardCharsets;
@@ -346,6 +347,25 @@ class Telemetry {
         this.cards = flushes.count() == 0 ? cards : Math.max(this.cards, cards);
         this.turn = turn;
         flushes.add(tookNanos);
+    }
+
+    /** An undo is done: where its time went. */
+    void rewound(GameHistory.Cost c) {
+        safely(() -> {
+            JsonObject o = event("tm.rewind");
+            o.addProperty("turn", c.to().turn());
+            o.addProperty("points", c.points());
+            o.addProperty("undone", c.undone());
+            o.addProperty("objects", c.objects());
+            o.addProperty("known", c.known());
+            o.addProperty("compose_ms", ms(c.compose()));
+            o.addProperty("restore_ms", ms(c.restore()));
+            o.addProperty("refresh_ms", ms(c.refresh()));
+            o.addProperty("seed_ms", ms(c.seed()));
+            o.addProperty("told_ms", ms(c.told()));
+            o.addProperty("total_ms", ms(c.compose() + c.restore() + c.refresh() + c.seed() + c.told()));
+            out.accept(o.toString());
+        });
     }
 
     synchronized void state(int bytes) {
