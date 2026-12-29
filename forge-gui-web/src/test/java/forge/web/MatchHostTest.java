@@ -1087,4 +1087,34 @@ public class MatchHostTest {
         assertFalse(browser.contains("no_context_takeover"), browser);
         assertEquals(extensions(port, null), null, "a client that doesn't ask gets plain frames");
     }
+
+    /** The largest answers name every token of a huge board; a plain frame of 30,000 bytes is some 5,000 ids. */
+    @Test
+    public void aLongMessageStillGetsThrough() throws Exception {
+        start();
+        int port;
+        try (ServerSocket free = new ServerSocket(0)) {
+            port = free.getLocalPort();
+        }
+        new WebServer(port, null, host, null).start();
+        StringBuilder got = new StringBuilder();
+        java.net.http.WebSocket ws = java.net.http.HttpClient.newHttpClient().newWebSocketBuilder().buildAsync(
+                java.net.URI.create("ws://127.0.0.1:" + port + "/ws?ticket=" + ticket), new java.net.http.WebSocket.Listener() {
+                    @Override
+                    public java.util.concurrent.CompletionStage<?> onText(java.net.http.WebSocket w, CharSequence data, boolean last) {
+                        synchronized (got) {
+                            got.append(data);
+                        }
+                        w.request(1);
+                        return null;
+                    }
+                }).join();
+        ws.sendText("{\"t\":\"ping\",\"id\":77,\"pad\":\"" + "x".repeat(30_000) + "\"}", true).join();
+        until("no pong", () -> {
+            synchronized (got) {
+                return got.indexOf("{\"t\":\"pong\",\"id\":77") >= 0;
+            }
+        });
+        ws.abort();
+    }
 }
