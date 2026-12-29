@@ -52,12 +52,17 @@ final class Rewinds {
     private Player by;
     private final Set<Player> waiting = new LinkedHashSet<>();
     private boolean approved;
+    private boolean running;
+    private GameHistory.Point to; // the request's point: the history itself is locked while a rewind reads it
+    // Held while the request is worked out and sent, so the last thing a seat hears is where it is now. Taken before this.
+    private final Object telling = new Object();
     private final Map<Integer, Integer> statMarks = new java.util.HashMap<>(); // point id -> card stat events then
 
     private Rewinds(Game game) {
         this.game = game;
         this.history = game.getUndoManager().history();
         history.enable(p -> !p.getController().isAI(), this::pointTaken, this::rewound);
+        history.onRunning(this::running);
         history.onCost(this::cost);
     }
 
@@ -97,7 +102,8 @@ final class Rewinds {
 
     /** {@code who} asks to rewind to point {@code id}. */
     void ask(Player who, int id) {
-        if (history.points().stream().noneMatch(p -> p.id() == id)) {
+        GameHistory.Point point = history.points().stream().filter(p -> p.id() == id).findFirst().orElse(null);
+        if (point == null) {
             return;
         }
         synchronized (this) {
@@ -105,6 +111,7 @@ final class Rewinds {
                 return; // one is already on its way
             }
             reqId = id;
+            to = point;
             by = who;
             approved = false;
             waiting.clear();
@@ -153,7 +160,7 @@ final class Rewinds {
             clear();
             statMarks.clear();
         }
-        tellAll(state());
+        tellState();
     }
 
     /** A seat left the table or the game: it no longer has a say. */
@@ -178,7 +185,7 @@ final class Rewinds {
         if (go) {
             bounce();
         }
-        tellAll(state());
+        tellState();
     }
 
     /** A human answering priority goes back to the top of the loop, where the rewind happens. */
@@ -198,12 +205,33 @@ final class Rewinds {
         }
     }
 
+    /**
+     * Game thread, from the history: a rewind starts, or is over. In between no seat's input counts
+     * ({@link WebGuiGame#tooLate}).
+     */
+    private void running(boolean on) {
+        List<WebGuiGame> told;
+        synchronized (this) {
+            if (!on && !running) {
+                return; // rewound() has said so
+            }
+            running = on;
+            if (!on) {
+                clear();
+            }
+            told = new ArrayList<>(seats.values());
+        }
+        told.forEach(s -> s.rewinding(on));
+        tellState();
+    }
+
     /** Game thread, from the history: the game is back at {@code p} (null: that point was gone). */
     private void rewound(GameHistory.Point p) {
         List<WebGuiGame> told;
         Integer mark = null;
         synchronized (this) {
             clear();
+            running = false;
             told = new ArrayList<>(seats.values());
             if (p != null) {
                 mark = statMarks.get(p.id());
@@ -218,8 +246,9 @@ final class Rewinds {
         }
         for (WebGuiGame s : told) {
             s.rewound(p);
+            s.rewinding(false);
         }
-        tellAll(state());
+        tellState();
     }
 
     private void cost(GameHistory.Cost c) {
@@ -235,6 +264,7 @@ final class Rewinds {
     private void clear() {
         reqId = 0;
         by = null;
+        to = null;
         approved = false;
         waiting.clear();
     }
@@ -249,18 +279,17 @@ final class Rewinds {
         JsonObject r = new JsonObject();
         r.addProperty("id", reqId);
         r.addProperty("by", by.getId());
-        GameHistory.Point p = history.points().stream().filter(x -> x.id() == reqId).findFirst().orElse(null);
-        if (p != null) {
-            r.addProperty("turn", p.turn());
-            r.addProperty("phase", p.phase());
-            r.addProperty("active", p.activeId());
-            r.addProperty("priority", p.priorityId());
-        }
+        r.addProperty("turn", to.turn());
+        r.addProperty("phase", to.phase());
+        r.addProperty("active", to.activeId());
+        r.addProperty("priority", to.priorityId());
         JsonArray w = new JsonArray();
         waiting.forEach(x -> w.add(x.getId()));
         r.add("waiting", w);
         r.addProperty("approved", approved);
-        if (approved) {
+        if (running) {
+            r.addProperty("running", true);
+        } else if (approved) {
             // someone in a choice other than priority holds the game thread: the rewind waits for them
             for (Player x : game.getPlayers()) {
                 if (x.getController() instanceof PlayerControllerHuman h && h.getInputQueue().getInput() != null
@@ -281,6 +310,19 @@ final class Rewinds {
         n.addProperty("title", "Undo declined");
         n.addProperty("message", who.getName() + " declined the undo.");
         return n;
+    }
+
+    private void tellState() {
+        synchronized (telling) {
+            tellAll(state());
+        }
+    }
+
+    /** A browser that has just connected: where the open request is, a rewind that is running included. */
+    void tell(ClientChannel ch) {
+        synchronized (telling) {
+            ch.send(state());
+        }
     }
 
     private void tellAll(JsonObject m) {

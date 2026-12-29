@@ -494,9 +494,12 @@ and turn lines left out). The newest point has `after: []`: that is where the ga
 
 `{ t:"undo", request?:UndoRequest }`: the open request, to every seat; without `request` there is none (it was
 answered, withdrawn, or done). `UndoRequest = { id, by, turn, phase, active, priority, waiting:number[],
-approved:boolean, waitingOn?:number }`: `waiting` are the human seats yet to accept (bots always do, seats away from
+approved:boolean, waitingOn?:number, running?:true }`: `waiting` are the human seats yet to accept (bots always do, seats away from
 the table aren't asked); once `approved`, the game rewinds at its next priority, after `waitingOn` (a seat making a
-choice other than priority) finishes. A rewind sends a full `state` with `logReset`, and a "Rewound" `notice`.
+choice other than priority) finishes. `running`: the game is being rewound now, which can take seconds late in a long
+game. Until the next `undo` the server drops the seats' input (everything but `concede`, `holdPriority` and the undo
+messages other than `undoTo`), also what arrived then and only gets its turn afterwards; the UI sends none and shows
+"Rewinding…". A socket that connects meanwhile gets this `undo` too. A rewind sends a full `state` with `logReset`, and a "Rewound" `notice`.
 
 ### `autopass`
 `{ t:"autopass", yield:{ kind:"turn"|"nextTurn"|"endStep"|"stack", label:string, playerId?:number }|null, hold:boolean,

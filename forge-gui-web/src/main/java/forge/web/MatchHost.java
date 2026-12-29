@@ -409,9 +409,15 @@ public final class MatchHost {
         } else if (s == null) {
             System.err.println("Ignoring " + t + " outside a match");
         } else if (t.equals("answer")) {
-            s.onClientMessage(msg); // completes a blocked ask; never queued behind it on WebEdt
+            if (!s.tooLate(t, s.arrival())) {
+                s.onClientMessage(msg); // completes a blocked ask; never queued behind it on WebEdt
+            }
         } else {
+            int arrival = s.arrival(); // now: WebEdt may only get to it once a rewind is over
             WebEdt.invokeLater(() -> {
+                if (s.tooLate(t, arrival)) {
+                    return;
+                }
                 try {
                     s.onClientMessage(msg);
                 } catch (Exception e) {

@@ -50,6 +50,7 @@ public final class GameHistory {
     private volatile Consumer<Point> onPoint = p -> { };
     private volatile Consumer<Point> onRewound = p -> { };
     private volatile Consumer<Cost> onCost = c -> { };
+    private volatile Consumer<Boolean> onRunning = on -> { };
     private volatile Predicate<Player> asks = p -> true;
 
     /**
@@ -66,6 +67,9 @@ public final class GameHistory {
 
     /** Game thread: called after every rewind, once {@code onRewound} has returned. */
     public void onCost(Consumer<Cost> listener) { onCost = listener; }
+
+    /** Game thread: called with true as a requested rewind starts, and with false when it is over, however it went. */
+    public void onRunning(Consumer<Boolean> listener) { onRunning = listener; }
 
     public boolean enabled() { return enabled; }
 
@@ -109,7 +113,12 @@ public final class GameHistory {
         final int want = pending;
         if (want != 0) {
             pending = 0;
-            if (!rewind(game, want)) { onRewound.accept(null); }
+            onRunning.accept(true);
+            try {
+                if (!rewind(game, want)) { onRewound.accept(null); }
+            } finally {
+                onRunning.accept(false);
+            }
             return;
         }
         final Player acting = game.getPhaseHandler().getPriorityPlayer();

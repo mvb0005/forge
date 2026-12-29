@@ -39,14 +39,18 @@ import com.sun.net.httpserver.HttpServer;
 
 import forge.game.Game;
 import forge.game.card.Card;
+import forge.game.event.GameEventSnapshotRestored;
 import forge.game.event.GameEventTurnPhase;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.undo.GameHistory;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.HostedMatch;
+import forge.gamemodes.match.input.InputPassPriority;
 import forge.gui.GuiBase;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
+import forge.player.PlayerControllerHuman;
 import forge.util.ThreadUtil;
 
 /**
@@ -907,5 +911,118 @@ public class MatchHostTest {
             assertFalse(o.has("t") && o.get("t").isJsonPrimitive() && STAT_EVENTS.contains(o.get("t").getAsString()), o.toString());
             o.entrySet().forEach(e -> assertNoEvents(e.getValue()));
         }
+    }
+
+    // ------------------------------------------------------------------ while an undo runs
+
+    private GameHistory history() {
+        return host.match().getGame().getUndoManager().history();
+    }
+
+    private boolean atPriority() {
+        return ((PlayerControllerHuman) me().getController()).getInputQueue().getInput() instanceof InputPassPriority;
+    }
+
+    /** Plays the Island, takes it back, and stops the game thread in the middle of that rewind until {@code release}. */
+    private Browser heldInARewind() throws Exception {
+        Browser b = start(BOARD.replace("p0hand=Lightning Bolt", "p0hand=Lightning Bolt;Island"), new Browser(), null);
+        click(b, "Island");
+        until("no point after the land", () -> history().points().size() == 2 && atPriority());
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch go = release;
+        host.match().getGame().subscribeToEvents(new Object() {
+            @Subscribe
+            public void onRestore(GameEventSnapshotRestored e) throws InterruptedException {
+                if (e.start()) {
+                    inside.countDown();
+                    go.await(20, TimeUnit.SECONDS);
+                }
+            }
+        });
+        JsonObject undo = client("undoTo");
+        undo.addProperty("id", history().points().get(0).id());
+        host.onMessage(b, undo);
+        assertTrue(inside.await(20, TimeUnit.SECONDS), "the rewind never started");
+        return b;
+    }
+
+    private void rewoundAndUntouched(Browser b) throws InterruptedException {
+        until("no priority after the undo", () -> b.got("notice") && atPriority());
+        WebEdt.invokeAndWait(() -> { });
+        Game g = host.match().getGame();
+        assertEquals(g.getPhaseHandler().getPhase(), PhaseType.MAIN1);
+        assertEquals(g.getPhaseHandler().getTurn(), 3);
+        assertEquals(me().getCardsIn(ZoneType.Hand).size(), 2);
+        assertTrue(atPriority());
+        assertEquals(history().points().size(), 1);
+    }
+
+    @Test
+    public void okDuringARewindDoesNotReachTheRestoredGame() throws Exception {
+        Browser b = heldInARewind();
+        for (int i = 0; i < 5; i++) {
+            host.onMessage(b, client("ok"));
+        }
+        WebEdt.invokeAndWait(() -> { });
+        release.countDown();
+        rewoundAndUntouched(b);
+    }
+
+    @Test
+    public void aReconnectDuringARewindHearsItRunAndEnd() throws Exception {
+        Browser b = heldInARewind();
+        assertTrue(b.last("undo").getAsJsonObject("request").get("running").getAsBoolean());
+        Browser again = new Browser();
+        host.onConnect(again, ticket, null);
+        JsonObject request = again.last("undo").getAsJsonObject("request");
+        assertTrue(request.get("running").getAsBoolean());
+        assertEquals(request.get("turn").getAsInt(), 3);
+        host.onMessage(again, client("ok"));
+        release.countDown();
+        rewoundAndUntouched(again);
+        until("the undo never ended for the new window", () -> !again.last("undo").has("request"));
+        assertTrue(again.last("buttons").getAsJsonObject("ok").get("enabled").getAsBoolean());
+        host.onMessage(again, client("ok")); // and the table listens again
+        until("OK does nothing after the undo", () -> host.match().getGame().getPhaseHandler().getPhase() != PhaseType.MAIN1);
+    }
+
+    @Test
+    public void aRewindLetsGoOfAQuestionAboutTheGameBeforeIt() throws Exception {
+        Browser b = start(BOARD.replace("p0hand=Lightning Bolt", "p0hand=Lightning Bolt;Island"), new Browser(), null);
+        click(b, "Island");
+        until("no point after the land", () -> history().points().size() == 2 && atPriority());
+        PlayerControllerHuman h = (PlayerControllerHuman) me().getController();
+        InputPassPriority input = (InputPassPriority) h.getInputQueue().getInput();
+        CountDownLatch answered = new CountDownLatch(1);
+        WebEdt.invokeLater(() -> {
+            h.getGui().one("Which ability?", List.of("One", "Two"));
+            answered.countDown();
+        });
+        until("nothing was asked", () -> b.got("ask"));
+        // another seat's leaving can let an undo go ahead without WebEdt, which waits in the question
+        history().request(history().points().get(0).id());
+        input.restartPrompt();
+        assertTrue(answered.await(20, TimeUnit.SECONDS), "WebEdt still waits for an answer about the game before the undo");
+        rewoundAndUntouched(b);
+    }
+
+    @Test
+    public void okDuringARewindIsDroppedNotQueued() throws Exception {
+        Browser b = heldInARewind();
+        CountDownLatch busy = new CountDownLatch(1);
+        WebEdt.invokeLater(() -> {
+            try {
+                busy.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        for (int i = 0; i < 5; i++) {
+            host.onMessage(b, client("ok")); // they wait behind the busy thread until the game is back
+        }
+        release.countDown();
+        until("no priority after the undo", this::atPriority);
+        busy.countDown();
+        rewoundAndUntouched(b);
     }
 }

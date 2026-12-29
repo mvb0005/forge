@@ -218,6 +218,13 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     private long stateBytes;
     private long stateMaxBytes;
 
+    // An undo is rewinding the game, and how many have started.
+    private volatile boolean rewinding;
+    private volatile int rewinds;
+    /** What a player does to the game, as opposed to talking about undo, conceding or a setting. */
+    private static final Set<String> INPUT = Set.of("ok", "cancel", "selectCard", "selectPlayer", "useMana", "alphaStrike", "answer",
+            "reorderHand", "yield", "unyield", "passAhead", "unpassAhead", "moreTime", "undoTo");
+
     private static final class OpenAsk {
         final int id;
         final JsonObject msg;
@@ -358,7 +365,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         }
         Rewinds r = disposed ? null : rewinds();
         if (r != null) {
-            ch.send(r.state());
+            r.tell(ch);
         }
     }
 
@@ -1375,7 +1382,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
             decisionPoint();
             OpenAsk a;
             synchronized (io) {
-                if (disposed) {
+                if (disposed || rewinding) {
                     return null;
                 }
                 body.addProperty("id", ++askSeq);
@@ -2060,6 +2067,35 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         if (t != null) {
             t.rewound(c);
         }
+    }
+
+    /** Game thread: a rewind starts or is over. */
+    void rewinding(boolean on) {
+        rewinding = on;
+        if (!on) {
+            return;
+        }
+        rewinds++;
+        // The game thread is at priority, so an ask still open was a click's (which ability?), and WebEdt waits in it for
+        // an answer about a game that is gone.
+        OpenAsk a;
+        synchronized (io) {
+            a = open;
+        }
+        if (a != null) {
+            a.answer.complete(null);
+        }
+    }
+
+    /** Any thread: marks a message as it arrives, for {@link #tooLate}. */
+    int arrival() {
+        int n = rewinds;
+        return rewinding ? -1 : n;
+    }
+
+    /** The message was meant for the game as it was before a rewind, or came during one: it must not touch this one. */
+    boolean tooLate(String type, int arrival) {
+        return INPUT.contains(type) && (rewinding || arrival != rewinds);
     }
 
     @Override
