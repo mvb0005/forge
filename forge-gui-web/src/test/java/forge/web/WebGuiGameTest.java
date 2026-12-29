@@ -789,7 +789,7 @@ public class WebGuiGameTest {
         resolveAll(t, "yes");
         assertEquals(quests(quest) + quests(copy), 4);
         // another "you may": Fungal Behemoth's still asks
-        Card behemoth = behemoth(t, 1);
+        Card behemoth = behemoth(t, 2); // the last one would trigger suspend too
         int from = t.sent.size();
         removeTimeCounter(t, behemoth, bears.get(0));
         resolveAll(t, "ok");

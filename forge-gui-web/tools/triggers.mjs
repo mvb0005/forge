@@ -24,6 +24,9 @@ async function attack(say) {
     const g = ann.game();
     if (turn !== null && (g.turn !== turn || !g.phase.startsWith("COMBAT_"))) return true;
     if (turn !== null) got.creatures = Math.max(got.creatures, tapped());
+    for (const c of [ann, ben]) {
+      if (/discard/i.test(c.prompt) && c.selCards.length && !c.buttons?.ok.enabled) c.send({ t: "selectCard", cardId: c.selCards[0], shift: false, button: 1 });
+    }
     if (ben.buttons?.ok.enabled) ben.send({ t: "ok" });
     const b = ann.buttons;
     if (b?.cancel.label === "Alpha Strike") { turn = g.turn; ann.send({ t: "cancel" }); }
