@@ -1,5 +1,6 @@
 import type { PeekProvider, PeekSection } from '../../table/peek'
 import { countersOn } from '../../board/exile'
+import { AlwaysLine } from '../../shell/PassMenu'
 import { countLabel, countedLines } from '../counts'
 import { keywordsByTier } from '../keywords'
 import { statLine } from '../stats'
@@ -83,6 +84,14 @@ export const cardPeek: PeekProvider = {
             ))}
           </ul>
         ),
+      })
+    const always = ctx.state.always.filter((a) => a.cardIds.includes(c.id))
+    if (always.length) // the peek can't be clicked; pinned, it can
+      out.push({
+        key: 'always',
+        body: ctx.depth === 'inspect'
+          ? <div className="space-y-1">{always.map((a) => <AlwaysLine key={a.id} a={a} />)}</div>
+          : <div className="text-xs text-ink-dim">{always.map((a) => <p key={a.id}>Trigger: <b className="text-ink">always {a.yes ? 'yes' : 'no'}</b></p>)}</div>,
       })
     const onIt = countersOn(c).map(([k, n]) => `${n} × ${k} counter`)
     if (ctx.depth !== 'inspect' && c.zone === 'exile' && onIt.length) out.push({ key: 'counters', title: 'Now', body: <div className="text-xs text-ink-dim">{onIt.join(' · ')}</div> })

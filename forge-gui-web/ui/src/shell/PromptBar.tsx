@@ -82,6 +82,9 @@ export const plateButton = (primary: boolean): CSSProperties => ({
   boxShadow: 'none',
 })
 
+/** Beside another button in its slot. */
+const half = { flex: '1 1 0', width: 'auto', padding: '0 6px' } as const
+
 /** Nobody else is waiting: you are the only human at the table. */
 const alone = (s: ReturnType<typeof useForge.getState>) => {
   const humans = Object.values(s.players).filter((p) => !p.isAI)
@@ -93,7 +96,7 @@ export function PromptBar() {
   const buttons = useForge((s) => s.buttons)
   const notices = useForge((s) => s.notices)
   const prompt = useForge((s) => s.prompt?.message ?? '')
-  const change = `${prompt}|${buttons?.ok.label}|${buttons?.ok.enabled}|${buttons?.cancel.label}|${buttons?.cancel.enabled}`
+  const change = `${prompt}|${buttons?.ok.label}|${buttons?.ok.enabled}|${buttons?.cancel.label}|${buttons?.cancel.enabled}|${buttons?.trigger}`
   const [settling, setSettling] = useState(false)
   const first = useRef(true)
   useEffect(() => {
@@ -167,6 +170,16 @@ export function PromptBar() {
     return () => window.removeEventListener('keydown', h)
   }, [])
 
+  // A "you may" trigger: each answer has its "always" beside it, which the server remembers for this ability.
+  const trigger = buttons?.trigger
+  const always = (yes: boolean) => trigger != null && !spectating && (
+    <button type="button" onClick={() => settled() && send({ t: 'trigger', id: trigger, answer: yes ? 'yes' : 'no' })}
+      title={`${yes ? 'Yes' : 'No'} to this trigger now and every time for the rest of the game. Undo it under “Pass until…”.`}
+      style={{ ...plateButton(false), flex: '1 1 0', minHeight: yes ? 40 : 34, padding: '0 6px', fontSize: 13.5, letterSpacing: '0.02em', opacity: settling ? 0.6 : 1 }}>
+      {yes ? 'Always yes' : 'Always no'}
+    </button>
+  )
+
   const left = useRespondCountdown()
   const counting = left != null && !solo && !!ok?.enabled
 
@@ -199,20 +212,26 @@ export function PromptBar() {
       {settling && <span key={change} aria-hidden className="settle-bar" style={{ position: 'absolute', left: 0, right: 0, top: -6, height: 2, borderRadius: 1, background: 'var(--lk-gold)', transformOrigin: 'left', animation: `settle ${SETTLE_MS}ms linear forwards` }} />}
       <PassMenu />
       <PassAhead />
-      {showCancel ? (
-        <button type="button" disabled={!cancel.enabled} onClick={() => settled() && send({ t: 'cancel' })} style={{ ...plateButton(false), opacity: cancel.enabled ? (settling ? 0.6 : 1) : 0.4, cursor: cancel.enabled ? 'pointer' : 'default' }}>
-          {words.cancel}
-          {cancel.enabled && words.esc && <span style={{ fontWeight: 500, opacity: 0.55 }}>Esc</span>}
-        </button>
-      ) : <div style={{ minHeight: 34 }} />}
-      {showOk ? (
-        <button type="button" disabled={!ok.enabled} onClick={() => settled() && send({ t: 'ok' })} title={counting ? `The server passes for you in ${left} seconds. “In response” or “Pass until…” stops the timer.` : undefined} style={{ ...plateButton(true), opacity: ok.enabled ? (settling ? 0.6 : 1) : 0.4, cursor: ok.enabled ? 'pointer' : 'default' }}>
-          {words.ok}
-          {counting
-            ? <span data-countdown="" style={{ fontVariantNumeric: 'tabular-nums', color: left <= 3 ? '#a3261a' : '#6b4a12' }}>{left}s</span>
-            : ok.enabled && <span style={{ fontWeight: 500, opacity: 0.5 }}>Space</span>}
-        </button>
-      ) : <div style={{ minHeight: 40 }} />}
+      <div style={{ display: 'flex', gap: 6 }}>
+        {showCancel ? (
+          <button type="button" disabled={!cancel.enabled} onClick={() => settled() && send({ t: 'cancel' })} style={{ ...plateButton(false), ...(trigger != null && half), opacity: cancel.enabled ? (settling ? 0.6 : 1) : 0.4, cursor: cancel.enabled ? 'pointer' : 'default' }}>
+            {words.cancel}
+            {cancel.enabled && words.esc && <span style={{ fontWeight: 500, opacity: 0.55 }}>Esc</span>}
+          </button>
+        ) : <div style={{ minHeight: 34 }} />}
+        {always(false)}
+      </div>
+      <div style={{ display: 'flex', gap: 6 }}>
+        {showOk ? (
+          <button type="button" disabled={!ok.enabled} onClick={() => settled() && send({ t: 'ok' })} title={counting ? `The server passes for you in ${left} seconds. “In response” or “Pass until…” stops the timer.` : undefined} style={{ ...plateButton(true), ...(trigger != null && half), opacity: ok.enabled ? (settling ? 0.6 : 1) : 0.4, cursor: ok.enabled ? 'pointer' : 'default' }}>
+            {words.ok}
+            {counting
+              ? <span data-countdown="" style={{ fontVariantNumeric: 'tabular-nums', color: left <= 3 ? '#a3261a' : '#6b4a12' }}>{left}s</span>
+              : ok.enabled && <span style={{ fontWeight: 500, opacity: 0.5 }}>Space</span>}
+          </button>
+        ) : <div style={{ minHeight: 40 }} />}
+        {always(true)}
+      </div>
     </div>
   )
 }

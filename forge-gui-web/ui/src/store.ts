@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { CombatMemo } from './board/combatStory'
 import { isCombat } from './look/phase'
-import type { AssistMessage, Ask, UndoPoint, UndoRequest, BlockersAssist, CardDto, CardStatName, CombatAssist, CombatDto, EntityRef, GameDto, GameWire, LogEntry, ManaAssist, PlayerDto, ServerMessage, StackItemDto, YieldDto } from './protocol'
+import type { AlwaysDto, AssistMessage, Ask, UndoPoint, UndoRequest, BlockersAssist, CardDto, CardStatName, CombatAssist, CombatDto, EntityRef, GameDto, GameWire, LogEntry, ManaAssist, PlayerDto, ServerMessage, StackItemDto, YieldDto } from './protocol'
 
 // Shared client state. net.ts feeds server messages into apply(); components only read.
 export type ForgeState = {
@@ -20,7 +20,7 @@ export type ForgeState = {
   manaAssist: ManaAssist | null // what each player's untapped sources could add now
   caps: string[] // server capabilities from hello
   prompt: { playerId: number; message: string; cardId: number | null } | null
-  buttons: { ok: { label: string; enabled: boolean }; cancel: { label: string; enabled: boolean }; focusOk: boolean } | null
+  buttons: { ok: { label: string; enabled: boolean }; cancel: { label: string; enabled: boolean }; focusOk: boolean; trigger?: number } | null // trigger: the "you may" trigger they answer
   selectable: { cardIds: Set<number>; playerIds?: Set<number>; min: number; max: number }
   highlighted: Set<string> // entityKey()
   playable: Set<number>
@@ -39,6 +39,7 @@ export type ForgeState = {
   undoRequest: UndoRequest | null
   setUndoOpen: (open: boolean) => void
   autopass: { yield: YieldDto | null; hold: boolean; stopped: string | null; stackId: number | null } // pass until … (PassMenu)
+  always: AlwaysDto[] // the optional triggers answered for good, in the order you did
   speaking: Set<string> // Discord user ids talking in the Activity's voice channel now (discord.ts)
   pip: boolean // Discord Activity is minimized into Picture-in-Picture
   combatMemo: CombatMemo | null // this turn's combat: life when it began and who fought (combatStory's recap)
@@ -171,6 +172,7 @@ export const useForge = create<ForgeState>()((set) => ({
   undoRequest: null,
   setUndoOpen: (open) => set(open ? { undoOpen: true, undoPoints: null } : { undoOpen: false }),
   autopass: { yield: null, hold: false, stopped: null, stackId: null },
+  always: [],
   speaking: new Set(),
   pip: false,
   combatMemo: null,
@@ -187,7 +189,7 @@ export const useForge = create<ForgeState>()((set) => ({
         case 'hello':
           // The server says again what there is, and nothing about what ended while we were away: start from nothing.
           return { selectable: { cardIds: new Set(), playerIds: new Set(), min: 0, max: 0 }, highlighted: new Set(), playable: new Set(), reveal: null, combatAssist: null, blockersAssist: null, manaAssist: null,
-             inMatch: m.inMatch, caps: m.caps ?? [], who: m.who ?? null, returnUrl: m.returnUrl ?? null, ended: null, milestone: null, respondBy: null, threat: null, ahead: null, undoOpen: false, undoPoints: null, undoRequest: null, autopass: { yield: null, hold: false, stopped: null, stackId: null } }
+             inMatch: m.inMatch, caps: m.caps ?? [], who: m.who ?? null, returnUrl: m.returnUrl ?? null, ended: null, milestone: null, respondBy: null, threat: null, ahead: null, undoOpen: false, undoPoints: null, undoRequest: null, autopass: { yield: null, hold: false, stopped: null, stackId: null }, always: [] }
         case 'ended':
           return { inMatch: false, ended: { summary: m.summary ?? null } }
         case 'state': {
@@ -217,7 +219,7 @@ export const useForge = create<ForgeState>()((set) => ({
         case 'prompt':
           return { prompt: { playerId: m.playerId, message: m.message, cardId: m.cardId } }
         case 'buttons':
-          return { buttons: { ok: m.ok, cancel: m.cancel, focusOk: m.focusOk } }
+          return { buttons: { ok: m.ok, cancel: m.cancel, focusOk: m.focusOk, trigger: m.trigger } }
         case 'selectables':
           return { selectable: { cardIds: new Set(m.cardIds), playerIds: new Set(m.playerIds ?? []), min: m.min, max: m.max } }
         case 'highlight': {
@@ -264,6 +266,8 @@ export const useForge = create<ForgeState>()((set) => ({
           return { undoRequest: m.request ?? null }
         case 'autopass':
           return { autopass: { yield: m.yield, hold: m.hold, stopped: m.stopped ?? null, stackId: m.stackId ?? null } }
+        case 'triggers':
+          return { always: m.always }
         case 'error':
           return { notices: [...s.notices, { id: ++noticeSeq, level: 'error', title: 'Error', message: m.message }] }
         default:

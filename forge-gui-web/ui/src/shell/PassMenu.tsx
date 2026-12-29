@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ClientMessage, PlayerDto } from '../protocol'
+import type { AlwaysDto, ClientMessage, PlayerDto } from '../protocol'
 import { send } from '../net'
 import { useBoardUi } from '../board/uiStore'
 import { useForge, NO_IDS } from '../store'
@@ -112,11 +112,22 @@ export function PassMenu() {
   )
 }
 
+/** An optional trigger answered for good, and the way back. */
+export function AlwaysLine({ a, name }: { a: AlwaysDto; name?: boolean }) {
+  return (
+    <span className="lk-text" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--lk-parchment-dim)' }}>
+      <span title={a.text} style={{ flex: 1, minWidth: 0 }}>{name ? a.card : 'Trigger'}: <b style={{ color: 'var(--lk-parchment)' }}>always {a.yes ? 'yes' : 'no'}</b></span>
+      <button type="button" onClick={() => send({ t: 'trigger', id: a.id, answer: 'ask' })} title={`Be asked again: ${a.text}`} style={{ ...small, flex: 'none' }}>Ask again</button>
+    </span>
+  )
+}
+
 function PassList({ onChoose, hold }: { onChoose: (m: ClientMessage) => void; hold: boolean }) {
   const players = useForge((s) => s.players)
   const mine = useForge((s) => s.game?.localPlayerIds ?? NO_IDS)
   const order = useForge((s) => s.game?.turnOrder)
   const stackSize = useForge((s) => s.stack.length)
+  const always = useForge((s) => s.always)
   const choices = passChoices(players, mine, order, stackSize)
   const item = { display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px', minHeight: 34, background: 'transparent', border: 0, color: 'var(--lk-parchment)', cursor: 'pointer', fontSize: 13.5 } as const
   return (
@@ -130,6 +141,11 @@ function PassList({ onChoose, hold }: { onChoose: (m: ClientMessage) => void; ho
         <input type="checkbox" checked={hold} onChange={(e) => onChoose({ t: 'holdPriority', on: e.target.checked })} />
         Hold priority after my spells
       </label>
+      {always.length > 0 && (
+        <div className="bf-scroll" style={{ maxHeight: 132, overflowY: 'auto', padding: '2px 12px 6px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {always.map((a) => <AlwaysLine key={a.id} a={a} name />)}
+        </div>
+      )}
     </div>
   )
 }

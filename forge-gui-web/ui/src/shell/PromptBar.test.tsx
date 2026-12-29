@@ -8,6 +8,7 @@ import type { Ask, ClientMessage, GameDto } from '../protocol'
 import { useBoardUi } from '../board/uiStore'
 import { MoreTime } from '../board/Callouts'
 import { useForge } from '../store'
+import { cardPeek } from '../popover/providers/card'
 import { PromptBar, PromptHeadline } from './PromptBar'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -414,5 +415,71 @@ describe('pass ahead', () => {
   it('points at what cancelled it', () => {
     act(() => useForge.getState().apply({ t: 'notice', level: 'info', title: 'Pass cancelled', message: 'Ann cast Shock', stackId: 12 }))
     expect(useBoardUi.getState().hoverStackId).toBe(12)
+  })
+})
+
+describe('a "you may" trigger', () => {
+  const confirm = (trigger?: number) => act(() => useForge.getState().apply({ t: 'buttons', playerId: 1, ok: { label: 'Yes', enabled: true }, cancel: { label: 'No', enabled: true }, focusOk: true, trigger }))
+  const quest = { id: 3, card: 'Quest for Renewal', text: 'Whenever a creature you control becomes tapped, you may put a quest counter on Quest for Renewal.', yes: true, cardIds: [10] }
+  const triggers = (...always: (typeof quest)[]) => act(() => useForge.getState().apply({ t: 'triggers', always }))
+
+  it('has "always" beside each answer, and only while the trigger is asked', () => {
+    confirm()
+    expect(labels().slice(1, 3)).toEqual(['NoEsc', 'YesSpace'])
+    confirm(3)
+    expect(labels().slice(1, 5)).toEqual(['NoEsc', 'Always no', 'YesSpace', 'Always yes'])
+    buttons('OK', 'End Turn')
+    expect(labels().some((l) => l?.startsWith('Always'))).toBe(false)
+  })
+
+  it('sends the answer for that trigger; Space and Esc still answer once', () => {
+    confirm(3)
+    click('Always yes')
+    expect(sent).toEqual([]) // too soon: meant for the buttons before
+    settle()
+    click('Always yes')
+    click('Always no')
+    press(' ')
+    press('Escape')
+    expect(sent).toEqual([{ t: 'trigger', id: 3, answer: 'yes' }, { t: 'trigger', id: 3, answer: 'no' }, { t: 'ok' }, { t: 'cancel' }])
+  })
+
+  it('a spectator has none', () => {
+    act(() => useForge.setState({ game: { ...useForge.getState().game!, localPlayerIds: [] } }))
+    confirm(3)
+    expect(labels().some((l) => l?.startsWith('Always'))).toBe(false)
+  })
+
+  it('the pass menu lists what is remembered, with the way back', () => {
+    click('Pass until')
+    expect(host.textContent).not.toContain('Ask again')
+    triggers(quest, { ...quest, id: 4, card: 'Soul Warden', yes: false })
+    expect(host.textContent).toContain('Quest for Renewal: always yes')
+    expect(host.textContent).toContain('Soul Warden: always no')
+    click('Ask again')
+    expect(sent).toEqual([{ t: 'trigger', id: 3, answer: 'ask' }])
+    triggers()
+    expect(host.textContent).not.toContain('Ask again')
+  })
+
+  it('the card says so in its peek, and can undo it once pinned', () => {
+    triggers(quest)
+    const state = { ...useForge.getState(), cards: { 10: { id: 10, name: 'Quest for Renewal', zone: 'battlefield', keywords: [], counters: {}, text: '' }, 11: { id: 11, name: 'Bear', zone: 'battlefield', keywords: [], counters: {}, text: '' } } as never }
+    const show = (id: number, depth: 'peek' | 'inspect') => {
+      const s = cardPeek.sections({ kind: 'card', id }, { phase: null, mode: 'main', state, depth }).find((x) => x.key === 'always')
+      act(() => root.render(<>{s?.body}</>))
+      return host.textContent
+    }
+    expect(show(11, 'inspect')).toBe('')
+    expect(show(10, 'peek')).toBe('Trigger: always yes')
+    expect(show(10, 'inspect')).toBe('Trigger: always yesAsk again')
+    click('Ask again')
+    expect(sent).toEqual([{ t: 'trigger', id: 3, answer: 'ask' }])
+  })
+
+  it('a new connection starts with none', () => {
+    triggers(quest)
+    act(() => useForge.getState().apply({ t: 'hello', version: 2, inMatch: true, caps: ['triggers'] }))
+    expect(useForge.getState().always).toEqual([])
   })
 })
