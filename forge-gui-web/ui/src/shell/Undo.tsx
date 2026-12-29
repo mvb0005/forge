@@ -145,7 +145,9 @@ function UndoRequestView() {
     return <UndoAsk id={req.id} who={nameOf(players, local, req.by)} label={label} />
   }
   const others = req.waiting.map((id) => nameOf(players, local, id)).join(', ')
-  const status = req.approved
+  const status = req.running
+    ? `Rewinding to ${label}…`
+    : req.approved
     ? req.waitingOn != null ? `Undo to ${label}: once ${nameOf(players, local, req.waitingOn)} finishes their choice` : `Undoing to ${label}…`
     : `Undo to ${label}: waiting for ${others}`
   return (

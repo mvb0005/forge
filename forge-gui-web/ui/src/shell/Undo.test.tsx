@@ -2,10 +2,11 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
-import { setSendTap } from '../net'
+import { send, setSendTap } from '../net'
 import type { Ask, ClientMessage, GameDto, UndoRequest } from '../protocol'
 import { useForge } from '../store'
 import { AskHost } from './Overlays'
+import { PromptBar, PromptHeadline } from './PromptBar'
 import { undoHasKeys, UndoHost } from './Undo'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -65,5 +66,53 @@ describe('an undo request to answer', () => {
     mount(null, request([3]))
     expect(undoHasKeys(useForge.getState())).toBe(false)
     expect(dialogs()).toEqual([])
+  })
+})
+
+describe('while the game is rewound', () => {
+  const running: UndoRequest = { ...request([]), approved: true, running: true }
+  const buttons = { t: 'buttons', playerId: 1, ok: { label: 'OK', enabled: true }, cancel: { label: 'End Turn', enabled: true }, focusOk: true } as const
+  const apply = useForge.getState().apply
+  const plate = () => [...document.querySelectorAll<HTMLButtonElement>('button')].filter((b) => /OK|Pass|End/.test(b.textContent ?? ''))
+
+  function rewinding() {
+    mount(discard, null)
+    act(() => root!.render(<><PromptHeadline /><PromptBar /><AskHost /><UndoHost /></>))
+    act(() => { apply(buttons); apply({ t: 'undo', request: running }) })
+  }
+
+  it('says so, takes back what was asked, and presses nothing', () => {
+    rewinding()
+    expect(document.body.textContent).toContain('Rewinding…')
+    expect(document.querySelector('[data-undo-request]')?.textContent).toContain('Rewinding to')
+    expect(dialogs()).toEqual([])
+    expect(plate().length).toBeGreaterThan(0)
+    expect(plate().every((b) => b.disabled)).toBe(true)
+    press(' ')
+    press('Escape')
+    press('F2')
+    expect(sent).toEqual([])
+  })
+
+  it('drops moves instead of keeping them, and lets a concession through', () => {
+    rewinding()
+    expect(send({ t: 'selectCard', cardId: 5, shift: false, button: 1 })).toBe(false)
+    expect(send({ t: 'answer', id: 3, value: true })).toBe(false)
+    expect(send({ t: 'concede' })).toBe(true)
+    act(() => { apply({ t: 'undo' }); apply(buttons) })
+    expect(sent).toEqual([{ t: 'concede' }])
+    expect(plate().every((b) => !b.disabled)).toBe(true)
+    expect(send({ t: 'ok' })).toBe(true)
+  })
+
+  it('listens again after a reconnect that missed the end', () => {
+    rewinding()
+    act(() => apply({ t: 'hello', version: 2, caps: [], inMatch: true, seat: 0 } as never))
+    expect(send({ t: 'ok' })).toBe(true)
+  })
+
+  it('does not stop anyone while it only waits for a choice', () => {
+    mount(null, { ...request([]), approved: true, waitingOn: 1 })
+    expect(send({ t: 'ok' })).toBe(true)
   })
 })

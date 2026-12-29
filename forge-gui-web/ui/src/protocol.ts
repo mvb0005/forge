@@ -192,7 +192,7 @@ export type YieldKind = 'turn' | 'nextTurn' | 'endStep' | 'stack'
 export type UndoPoint = { id: number; turn: number; phase: PhaseName | ''; active: number; priority: number; after: LogEntry[] }
 // waiting: the human seats yet to accept; approved: everyone did, it happens at the next priority (waitingOn: a seat
 // making another choice first)
-export type UndoRequest = { id: number; by: number; turn?: number; phase?: PhaseName | ''; active?: number; priority?: number; waiting: number[]; approved: boolean; waitingOn?: number }
+export type UndoRequest = { id: number; by: number; turn?: number; phase?: PhaseName | ''; active?: number; priority?: number; waiting: number[]; approved: boolean; waitingOn?: number; running?: true }
 
 // `id` is the one `buttons.trigger` gives while it's being asked; `card` and `text` are the trigger's.
 export type AlwaysDto = { id: number; card: string; text: string; yes: boolean; cardIds: number[] }
