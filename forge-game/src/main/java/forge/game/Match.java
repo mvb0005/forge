@@ -212,19 +212,22 @@ public class Match {
     private static void preparePlayerZone(Player player, final ZoneType zoneType, CardPool section, boolean canRandomFoil) {
         PlayerZone library = player.getZone(zoneType);
         List<Card> newLibrary = new ArrayList<>();
-        for (final Entry<PaperCard, Integer> stackOfCards : section) {
-            final PaperCard cp = stackOfCards.getKey();
-            for (int i = 0; i < stackOfCards.getValue(); i++) {
-                final Card card = Card.fromPaperCard(cp, player);
+        final List<PaperCard> toMake = section.toFlatList();
+        if (zoneType == ZoneType.Library) {
+            // Ids are given out in this order, and clients see the ids of hidden cards: a pool's own order is the same
+            // in every game, so it would tell anyone who knows the list what they are.
+            Collections.shuffle(toMake, MyRandom.getRandom());
+        }
+        for (final PaperCard cp : toMake) {
+            final Card card = Card.fromPaperCard(cp, player);
 
-                // Assign card-specific foiling or random foiling on approximately 1:20 cards if enabled
-                if (cp.isFoil() || (canRandomFoil && MyRandom.percentTrue(5))) {
-                    card.setRandomFoil();
-                }
-                card.setCollectible(true);
-
-                newLibrary.add(card);
+            // Assign card-specific foiling or random foiling on approximately 1:20 cards if enabled
+            if (cp.isFoil() || (canRandomFoil && MyRandom.percentTrue(5))) {
+                card.setRandomFoil();
             }
+            card.setCollectible(true);
+
+            newLibrary.add(card);
         }
         library.setCards(newLibrary);
     }

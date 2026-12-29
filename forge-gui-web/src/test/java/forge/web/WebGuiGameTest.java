@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -564,6 +565,42 @@ public class WebGuiGameTest {
         }
         assertTrue(saysUnblockable(t, warrior, t.sent.size()));
         assertFalse(t.sent.subList(from, t.sent.size()).stream().anyMatch(m -> m.get("t").getAsString().equals("assist")));
+    }
+
+    // ------------------------------------------------------------------ the ids of a deck's cards
+
+    /** Card names by id, as a new game hands the ids out for this deck. */
+    private static Map<Integer, String> idsOf(Deck deck) throws ReflectiveOperationException {
+        List<RegisteredPlayer> regs = List.of(new RegisteredPlayer(deck).setPlayer(new LobbyPlayerAi("Ann", null)),
+                new RegisteredPlayer(new Deck()).setPlayer(new LobbyPlayerAi("Ben", null)));
+        GameRules rules = new GameRules(GameType.Constructed);
+        Match match = new Match(rules, regs, "Test");
+        Game game = match.createGame();
+        java.lang.reflect.Method deal = Match.class.getDeclaredMethod("prepareAllZones", Game.class);
+        deal.setAccessible(true);
+        deal.invoke(match, game);
+        Map<Integer, String> out = new java.util.TreeMap<>();
+        game.getPlayers().get(0).getCardsIn(ZoneType.Library).forEach(c -> out.put(c.getId(), c.getName()));
+        return out;
+    }
+
+    /** Everyone is sent the ids of a hidden hand: they must not say which card of a known list each is. */
+    @Test
+    public void aDecksCardsHaveOtherIdsInEveryGame() throws ReflectiveOperationException {
+        Deck deck = new Deck();
+        for (String name : LIBRARY) {
+            if (FModel.getMagicDb().getCommonCards().getCard(name) == null) {
+                StaticData.instance().attemptToLoadCard(name);
+            }
+            deck.getMain().add(FModel.getMagicDb().getCommonCards().getCard(name), 3);
+        }
+        Set<Map<Integer, String>> seen = new HashSet<>();
+        for (int i = 0; i < 5; i++) {
+            Map<Integer, String> ids = idsOf(deck);
+            assertEquals(ids.size(), 24);
+            seen.add(ids);
+        }
+        assertEquals(seen.size(), 5, "the same ids for the same cards again");
     }
 
     // ------------------------------------------------------------------ scry
