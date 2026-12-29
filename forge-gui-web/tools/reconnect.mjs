@@ -5,9 +5,9 @@
 import { answer, cast, check, connect, finish, sleep, table, until } from "./seats.mjs";
 
 const latest = (c, type, from = 0) => c.msgs.slice(from).filter((m) => m.t === type).at(-1);
-const PENDING = ["prompt", "buttons", "selectables", "playable", "ask", "threat", "autopass"];
+const PENDING = ["prompt", "buttons", "selectables", "playable", "ask", "threat", "autopass", "triggers"];
 // Nothing selectable is an empty message while it changes, and no message at all on a new socket.
-const none = (m) => !m || (m.cardIds && !m.cardIds.length && !m.playerIds?.length) || (m.t === "threat" && m.stackId == null) || (m.t === "autopass" && !m.yield && !m.hold && !m.stopped);
+const none = (m) => !m || (m.cardIds && !m.cardIds.length && !m.playerIds?.length) || (m.t === "threat" && m.stackId == null) || (m.t === "autopass" && !m.yield && !m.hold && !m.stopped) || (m.t === "triggers" && !m.always.length);
 const pending = (c, from = 0) => Object.fromEntries(PENDING.map((t) => [t, latest(c, t, from)]).map(([t, m]) => [t, none(m) ? null : m]));
 const closed = (c) => (c.ws.readyState === 3 ? Promise.resolve() : new Promise((r) => c.ws.addEventListener("close", r)));
 

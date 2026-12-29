@@ -207,7 +207,10 @@ const MEANING = {
   ended() {},
   state: (w, m) => w.state(m),
   prompt(w, m) { w.player(m.playerId, "prompt"); w.card(m.cardId, "prompt"); },
-  buttons(w, m) { w.player(m.playerId, "buttons"); },
+  buttons(w, m) {
+    w.player(m.playerId, "buttons");
+    if ("trigger" in m) w.is(m.trigger > 0 && m.ok.enabled && m.cancel.enabled, `buttons: trigger ${m.trigger} without a yes and a no`);
+  },
   selectables(w, m) {
     w.is(Array.isArray(m.playerIds), "selectables without playerIds");
     w.cards(m.cardIds, "selectables");
@@ -266,6 +269,13 @@ const MEANING = {
     }
     w.is(m.stopped !== "", "autopass: stopped is empty");
     if (m.stackId != null) { w.is(m.stopped != null, "autopass: stackId without stopped"); w.onStack(m.stackId, "autopass"); }
+  },
+  triggers(w, m) {
+    w.is(new Set(m.always.map((a) => a.id)).size === m.always.length, "triggers: an id twice");
+    for (const a of m.always) {
+      w.is(a.id > 0 && a.card !== "" && a.text !== "", `triggers: ${show(a)}`);
+      w.cards(a.cardIds, "triggers");
+    }
   },
   assist: (w, m) => KINDS.assist[m.kind](w, m),
   error(w, m) { w.problem(`error from the server: ${m.message}`); },

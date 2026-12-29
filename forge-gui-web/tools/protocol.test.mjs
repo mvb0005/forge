@@ -53,13 +53,14 @@ function sent(...messages) {
 }
 
 // type -> [a good message, bad ones]
+const always = { id: 1, card: "Bear", text: "Whenever Bear attacks, you may draw a card.", yes: true, cardIds: [1] };
 const SAMPLES = {
   hello: [hello, { ...hello, version: 3 }, { ...hello, caps: undefined }],
   ended: [{ t: "ended", summary: "Ann won" }, { t: "ended", summary: 3 }],
   state: [{ t: "state", seq: 2, full: false, removedCards: [4], players: [player(1, { battlefield: [3] })] }, { t: "state", seq: 3, full: false }, { t: "state", seq: 2, full: false, removedCards: [99] },
     { t: "state", seq: 2, full: false, cards: [{ id: 1 }] }, { t: "state", seq: 2, full: false, players: [player(0, { battlefield: [99] })] }, { t: "state", seq: 2, full: false, extra: 1 }],
   prompt: [{ t: "prompt", playerId: 0, message: "Priority", cardId: 1 }, { t: "prompt", playerId: 0, message: "Priority" }, { t: "prompt", playerId: 9, message: "", cardId: null }, { t: "prompt", playerId: 0, message: "", cardId: 99 }],
-  buttons: [{ t: "buttons", playerId: 0, ok: label, cancel: label, focusOk: true }, { t: "buttons", playerId: 0, ok: label, cancel: { label: "x" }, focusOk: true }],
+  buttons: [{ t: "buttons", playerId: 0, ok: label, cancel: label, focusOk: true }, { t: "buttons", playerId: 0, ok: label, cancel: { label: "x" }, focusOk: true }, { t: "buttons", playerId: 0, ok: label, cancel: label, focusOk: true, trigger: 0 }],
   selectables: [{ t: "selectables", cardIds: [1], playerIds: [0], min: 1, max: 1 }, { t: "selectables", cardIds: [1], min: 1, max: 1 }, { t: "selectables", cardIds: [99], playerIds: [], min: 1, max: 1 }],
   highlight: [{ t: "highlight", entities: [{ kind: "card", id: 1 }], on: true }, { t: "highlight", entities: [{ kind: "player", id: 9 }], on: true }, { t: "highlight", entities: [{ kind: "zone", id: 1 }], on: true }],
   playable: [{ t: "playable", cardIds: [2] }, { t: "playable", cardIds: [99] }],
@@ -74,6 +75,7 @@ const SAMPLES = {
   undoPoints: [{ t: "undoPoints", points: [point, { ...point, id: 4 }] }, { t: "undoPoints", points: [point, point] }, { t: "undoPoints", points: [{ ...point, priority: 9 }] }],
   undo: [{ t: "undo", request: { id: 5, by: 0, waiting: [1], approved: false } }, { t: "undo", request: { id: 5, by: 0, waiting: [0], approved: false } }, { t: "undo", request: { id: 5, by: 0, waiting: [1], approved: true } }],
   autopass: [{ t: "autopass", yield: { kind: "endStep", label: "Passing", playerId: 1 }, hold: false }, { t: "autopass", yield: { kind: "endStep", label: "Passing" }, hold: false }, { t: "autopass", yield: null }, { t: "autopass", yield: { kind: "forever", label: "x" }, hold: false }, { t: "autopass", yield: null, hold: false, stackId: 7 }],
+  triggers: [{ t: "triggers", always: [always] }, { t: "triggers", always: [always, always] }, { t: "triggers", always: [{ ...always, cardIds: [99] }] }, { t: "triggers", always: [{ ...always, yes: "yes" }] }],
   assist: [{ t: "assist", kind: "mana", mana: null }, { t: "assist", kind: "mana", mana: { players: [{ id: 9, total: 0, open: {} }] } }, { t: "assist", kind: "luck", luck: null }],
   error: [null, { t: "error", message: "boom" }],
 };

@@ -230,11 +230,28 @@ early.
 Client → server: `{ t:"yield", kind, playerId? }`, `{ t:"unyield" }`, `{ t:"holdPriority", on }`. Later:
 `{ t:"mute", cardId, ability }` and `{ t:"stops", ... }`.
 
+### Always yes, always no (cap `triggers`)
+
+A "you may" trigger is no priority prompt: it asks as it resolves, so no stop or yield ever answered it, and Quest for
+Renewal asked 14 times on one attack. Its confirm now has "Always no" and "Always yes" beside No and Yes. This is
+upstream's memory of trigger decisions (`YieldController.setTriggerDecision`), which `confirmTrigger` reads before it
+asks, so it holds for the ones already on the stack.
+
+- **Scope:** the ability (its text), for that seat, for the match: every copy of the card. `WebMain` fixes
+  `UI_AUTO_DECISION_MODE` to "per ability"; upstream's "each install" would share answers between seats and games.
+- **What it doesn't answer:** the trigger's targets (chosen as it goes on the stack, so asked even with "always no"),
+  modes, and a cost ("you may pay {1}"): the engine doesn't confirm those triggers, paying is the choice.
+- **Priority** between the triggers is as before: with something you could do, you're asked while they're on the stack
+  ("Resolve all" passes that).
+- **Taking it back:** "Ask again", in the pass menu (every remembered one) and in the card's pinned peek; the plain peek
+  says "Trigger: always yes". It lives with the seat on the server, so a reload keeps it. An undo doesn't take it back.
+- Which confirm is a trigger's own: `OptionalTriggers.asked` (its `InputConfirm` holds the `WrappedAbility`).
+
 ### Safety
 
 - Only a priority pass is ever made for you. Yields go through `mayAutoPass` in `chooseSpellAbilityToPlay`, which
   only answers priority; targets, modes, attackers, blockers, damage assignment, mana payment, the floating-mana
-  prompt, triggered "may" choices and every `ask` still wait for you, timer-free, yield or not.
+  prompt, triggered "may" choices (until you answer one with "always") and every `ask` still wait for you, timer-free, yield or not.
 - The respond timer is untouched; a yield just means fewer prompts to time.
 - Pass ahead stays consistent: a seat that is yielding, or whose stops don't ask at this step, is never offered
   "Pass ahead" (`PassAhead.open` asks the seat's own stops and yield, not the static sets).

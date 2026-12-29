@@ -164,6 +164,7 @@ tool also runs alone, with `--port` and `--control-port`:
 | `lifecycle.mjs [--ui URL]` | The control API: seats, tickets, 409, ending a match (`--ui`: a dev pod's Vite serves the page) |
 | `passahead.mjs [--three]` | Passing ahead with two human seats |
 | `autopass.mjs` | Passing after your own spell, "pass until …" yields and why they stop |
+| `triggers.mjs` | "Always yes" to a "you may" trigger: a wide attack asks once, a reconnect keeps it, "ask again" asks, a spectator gets none of it |
 | `counter.mjs` | A counterspell at your spell stops your yield, shows as a threat and isn't timed |
 | `hidden.mjs` | No seat, nor a spectator, is sent the name of a card it can't know |
 | `undo.mjs` | Undo: ask, decline, withdraw, accept, a seat in a choice, a seat that left, bots; the board comes back exactly |

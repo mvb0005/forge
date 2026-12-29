@@ -1,0 +1,11 @@
+turn=5
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=
+p0library=Forest;Forest;Forest;Forest;Forest;Forest;Forest;Forest
+p0battlefield=Quest for Renewal;Grizzly Bears;Grizzly Bears;Grizzly Bears;Grizzly Bears;Hill Giant;Hill Giant;Serra Angel;Llanowar Elves;Forest;Forest;Forest
+p1life=60
+p1hand=
+p1library=Island;Island;Island;Island;Island;Island;Island;Island
+p1battlefield=Island;Island;Island
