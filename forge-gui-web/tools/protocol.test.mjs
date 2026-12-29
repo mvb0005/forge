@@ -168,6 +168,12 @@ test("hidden information", () => {
   assert.equal(leaks(state(bensHand), { t: "reveal", title: "", cardIds: [4] }, prompt), 0, "revealed");
   assert.equal(leaks(state(top), prompt), 1, "a library card's face");
   assert.equal(leaks(state(hidden(5, { zone: "library" })), prompt), 1, "a library card's id");
+  const warp = (...cards) => ({ ...state(...cards), stack: [{ ...board.stack[0], targets: [{ kind: "card", id: 5 }] }] });
+  const shuffledIn = hidden(5, { zone: "library", ownerId: 1, controllerId: 1 });
+  const revealed = { t: "reveal", title: "", cardIds: [3] };
+  assert.equal(leaks(warp(shuffledIn), revealed), 0, "Chaos Warp's target, shuffled in while the spell is still on the stack");
+  assert.equal(leaks(warp({ ...shuffledIn, id: 6 }), revealed), 1, "another card of that library");
+  assert.equal(leaks(warp(card(5, { zone: "library", ownerId: 1, controllerId: 1 })), revealed), 1, "the target's face, once it's in the library");
   assert.equal(leaks({ ...state(top), players: [{ ...board.players[0], libraryTop: 5 }] }, prompt), 0, "the top you may see");
   const scry = { t: "ask", id: 1, kind: "arrange", title: "Scry", cardIds: [5], manipulableIds: [5], toTop: true, toBottom: true, toAnywhere: false, ...(newer ? { rest: 8 } : {}) };
   assert.equal(leaks(state(top), scry), 0, "the card you scry");

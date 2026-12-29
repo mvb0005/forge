@@ -355,6 +355,8 @@ export class Wire {
   player(id, what) { if (id != null) this.is(this.playersById.has(id), `${what}: unknown player ${id}`); }
   players(ids, what) { ids.forEach((id) => this.player(id, what)); }
   ref(r, what) { if (r) (r.kind === "card" ? this.card(r.id, what) : this.player(r.id, what)); }
+  /** A card the stack names, as a source or a target. */
+  onStackNow(id) { return this.stack.some((s) => s.sourceCardId === id || s.targets.some((r) => r.kind === "card" && r.id === id)); }
   /** A stack item it points at: on the stack now, or (a threat goes out before its state) in the next state. */
   onStack(id, what) { if (!this.stack.some((s) => s.id === id)) this.awaitedStackIds.push([id, what]); }
 
@@ -429,9 +431,8 @@ export class Wire {
       this.suspects.delete(id);
     }
     if (m.stack) this.stack = m.stack;
-    const named = (id) => this.stack.some((s) => s.sourceCardId === id || s.targets.some((r) => r.kind === "card" && r.id === id));
     this.settle(this.blankCards, "BLANK", (id) => this.cardsById.has(id) && isBlank(this.cardsById.get(id)), "is empty");
-    this.settle(this.lateCards, "STACK", (id) => !this.cardsById.has(id) && named(id), "is on the stack but was never sent", (id) => this.cardsById.has(id));
+    this.settle(this.lateCards, "STACK", (id) => !this.cardsById.has(id) && this.onStackNow(id), "is on the stack but was never sent", (id) => this.cardsById.has(id));
 
     if (m.game) this.players([m.game.activePlayerId, m.game.priorityPlayerId, ...m.game.localPlayerIds, ...(m.game.turnOrder ?? [])], "game");
     for (const p of m.players ?? []) {
@@ -466,7 +467,10 @@ export class Wire {
 
   // ---- hidden information. Only a seat has secrets kept from it that we can judge; a spectator (seat -1) has no hand.
 
-  /** A card in the state: a hidden one says nothing, and a face in a hand or a library is one we may see. */
+  /**
+   * A card in the state: a hidden one says nothing, and a face in a hand or a library is one we may see. The bare id
+   * of a library card is fine while the stack names it: Chaos Warp's target, shuffled in as the spell resolves.
+   */
   checkHidden(c) {
     if (c.hidden) {
       const said = Object.entries({
@@ -484,7 +488,7 @@ export class Wire {
       this.suspects.set(c.id, `${c.name} in ${owner}'s hand`);
     } else if (c.zone === "library") {
       const players = [...this.playersById.values()];
-      if (players.some((p) => p.libraryTop === c.id || (c.hidden && p.commanders?.some((e) => e.cardId === c.id)))) return;
+      if (players.some((p) => p.libraryTop === c.id || (c.hidden && p.commanders?.some((e) => e.cardId === c.id))) || (c.hidden && this.onStackNow(c.id))) return;
       this.suspects.set(c.id, `${c.hidden ? `the id of card ${c.id}` : c.name} in ${owner}'s library`);
     }
   }

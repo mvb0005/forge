@@ -3,11 +3,11 @@
 // image, a log line, a label, a notice). protocol.mjs checks the ids and the hidden cards' fields as well.
 // usage: node tools/hidden.mjs [--port 7777] [--control-port 7790] [--verbose]
 // 1. The opening. 2. Ann casts Opt: she sees the card she scries, then draws it. 3. Ann casts Duress: Ben's hand is
-// shown. Where protocol.ts has no arrange.rest yet, bug B10 (scry sends the whole library's ids in order) is KNOWN here.
+// shown. 4. Ann casts Chaos Warp: its target goes into Ben's library while the spell still names it. Where protocol.ts has no arrange.rest yet, bug B10 (scry sends the whole library's ids in order) is KNOWN here.
 import { loadProtocol } from "./protocol.mjs";
 import { answer, cast, check, connect, finish, sleep, table, until } from "./seats.mjs";
 
-const ANN = { hand: ["Opt", "Duress", "Serra Angel", "Wind Drake"], library: ["Giant Spider", "Hill Giant", "Giant Growth", "Grizzly Bears", "Llanowar Elves"] };
+const ANN = { hand: ["Opt", "Duress", "Serra Angel", "Wind Drake", "Chaos Warp"], library: ["Giant Spider", "Hill Giant", "Giant Growth", "Grizzly Bears", "Llanowar Elves"] };
 const BEN = { hand: ["Shock", "Lightning Bolt", "Raging Goblin"], library: ["Craw Wurm", "Air Elemental", "Scathe Zombies", "Healing Salve", "Counterspell"] };
 const all = [...ANN.hand, ...ANN.library, ...BEN.hand, ...BEN.library];
 const secrets = {
@@ -44,7 +44,7 @@ await sleep(500);
 const names = (c, zone, who) => [...c.wire.cardsById.values()].filter((x) => x.zone === zone && x.ownerId === c.id(who)).map((x) => x.name).sort();
 check(names(ann, "hand", "Ann").join() === [...ANN.hand].sort().join(), "1. Ann sees her own hand");
 check(names(ann, "hand", "Ben").join() === ",,", "1. and three blank cards in Ben's");
-check(names(watcher, "hand", "Ann").join() === ",,,", "1. the spectator sees blank hands");
+check(names(watcher, "hand", "Ann").join() === ",,,,", "1. the spectator sees blank hands");
 check([ann, ben, watcher].every((c) => names(c, "library", "Ann").length + names(c, "library", "Ben").length === 0), "1. nobody is sent a card of a library");
 quiet("1. the opening");
 
@@ -83,6 +83,24 @@ check(discarded(), `3. and Ben discards ${names(ann, "graveyard", "Ben")}`);
 for (const c of [ann, ben]) c.send({ t: "undoPoints" }); // the log, as the undo dialog tells it
 await until("the history", () => [ann, ben].every((c) => c.msgs.some((m) => m.t === "undoPoints")));
 quiet("3. Duress and the history");
+
+step = "Chaos Warp";
+publish("Chaos Warp", ...BEN.library); // it reveals the top card of Ben's shuffled library, whichever that is
+const wall = [...ann.wire.cardsById.values()].find((c) => c.name === "Wall of Stone").id;
+const wallIs = () => ann.wire.cardsById.get(wall);
+await until("Ann's priority again", () => ann.asked() && ann.stack().length === 0);
+ann.send({ t: "selectCard", cardId: ann.held("Chaos Warp").id, shift: false, button: 1 });
+let aimed = false;
+await until("Chaos Warp on the stack", () => {
+  if (!aimed && ann.selCards.includes(wall)) { aimed = true; ann.send({ t: "selectCard", cardId: wall, shift: false, button: 1 }); }
+  if (/Pay Mana Cost/.test(ann.prompt) && ann.buttons?.ok.enabled) ann.send({ t: "ok" });
+  return ann.stack().length === 1;
+});
+await until("Ben's priority", () => ben.asked() && ben.stack().length === 1);
+ben.send({ t: "ok" });
+await until("Chaos Warp to resolve", () => ann.stack().length === 0 && names(ann, "graveyard", "Ann").includes("Chaos Warp"));
+check(!wallIs() || wallIs().zone === "battlefield", `4. the target's id is gone with the spell, or it came back as the top card (${wallIs()?.zone ?? "gone"})`);
+quiet("4. Chaos Warp");
 check(ben.msgs.every((m) => m.t !== "ask" || m.kind !== "arrange"), "Ben was never asked about Ann's library");
 
 await t.close();
