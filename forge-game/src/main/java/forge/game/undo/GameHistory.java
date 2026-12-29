@@ -31,6 +31,15 @@ public final class GameHistory {
     public record Cost(Point to, int points, int undone, int objects, int known, long waited, long compose, long restore, long refresh,
                        long seed, long told) {}
 
+    /**
+     * What taking a point cost, step by step in nanoseconds: {@code capture} reads the {@code objects} that changed,
+     * {@code squash} joins the point before it to it when only steps went by, {@code fold} rebuilds the oldest state from
+     * the {@code folded} oldest points when the history is over its budget. {@code kept} points stay, the first of them a
+     * whole state of {@code oldest} objects; the history's estimated bytes were {@code before} the fold and are {@code after} now.
+     */
+    public record Taken(Point point, int objects, int folded, int kept, int oldest, long before, long after,
+                        long capture, long squash, long fold) {}
+
     private record Entry(Point point, GameMemento memento, long bytes) {}
 
     private final GameMemento.Recorder rec = new GameMemento.Recorder();
@@ -40,7 +49,7 @@ public final class GameHistory {
      * up to 1 MB late (mostly the layer tables the engine rebuilds after every action), so this keeps the last several
      * turns there and far more in a 1v1 game. Past it, the oldest points fold away.
      */
-    private final long budget = Runtime.getRuntime().maxMemory() / 8;
+    private long budget = Runtime.getRuntime().maxMemory() / 8;
     private boolean enabled;
     private int nextId = 1;
     private int lastLog = -1;
@@ -52,6 +61,7 @@ public final class GameHistory {
     private volatile Consumer<Point> onPoint = p -> { };
     private volatile Consumer<Point> onRewound = p -> { };
     private volatile Consumer<Cost> onCost = c -> { };
+    private volatile Consumer<Taken> onTaken = t -> { };
     private volatile Consumer<Boolean> onRunning = on -> { };
     private volatile Predicate<Player> asks = p -> true;
 
@@ -69,6 +79,12 @@ public final class GameHistory {
 
     /** Game thread: called after every rewind, once {@code onRewound} has returned. */
     public void onCost(Consumer<Cost> listener) { onCost = listener; }
+
+    /** Game thread: called after every point, holding no lock. */
+    public void onTaken(Consumer<Taken> listener) { onTaken = listener; }
+
+    /** For tests: the heap for the history. */
+    public synchronized void budget(long bytes) { budget = bytes; }
 
     /** Game thread: called with true as a requested rewind starts, and with false when it is over, however it went. */
     public void onRunning(Consumer<Boolean> listener) { onRunning = listener; }
@@ -143,8 +159,9 @@ public final class GameHistory {
         final Point p = new Point(nextId++, ph.getTurn(), ph.getPhase() == null ? "" : ph.getPhase().name(),
                 id(ph.getPlayerTurn()), id(ph.getPriorityPlayer()), log);
         final boolean onlySteps = !entries.isEmpty() && onlySteps(game, entries.get(entries.size() - 1).point().logSize(), log);
+        final Taken cost;
         synchronized (this) {
-            final long ns = System.nanoTime() - t0;
+            final long captured = System.nanoTime(), ns = captured - t0;
             taken++;
             takenNanos += ns;
             slowestNanos = Math.max(slowestNanos, ns);
@@ -153,10 +170,15 @@ public final class GameHistory {
             bytes += e.bytes();
             // nothing but steps went by since the last point: this one is the moment before the next action instead
             if (onlySteps) { squash(entries.size() - 2); }
+            final long squashed = System.nanoTime(), before = bytes;
+            final int had = entries.size();
             // over budget: fold the oldest quarter at once (folding rebuilds the oldest state, too slow for every point)
             if (bytes > budget && entries.size() > 2) { fold(game, Math.max(2, entries.size() / 4)); }
+            cost = new Taken(p, m.objectCount(), had - entries.size(), entries.size(), entries.get(0).memento().objectCount(),
+                    before, bytes, ns, squashed - captured, System.nanoTime() - squashed);
         }
         onPoint.accept(p);
+        onTaken.accept(cost);
     }
 
     /** Game thread. Puts the game back as it was at point {@code id} and forgets the points after it. */

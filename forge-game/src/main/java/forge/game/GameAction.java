@@ -67,6 +67,7 @@ import org.jgrapht.graph.DefaultDirectedGraph;
 import org.jgrapht.graph.DefaultEdge;
 
 import java.util.*;
+import java.util.function.LongConsumer;
 import java.util.function.Predicate;
 
 /**
@@ -79,6 +80,7 @@ public class GameAction {
     private final Game game;
 
     private boolean holdCheckingStaticAbilities = false;
+    private LongConsumer onStaticsChecked; // null unless someone listens
 
     private final static Comparator<StaticAbility> effectOrder = Comparator.comparing(StaticAbility::isCharacteristicDefining).reversed()
             .thenComparing(StaticAbility::getTimestamp);
@@ -1071,6 +1073,11 @@ public class GameAction {
         return holdCheckingStaticAbilities;
     }
 
+    /** The nanoseconds each {@link #checkStaticAbilities} of this game takes, told on the thread that ran it. */
+    public void onStaticsChecked(LongConsumer listener) {
+        onStaticsChecked = listener;
+    }
+
     // This doesn't check layers or if the ability gets removed by other effects
     public boolean hasStaticAbilityAffectingZone(ZoneType zone, StaticAbilityLayer layer) {
         for (final Card ca : game.getCardsWithStaticAbility(StaticAbilityMode.Continuous)) {
@@ -1106,6 +1113,8 @@ public class GameAction {
         if (game.isGameOver()) {
             return;
         }
+        final LongConsumer listener = onStaticsChecked;
+        final long started = listener == null ? 0 : System.nanoTime();
         game.getTracker().freeze(); //prevent views flickering during while updating for state-based effects
 
         final Map<StaticAbilityLayer, Set<Card>> affectedPerLayer = Maps.newHashMap();
@@ -1294,6 +1303,9 @@ public class GameAction {
             game.fireEvent(new GameEventCardStatsChanged(affectedCards));
         }
         game.getTracker().unfreeze();
+        if (listener != null) {
+            listener.accept(System.nanoTime() - started);
+        }
     }
 
     private StaticAbility findStaticAbilityToApply(StaticAbilityLayer layer, List<StaticAbility> staticsForLayer, CardCollectionView preList, Map<StaticAbility, CardCollectionView> affectedPerAbility,
