@@ -18,6 +18,7 @@ const tapped = () => [...ann.wire.cardsById.values()].filter((c) => c.zone === "
 /** Plays on to Ann's next attack with everything, answering its triggers with `say`, until that combat is over. */
 async function attack(say) {
   const got = { asked: 0, priority: 0, creatures: 0 };
+  const from = ann.msgs.length;
   const before = counters();
   let turn = null; // the attack's
   await until("the attack and its triggers", () => {
@@ -37,13 +38,13 @@ async function attack(say) {
     }
     return false;
   }, 60000);
-  return { ...got, put: counters() - before };
+  return { ...got, put: counters() - before, dialogs: ann.msgs.slice(from).filter((m) => m.t === "ask").length };
 }
 
 const always = (b) => ann.send({ t: "trigger", id: b.trigger, answer: "yes" });
 const first = await attack(always);
 check(first.creatures === 7 && first.put === 7, `the first attack taps 7 creatures (Serra Angel has vigilance) and puts 7 counters (${first.creatures}, ${first.put})`);
-check(first.asked === 1, `with "always yes" it asked about the trigger once (${first.asked}; priority with triggers on the stack ${first.priority} times)`);
+check(first.asked === 1, `with "always yes" it asked about the trigger once (${first.asked}; priority with triggers on the stack ${first.priority} times, other dialogs, such as their order, ${first.dialogs})`);
 const told = latest(ann, "triggers")?.always;
 check(told?.length === 1 && told[0].yes && told[0].card === "Quest for Renewal" && told[0].cardIds.join() === `${quest().id}`, `and she is told what is remembered (${JSON.stringify(told)?.slice(0, 160)})`);
 
@@ -54,7 +55,7 @@ ann.open();
 await until("Ann's seat again", () => ann.msgs.slice(from).some((m) => m.t === "undo"));
 check(JSON.stringify(ann.msgs.slice(from).find((m) => m.t === "triggers")?.always) === JSON.stringify(told), "a new socket is told the same");
 const second = await attack(always);
-check(second.asked === 0 && second.put === second.creatures && second.creatures === 7, `the next attack asks nothing and puts its counters (asked ${second.asked}, ${second.put} of ${second.creatures})`);
+check(second.asked === 0 && second.put === second.creatures && second.creatures === 7, `the next attack asks nothing and puts its counters (asked ${second.asked}, ${second.put} of ${second.creatures}; other dialogs ${second.dialogs})`);
 
 ann.send({ t: "trigger", id: told[0].id, answer: "ask" });
 await until("the list to empty", () => latest(ann, "triggers").always.length === 0);
