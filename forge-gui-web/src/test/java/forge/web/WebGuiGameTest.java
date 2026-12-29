@@ -1188,6 +1188,47 @@ public class WebGuiGameTest {
     }
 
     @Test
+    public void anUndoKeepsARememberedTriggerAnswerOnce() {
+        Table t = new Table(2);
+        Card quest = add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        List<Card> bears = bears(t, 3);
+        GameHistory h = t.game.getUndoManager().history();
+        onGameThread(() -> {
+            t.game.getGameLog().add(GameLogEntryType.INFORMATION, "Before the answer");
+            h.atPriority(t.game);
+        });
+        tapAll(t, bears);
+        resolveAll(t, "yes");
+        assertEquals(quests(quest), 3);
+        JsonArray before = remembered(t);
+        int from = t.sent.size();
+        onGameThread(() -> {
+            h.request(h.points().get(0).id());
+            h.atPriority(t.game);
+        });
+        assertEquals(quests(quest), 0, "the counters are taken back");
+        decision(t);
+        assertEquals(remembered(t), before);
+        assertFalse(t.sent.subList(from, t.sent.size()).stream().anyMatch(m -> m.get("t").getAsString().equals("triggers")), "nothing about it changed");
+        tapAll(t, bears);
+        resolveAll(t); // the engine remembers it too
+        assertEquals(quests(quest), 3);
+        t.session.onConnect(t);
+        assertEquals(remembered(t), before, "and a new window hears of it once");
+        t.session.onClientMessage(always(before.get(0).getAsJsonObject().get("id").getAsInt(), "ask"));
+        assertEquals(remembered(t).size(), 0);
+        onGameThread(() -> {
+            h.request(h.points().get(0).id());
+            h.atPriority(t.game);
+        });
+        decision(t);
+        assertEquals(remembered(t).size(), 0, "an undo doesn't bring back an answer you took back");
+        tapAll(t, bears);
+        resolveAll(t, "ok", "cancel", "cancel");
+        assertEquals(quests(quest), 1);
+    }
+
+    @Test
     public void composedPointsPutBackEveryObjectAsItWas() {
         Table t = new Table(4);
         onGameThread(() -> {

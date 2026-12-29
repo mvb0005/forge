@@ -106,6 +106,17 @@ describe('while the game is rewound', () => {
     expect(send({ t: 'ok' })).toBe(true)
   })
 
+  it('takes "always yes" and "always no" away, and drops "ask again"', () => {
+    rewinding()
+    act(() => { apply({ t: 'undo' }); apply({ ...buttons, trigger: 4 }) })
+    expect(document.body.textContent).toContain('Always yes')
+    act(() => apply({ t: 'undo', request: running }))
+    expect(document.body.textContent).not.toContain('Always')
+    expect(send({ t: 'trigger', id: 4, answer: 'yes' })).toBe(false)
+    expect(send({ t: 'trigger', id: 4, answer: 'ask' })).toBe(false)
+    expect(sent).toEqual([])
+  })
+
   it('listens again after a reconnect that missed the end', () => {
     rewinding()
     act(() => apply({ t: 'hello', version: 2, caps: [], inMatch: true, seat: 0 } as never))

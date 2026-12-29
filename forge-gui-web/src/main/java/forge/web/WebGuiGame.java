@@ -223,7 +223,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     private volatile int rewinds;
     /** What a player does to the game, as opposed to talking about undo, conceding or a setting. */
     private static final Set<String> INPUT = Set.of("ok", "cancel", "selectCard", "selectPlayer", "useMana", "alphaStrike", "answer",
-            "reorderHand", "yield", "unyield", "passAhead", "unpassAhead", "moreTime", "undoTo");
+            "reorderHand", "yield", "unyield", "passAhead", "unpassAhead", "moreTime", "trigger", "undoTo");
 
     private static final class OpenAsk {
         final int id;

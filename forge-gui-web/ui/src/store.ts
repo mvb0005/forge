@@ -265,7 +265,7 @@ export const useForge = create<ForgeState>()((set) => ({
         case 'undo':
           if (!m.request?.running) return { undoRequest: m.request ?? null }
           // What was asked is about the game as it was. The next prompt brings its own buttons.
-          return { undoRequest: m.request, ask: null, respondBy: null, buttons: s.buttons && { ...s.buttons, ok: { ...s.buttons.ok, enabled: false }, cancel: { ...s.buttons.cancel, enabled: false } } }
+          return { undoRequest: m.request, ask: null, respondBy: null, buttons: s.buttons && { ...s.buttons, ok: { ...s.buttons.ok, enabled: false }, cancel: { ...s.buttons.cancel, enabled: false }, trigger: undefined } }
         case 'autopass':
           return { autopass: { yield: m.yield, hold: m.hold, stopped: m.stopped ?? null, stackId: m.stackId ?? null } }
         case 'triggers':

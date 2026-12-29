@@ -74,6 +74,9 @@ uses `GameHistory` instead:
   notice. A replay records these like any other message.
 - While a rewind runs, `undo` says `running`: the UI shows "Rewinding…" and sends nothing, and the server drops input
   that arrives then, also what only gets its turn on WebEdt afterwards. An ask still open on WebEdt is let go.
+  A `trigger` message is dropped too, "ask again" included: "always" answers the question on the screen, which is gone.
+- What a seat answered with "always" (docs/AUTOPASS.md) is a setting, not part of the game: an undo neither takes it back
+  nor brings back one taken back.
 - `tm.rewind` (PROTOCOL.md) logs where the time of every rewind went.
 - The tracker's card stats drop the events after the point (`CardStatLog.rewound`), so rewound plays don't count.
 

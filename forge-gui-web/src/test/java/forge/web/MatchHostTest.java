@@ -969,6 +969,30 @@ public class MatchHostTest {
     }
 
     @Test
+    public void aTriggersAnswerDuringARewindIsDropped() throws Exception {
+        Browser b = heldInARewind();
+        CountDownLatch busy = new CountDownLatch(1);
+        WebEdt.invokeLater(() -> {
+            try {
+                busy.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        JsonObject yes = client("trigger");
+        yes.addProperty("id", 1);
+        yes.addProperty("answer", "yes");
+        host.onMessage(b, yes);
+        release.countDown();
+        until("no priority after the undo", this::atPriority);
+        busy.countDown();
+        rewoundAndUntouched(b);
+        assertFalse(b.sent.stream().anyMatch(m -> m.toString().contains("\"flash\"")), "it was looked at, and refused");
+        host.onMessage(b, yes);
+        until("after the undo it is looked at again", () -> b.sent.stream().anyMatch(m -> m.toString().contains("\"flash\"")));
+    }
+
+    @Test
     public void aReconnectDuringARewindHearsItRunAndEnd() throws Exception {
         Browser b = heldInARewind();
         assertTrue(b.last("undo").getAsJsonObject("request").get("running").getAsBoolean());
