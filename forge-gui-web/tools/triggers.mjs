@@ -1,8 +1,9 @@
 // "Always yes" to an optional trigger (tools/states/triggers.txt): Ann has Quest for Renewal ("Whenever a creature you
 // control becomes tapped, you may put a quest counter …") and attacks Ben with everything, three turns running.
 // usage: node tools/triggers.mjs [--port 7777] [--control-port 7790] [--verbose]
-// 1. The first attack asks, she says "always yes": it asks once, and every trigger puts its counter.
-// 2. She reconnects: what is remembered is sent again, and the next attack asks nothing about the trigger.
+// 1. The first attack asks, she says "always yes": it asks once, and every trigger puts its counter. Their order isn't
+//    asked: they are all the same.
+// 2. She reconnects: what is remembered is sent again, and the next attack asks nothing at all.
 // 3. "Ask again": the attack after that asks once for each creature.
 // A spectator is sent none of it, nor is Ben.
 import { check, connect, finish, sleep, table, until } from "./seats.mjs";
@@ -44,7 +45,7 @@ async function attack(say) {
 const always = (b) => ann.send({ t: "trigger", id: b.trigger, answer: "yes" });
 const first = await attack(always);
 check(first.creatures === 7 && first.put === 7, `the first attack taps 7 creatures (Serra Angel has vigilance) and puts 7 counters (${first.creatures}, ${first.put})`);
-check(first.asked === 1, `with "always yes" it asked about the trigger once (${first.asked}; priority with triggers on the stack ${first.priority} times, other dialogs, such as their order, ${first.dialogs})`);
+check(first.asked === 1 && first.dialogs === 0, `with "always yes" it asked about the trigger once (${first.asked}; priority with triggers on the stack ${first.priority} times, other dialogs, such as their order, ${first.dialogs})`);
 const told = latest(ann, "triggers")?.always;
 check(told?.length === 1 && told[0].yes && told[0].card === "Quest for Renewal" && told[0].cardIds.join() === `${quest().id}`, `and she is told what is remembered (${JSON.stringify(told)?.slice(0, 160)})`);
 
@@ -55,7 +56,7 @@ ann.open();
 await until("Ann's seat again", () => ann.msgs.slice(from).some((m) => m.t === "undo"));
 check(JSON.stringify(ann.msgs.slice(from).find((m) => m.t === "triggers")?.always) === JSON.stringify(told), "a new socket is told the same");
 const second = await attack(always);
-check(second.asked === 0 && second.put === second.creatures && second.creatures === 7, `the next attack asks nothing about the trigger and puts its counters (asked ${second.asked}, ${second.put} of ${second.creatures}; other dialogs ${second.dialogs})`);
+check(second.asked === 0 && second.dialogs === 0 && second.priority === 0 && second.put === second.creatures && second.creatures === 7, `the next attack asks nothing at all and puts its counters (asked ${second.asked}, ${second.put} of ${second.creatures}; other dialogs ${second.dialogs})`);
 
 ann.send({ t: "trigger", id: told[0].id, answer: "ask" });
 await until("the list to empty", () => latest(ann, "triggers").always.length === 0);
