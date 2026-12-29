@@ -279,6 +279,11 @@ describe('the status box', () => {
     expect(show({ prompt: prompt('Waiting for Bo...') })).toMatchObject({ head: 'Waiting', instruction: 'Waiting for Ann…' })
   })
 
+  it('waits for nobody once the game is over', () => {
+    const game = { turn: 9, priorityPlayerId: 2, activePlayerId: 3, localPlayerIds: [1], phase: 'MAIN1', gameOver: true } as unknown as GameDto
+    expect(show({ game, prompt: prompt('Waiting for Ann...') })).toMatchObject({ head: 'Game over', instruction: 'The game is over' })
+  })
+
   it('says a dialog is your decision', () => {
     const ask = { t: 'ask', id: 1, kind: 'arrange', title: 'Move cards to top or bottom of library', cardIds: [] } as unknown as Ask
     expect(show({ ask, prompt: prompt('Waiting for Ann...') })).toMatchObject({ head: 'Your decision', instruction: 'Move cards to top or bottom of library' })

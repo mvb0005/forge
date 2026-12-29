@@ -193,9 +193,11 @@ export function usePrompt(): Partial<PromptParts> & { text: string; waiting: boo
   const label = useForge((s) => s.autopass.yield?.label ?? null)
   const stopped = useForge((s) => s.autopass.stopped)
   const rewinding = useForge((s) => !!s.undoRequest?.running)
+  const over = useForge((s) => !!s.game?.gameOver)
   const refused = refusalOf(message, question)
   if (refused == null && question !== message) setQuestion(message)
   const names = Object.values(players).map((p) => p.name)
+  if (over) return { text: 'The game is over', waiting: true, passing: null, stopped: null }
   if (rewinding) return { text: 'Rewinding…', waiting: true, passing: null, stopped: null }
   if (ask && cards) {
     const parts = askParts(ask, cards, names)

@@ -65,7 +65,7 @@ export function Status({ height = columnHeights(Infinity).status, short = false 
             className={yours ? 'lk-breathe' : undefined}
             style={{ width: 9, height: 9, borderRadius: 99, flex: 'none', background: yours ? 'var(--lk-gold)' : 'var(--lk-parchment-mute)', boxShadow: yours ? '0 0 9px var(--lk-gold)' : undefined }}
           />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{passing ? 'Passing' : yours ? head ?? (game?.priorityPlayerId != null && local.includes(game.priorityPlayerId) ? 'Your priority' : 'Your move') : prio && !local.includes(prio.id) ? `${prio.name} has priority` : 'Waiting'}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{game?.gameOver ? 'Game over' : passing ? 'Passing' : yours ? head ?? (game?.priorityPlayerId != null && local.includes(game.priorityPlayerId) ? 'Your priority' : 'Your move') : prio && !local.includes(prio.id) ? `${prio.name} has priority` : 'Waiting'}</span>
           {left != null && !waiting && <span style={{ marginLeft: 'auto', color: left <= 3 ? 'var(--lk-ember-light)' : 'var(--lk-parchment-dim)', fontVariantNumeric: 'tabular-nums' }}>{left}s</span>}
           {left != null && !waiting && <MoreTime />}
         </div>
