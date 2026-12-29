@@ -129,6 +129,7 @@ export function PromptBar() {
   }, [notices])
 
   const root = useRef<HTMLDivElement>(null)
+  const rewinding = useForge((s) => !!s.undoRequest?.running)
   const ok = buttons?.ok
   const cancel = buttons?.cancel
   const words = useForge(useShallow(plateWords))
@@ -210,8 +211,7 @@ export function PromptBar() {
   return (
     <div ref={root} key={shake} onClick={dropFocus} className={`lk-text ${shake ? 'shell-shake' : ''}`} style={{ position: 'relative', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: 8, width: '100%', height: '100%' }}>
       {settling && <span key={change} aria-hidden className="settle-bar" style={{ position: 'absolute', left: 0, right: 0, top: -6, height: 2, borderRadius: 1, background: 'var(--lk-gold)', transformOrigin: 'left', animation: `settle ${SETTLE_MS}ms linear forwards` }} />}
-      <PassMenu />
-      <PassAhead />
+      {rewinding ? <div inert style={{ opacity: 0.4 }}><PassMenu /></div> : <><PassMenu /><PassAhead /></>}
       <div style={{ display: 'flex', gap: 6 }}>
         {showCancel ? (
           <button type="button" disabled={!cancel.enabled} onClick={() => settled() && send({ t: 'cancel' })} style={{ ...plateButton(false), ...(trigger != null && half), opacity: cancel.enabled ? (settling ? 0.6 : 1) : 0.4, cursor: cancel.enabled ? 'pointer' : 'default' }}>

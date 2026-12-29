@@ -78,7 +78,7 @@ describe('while the game is rewound', () => {
   function rewinding() {
     mount(discard, null)
     act(() => root!.render(<><PromptHeadline /><PromptBar /><AskHost /><UndoHost /></>))
-    act(() => { apply(buttons); apply({ t: 'undo', request: running }) })
+    act(() => { useForge.setState({ caps: ['autopass'] }); apply(buttons); apply({ t: 'undo', request: running }) })
   }
 
   it('says so, takes back what was asked, and presses nothing', () => {
@@ -87,7 +87,8 @@ describe('while the game is rewound', () => {
     expect(document.querySelector('[data-undo-request]')?.textContent).toContain('Rewinding to')
     expect(dialogs()).toEqual([])
     expect(plate().length).toBeGreaterThan(0)
-    expect(plate().every((b) => b.disabled)).toBe(true)
+    expect(plate().every((b) => b.disabled || b.closest('[inert]'))).toBe(true)
+    expect(plate().map((b) => b.textContent).join()).toContain('Pass until')
     press(' ')
     press('Escape')
     press('F2')
@@ -101,7 +102,7 @@ describe('while the game is rewound', () => {
     expect(send({ t: 'concede' })).toBe(true)
     act(() => { apply({ t: 'undo' }); apply(buttons) })
     expect(sent).toEqual([{ t: 'concede' }])
-    expect(plate().every((b) => !b.disabled)).toBe(true)
+    expect(plate().every((b) => !b.disabled && !b.closest('[inert]'))).toBe(true)
     expect(send({ t: 'ok' })).toBe(true)
   })
 
