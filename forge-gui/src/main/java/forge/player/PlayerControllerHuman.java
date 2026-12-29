@@ -2350,7 +2350,7 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             } else if (currentSa.usesTargeting()) {
                 needPrompt = true;
             }
-            if (!needPrompt && !saStr.equals(firstStr)) {
+            if (!needPrompt && !saStr.equals(firstStr) && !InterchangeableTriggers.areSame(activePlayerSAs.get(0), currentSa)) {
                 needPrompt = true;
             }
 

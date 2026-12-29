@@ -21,6 +21,7 @@ import java.util.function.Function;
 
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.testng.annotations.BeforeClass;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 import com.google.gson.JsonArray;
@@ -48,6 +49,7 @@ import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
+import forge.game.trigger.TriggerHandler;
 import forge.game.trigger.WrappedAbility;
 import forge.game.zone.PlayerZone;
 import forge.game.zone.ZoneType;
@@ -657,20 +659,22 @@ public class WebGuiGameTest {
 
     /** Taps the creatures, as an attack does, and puts what that triggers on the stack (game thread). */
     private static void tapAll(Table t, List<Card> creatures) {
+        onGameThread(() -> tapAllHere(t, creatures));
+    }
+
+    private static void tapAllHere(Table t, List<Card> creatures) {
         t.answers = m -> { // the engine asks for the order of what goes on the stack together: as it comes
             JsonArray a = new JsonArray();
             m.getAsJsonArray("items").forEach(i -> a.add(i.getAsJsonObject().get("i")));
             return a;
         };
-        onGameThread(() -> {
-            t.game.getTriggerHandler().resetActiveTriggers();
-            for (Card c : creatures) {
-                c.untap();
-                c.tap(true, null, t.me);
-            }
-            t.game.getTriggerHandler().runWaitingTriggers();
-            t.game.getStack().addAllTriggeredAbilitiesToStack();
-        });
+        t.game.getTriggerHandler().resetActiveTriggers();
+        for (Card c : creatures) {
+            c.untap();
+            c.tap(true, null, t.me);
+        }
+        t.game.getTriggerHandler().runWaitingTriggers();
+        t.game.getStack().addAllTriggeredAbilitiesToStack();
     }
 
     private static List<Card> bears(Table t, int n) {
@@ -799,6 +803,69 @@ public class WebGuiGameTest {
         Set<Integer> marked = new HashSet<>();
         remembered(t).get(0).getAsJsonObject().getAsJsonArray("cardIds").forEach(i -> marked.add(i.getAsInt()));
         assertEquals(marked, Set.of(quest.getId(), copy.getId()));
+    }
+
+    private static long asks(Table t) {
+        return t.sent.stream().filter(m -> m.get("t").getAsString().equals("ask")).count();
+    }
+
+    @Test
+    public void triggersOfOneAbilityThatIgnoreWhatTriggeredThemArentOrdered() {
+        Table t = new Table(2);
+        Card quest = add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        List<Card> bears = bears(t, 6);
+        bears.add(add("Hill Giant", t.me, ZoneType.Battlefield));
+        tapAll(t, bears);
+        assertEquals(t.game.getStack().size(), 7);
+        assertEquals(asks(t), 0, "nothing to order");
+        resolveAll(t, "yes");
+        assertEquals(quests(quest), 7);
+        // a second one's are other abilities: they're ordered as ever
+        add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        tapAll(t, bears);
+        assertEquals(asks(t), 1);
+        assertEquals(t.last("ask").getAsJsonArray("items").size(), 14);
+    }
+
+    @DataProvider
+    public Object[][] tapTriggers() {
+        String counter = "DB$ PutCounter | Defined$ Self | CounterType$ QUEST | CounterNum$ ";
+        return new Object[][] {
+            // the trigger's own params, its effect, a value or a second effect, whether the order is asked
+            {"", counter + "1", "", false},
+            {"", counter + "1 | SubAbility$ DBMore", "DB$ GainLife | Defined$ You | LifeAmount$ 1", false},
+            {"", counter + "1 | SubAbility$ DBMore", "DB$ GainLife | Defined$ TriggeredCardController | LifeAmount$ 1", true},
+            {"", "DB$ PutCounter | Defined$ TriggeredCardLKICopy | CounterType$ P1P1 | CounterNum$ 1", "", true},
+            {"", counter + "DBMore", "TriggeredCard$CardPower", true},
+            {"", counter + "DBMore", "Count$xPaid", true},
+            {"", "DB$ PutCounter | ValidTgts$ Creature | CounterType$ P1P1 | CounterNum$ 1", "", true},
+            {"", "DB$ Untap | Defined$ Self", "", true}, // not one of the simple effects
+            {" | OptionalDecider$ TriggeredCardController", counter + "1", "", true},
+            {" | OrderDuplicates$ True", counter + "1", "", true},
+        };
+    }
+
+    @Test(dataProvider = "tapTriggers")
+    public void triggersAreOrderedWhenTheirCauseMayMatter(String params, String effect, String more, boolean ordered) {
+        Table t = new Table(2);
+        Card host = add("Glorious Anthem", t.me, ZoneType.Battlefield);
+        host.setSVar("TrigEffect", effect);
+        if (!more.isEmpty()) {
+            host.setSVar("DBMore", more);
+        }
+        host.addTrigger(TriggerHandler.parseTrigger("Mode$ Taps | ValidCard$ Creature.YouCtrl | Execute$ TrigEffect | TriggerZones$ Battlefield"
+                + params + " | TriggerDescription$ Whenever a creature you control becomes tapped, do it.", host, true));
+        List<Card> creatures = List.of(add("Grizzly Bears", t.me, ZoneType.Battlefield), add("Hill Giant", t.me, ZoneType.Battlefield));
+        Thread g = gameThread(() -> tapAllHere(t, creatures));
+        until("the triggers to be on the stack, or a target asked for", () -> !g.isAlive()
+                || t.controller.getInputQueue().getInput() instanceof InputSelectTargets && g.getState() == Thread.State.WAITING);
+        assertEquals(asks(t), ordered ? 1 : 0, effect);
+        if (effect.contains("ValidTgts")) {
+            assertTrue(g.isAlive(), "the first one's target");
+        } else {
+            comesBack(g);
+            assertEquals(t.game.getStack().size(), 2);
+        }
     }
 
     private static Card behemoth(Table t, int time) {
