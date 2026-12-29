@@ -3,6 +3,7 @@ import type { AlwaysDto, ClientMessage, PlayerDto } from '../protocol'
 import { send } from '../net'
 import { useBoardUi } from '../board/uiStore'
 import { useForge, NO_IDS } from '../store'
+import { useOverlay } from './overlayKeys'
 import { YIELD_KEYS, atPriority, canYield, settled } from './plate'
 
 export type PassChoice = { label: string; msg: ClientMessage }
@@ -54,13 +55,11 @@ export function PassMenu() {
     return () => clearTimeout(t)
   }, [auto.stopped, auto.stackId])
 
+  useOverlay(open && can && !auto.yield, 30, () => setOpen(false), true)
   useEffect(() => {
     if (!open) return
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        setOpen(false)
-      } else if (YIELD_KEYS[e.key]) setOpen(false)
+      if (YIELD_KEYS[e.key]) setOpen(false)
     }
     const down = (e: PointerEvent) => {
       if (!(e.target instanceof Node && root.current?.contains(e.target))) setOpen(false)

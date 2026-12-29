@@ -30,10 +30,9 @@ export function togglePin() {
   } else if (pinned) usePopover.setState({ pinned: null })
 }
 
-// Esc: closes the peek first, then the pinned panel. Returns whether anything closed.
+// Esc: closes the peek first, then the pinned panel.
 export function closeTop() {
   const { peek, pinned } = usePopover.getState()
   if (peek) peekTimer.close()
   else if (pinned) usePopover.setState({ pinned: null })
-  return !!(peek || pinned)
 }

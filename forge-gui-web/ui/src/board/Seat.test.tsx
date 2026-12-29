@@ -78,6 +78,21 @@ describe('a seat', () => {
     for (const f of ['Talrand: commander damage14', 'Omnath: commander damage9', 'Kenrith: commander damage6', 'xperience2']) expect(list).toContain(f)
   })
 
+  it('closes an open graveyard on Escape, which then doesn’t reach Cancel or End Turn', () => {
+    const ids = Object.values(useForge.getState().cards).slice(0, 3).map((c) => c.id)
+    seat(1, { zones: { ...useForge.getState().players[1].zones, graveyard: ids } })
+    act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'GY 3')!.click())
+    const passed = vi.fn()
+    window.addEventListener('keydown', passed)
+    const esc = () => act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    esc()
+    expect(host.querySelector('[data-zone-viewer]')).toBeNull()
+    expect(passed).not.toHaveBeenCalled()
+    esc()
+    expect(passed).toHaveBeenCalledOnce()
+    window.removeEventListener('keydown', passed)
+  })
+
   it('closes that list on Escape, which then doesn’t reach Cancel or End Turn, and on a click elsewhere', () => {
     seat(1, { counters: { experience: 2, energy: 3, rad: 1 } })
     const more = [...host.querySelectorAll('button')].find((b) => b.textContent === '+2')!

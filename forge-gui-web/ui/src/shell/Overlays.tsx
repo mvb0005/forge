@@ -7,6 +7,7 @@ import { ChooseAsk, OrderAsk } from './AskChoose'
 import { AmountAsk, DamageAsk } from './AskCombat'
 import { AbilityAsk, ConfirmAsk, InputAsk } from './AskSimple'
 import { MinimizeCtx } from './Frame'
+import { useOverlay } from './overlayKeys'
 import { openUndo, undoHasKeys, UndoHost } from './Undo'
 import { Btn, Kbd } from './ui'
 
@@ -74,6 +75,7 @@ function TopMenu() {
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  useOverlay(open, 30, () => { setOpen(false); setConfirming(false) }, true)
   useEffect(() => {
     if (!open) return
     const h = (e: MouseEvent) => {
@@ -88,7 +90,7 @@ function TopMenu() {
   return (
     <div ref={ref} className="fixed right-3 top-3 z-30 flex items-start gap-1.5">
       <div className="relative">
-        <button type="button" aria-label="Menu" onClick={() => { setOpen((o) => !o); setConfirming(false) }}
+        <button type="button" aria-label="Menu" onClick={(e) => { setOpen((o) => !o); setConfirming(false); if (e.detail > 0) e.currentTarget.blur() }}
           className={`rounded-lg border px-2.5 py-1.5 text-xs transition ${open ? 'border-accent text-ink' : 'border-line bg-panel/90 text-ink-dim hover:text-ink'}`}>
           •••
         </button>
@@ -103,8 +105,8 @@ function TopMenu() {
               <div className="p-2">
                 <p className="mb-3 text-sm">Concede this game?</p>
                 <div className="flex gap-2">
-                  <Btn variant="ghost" className="flex-1" onClick={() => setConfirming(false)}>Keep playing</Btn>
-                  <Btn variant="danger" className="flex-1" autoFocus onClick={() => { send({ t: 'concede' }); setOpen(false); setConfirming(false) }}>Concede</Btn>
+                  <Btn variant="ghost" className="flex-1" autoFocus onClick={() => setConfirming(false)}>Keep playing</Btn>
+                  <Btn variant="danger" className="flex-1" onClick={() => { send({ t: 'concede' }); setOpen(false); setConfirming(false) }}>Concede</Btn>
                 </div>
               </div>
             )}

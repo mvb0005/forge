@@ -7,6 +7,7 @@ import { foldLands, type RibbonSource } from '../look/ManaRibbon'
 import { ManaSymbol } from '../look/ManaSymbol'
 import { CounterGem } from '../look/CounterGem'
 import { Icon, MARK_GLYPH } from '../look/glyphs'
+import { useOverlay } from '../shell/overlayKeys'
 import { countersOn, countingDown, splitCounting, timeOn } from './exile'
 import { Face } from './Face'
 import { LandTray } from './LandTray'
@@ -387,22 +388,14 @@ function FactChips({ facts, shown, inline, prefer }: { facts: Fact[]; shown: num
 function FactList({ title, facts, prefer, anchor, onClose }: { title?: string; facts: Fact[]; prefer: 'up' | 'down'; anchor: RefObject<HTMLDivElement | null>; onClose: () => void }) {
   const root = useRef<HTMLDivElement>(null)
   const at = useAnchor(() => anchor.current)
+  useOverlay(true, 60, onClose)
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation() // Escape is also Cancel / End Turn
-      onClose()
-    }
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node
       if (!root.current?.contains(t) && !anchor.current?.contains(t)) onClose()
     }
-    window.addEventListener('keydown', onKey, true)
     window.addEventListener('pointerdown', onDown, true)
-    return () => {
-      window.removeEventListener('keydown', onKey, true)
-      window.removeEventListener('pointerdown', onDown, true)
-    }
+    return () => window.removeEventListener('pointerdown', onDown, true)
   }, [anchor, onClose])
   const w = 270
   const p = at && placePopup(at, { w, h: (facts.length + (title ? 1 : 0)) * 24 + 20 }, { w: window.innerWidth, h: window.innerHeight }, prefer)
@@ -801,17 +794,13 @@ function ZoneViewer({ player, zone, prefer }: { player: PlayerDto; zone: Zone; p
   const mine = useForge((s) => !!s.game?.localPlayerIds.includes(player.id))
   const setZoneView = useBoardUi((s) => s.setZoneView)
   const list = useMemo(() => [...zoneIds(player, zone)].reverse().map((id) => cards[id]).filter((c): c is CardDto => !!c), [player, zone, cards])
+  useOverlay(true, 60, () => setZoneView(null))
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setZoneView(null)
     const onDown = (e: PointerEvent) => {
       if (!(e.target as Element).closest?.('[data-zone-viewer]')) setZoneView(null)
     }
-    window.addEventListener('keydown', onKey)
     window.addEventListener('pointerdown', onDown)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('pointerdown', onDown)
-    }
+    return () => window.removeEventListener('pointerdown', onDown)
   }, [setZoneView])
   // Exile: the cards with counters on them first, apart from the rest.
   const { counting, rest } = useMemo(() => (zone === 'exile' ? splitCounting(list) : { counting: [], rest: list }), [zone, list])

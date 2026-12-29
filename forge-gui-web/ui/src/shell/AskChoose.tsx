@@ -290,7 +290,7 @@ function StackOrder({ ask }: { ask: AskOf<'order'> }) {
   // The card beside the list: the row under the pointer, else the last row clicked.
   const [pinned, setPinned] = useState<number>(() => ask.items[0]?.i ?? 0)
   const submit = () => answer(ask.id, chosen)
-  useDialogKeys(!minimized, submit)
+  useDialogKeys(!minimized, submit, undefined, true)
   const { row, over } = useDragReorder((from, to) => setChosen((c) => move(c, from, to)))
   const byI = new Map(ask.items.map((it) => [it.i, it]))
   const shown = hot ?? pinned
@@ -303,10 +303,12 @@ function StackOrder({ ask }: { ask: AskOf<'order'> }) {
       message="They go on the stack together. The top one resolves first."
       size="lg"
       aside={preview ? <CardTile card={preview} width={200} /> : undefined}
-      hint={<span className="inline-flex gap-3"><span>Drag or use the arrows</span><EnterHint /></span>}
+      hint={<span className="inline-flex gap-3"><span>Drag or use the arrows</span><span className="inline-flex items-center gap-1.5"><Kbd>Space</Kbd> or <EnterHint /></span></span>}
       footer={<Btn variant="primary" onClick={submit}>Put on the stack</Btn>}
     >
-      <ol className="flex flex-col gap-1.5" onPointerLeave={() => setHot(null)}>
+      {/* An arrow clicked with the mouse doesn't keep the focus, or Space and Enter would press it again. */}
+      <ol className="flex flex-col gap-1.5" onPointerLeave={() => setHot(null)}
+        onClick={(e) => { if (e.detail > 0 && document.activeElement instanceof HTMLElement) document.activeElement.blur() }}>
         {end('Resolves first')}
         {chosen.map((i, n) => {
           const it = byI.get(i)!

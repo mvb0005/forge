@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSendTap } from '../net'
 import type { Ask, CardDto, ClientMessage } from '../protocol'
 import { useForge } from '../store'
@@ -65,6 +65,45 @@ describe('stack order', () => {
     expect(rows()[0].textContent).toContain('Birds of Paradise')
     act(() => button(/Put on the stack/).click())
     expect(sent).toEqual([{ t: 'answer', id: 7, value: [1, 0] }])
+  })
+
+  describe('Space', () => {
+    const press = (repeat = false) => act(() => {
+      const at = document.activeElement ?? document.body
+      if (at.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', repeat, bubbles: true, cancelable: true })) && at instanceof HTMLButtonElement) at.click()
+    })
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+    const settle = () => vi.advanceTimersByTime(451)
+
+    it('confirms, once the dialog has been there a moment', () => {
+      mount(ask)
+      press() // it was for the table
+      expect(sent).toEqual([])
+      settle()
+      press(true)
+      expect(sent).toEqual([])
+      press()
+      expect(sent).toEqual([{ t: 'answer', id: 7, value: [0, 1] }])
+    })
+
+    it('confirms after an arrow was clicked with the mouse', () => {
+      mount(ask)
+      settle()
+      const up = rows()[1].querySelector<HTMLButtonElement>('button[title="Move up"]')!
+      act(() => { up.focus(); up.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
+      press()
+      expect(sent).toEqual([{ t: 'answer', id: 7, value: [1, 0] }])
+    })
+
+    it('presses an arrow reached with Tab', () => {
+      mount(ask)
+      settle()
+      act(() => rows()[1].querySelector<HTMLButtonElement>('button[title="Move up"]')!.focus())
+      press()
+      expect(sent).toEqual([])
+      expect(rows()[0].textContent).toContain('Birds of Paradise')
+    })
   })
 
   it("keeps the clicked row's card beside the list after the pointer leaves", () => {

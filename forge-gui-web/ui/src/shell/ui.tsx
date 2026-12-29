@@ -4,6 +4,7 @@ import { usePeek } from '../popover/usePeek'
 import { send } from '../net'
 import type { CardDto, ManaColor } from '../protocol'
 import { useForge } from '../store'
+import { useOverlay } from './overlayKeys'
 import './shell.css'
 
 export function answer(id: number, value: unknown) {
@@ -155,25 +156,27 @@ export function useDragReorder(onMove: (from: number, to: number) => void) {
   return { row, over }
 }
 
-// Enter / Escape for the open dialog. Ignored while minimised.
-export function useDialogKeys(active: boolean, onEnter?: () => void, onEsc?: () => void) {
-  const ref = useRef({ onEnter, onEsc })
+const SETTLE_MS = 450 // as PromptBar's: Space is the key that passes, so one in a dialog's first moment was for the table
+
+// Enter / Escape for the open dialog, and Space with `space`. Ignored while minimised.
+export function useDialogKeys(active: boolean, onEnter?: () => void, onEsc?: () => void, space = false) {
+  const ref = useRef({ onEnter })
+  useOverlay(active, 40, onEsc, true)
   useLayoutEffect(() => {
-    ref.current = { onEnter, onEsc }
+    ref.current = { onEnter }
   })
   useEffect(() => {
     if (!active) return
+    const since = Date.now()
     const h = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && ref.current.onEnter) {
+      if ((e.key === 'Enter' || (space && e.key === ' ')) && ref.current.onEnter) {
         if (e.target instanceof HTMLButtonElement && e.target.closest('[role=dialog]')) return // that button handles it
         e.preventDefault()
+        if (e.key === ' ' && (e.repeat || Date.now() - since < SETTLE_MS)) return
         ref.current.onEnter()
-      } else if (e.key === 'Escape' && ref.current.onEsc) {
-        e.preventDefault()
-        ref.current.onEsc()
       }
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [active])
+  }, [active, space])
 }

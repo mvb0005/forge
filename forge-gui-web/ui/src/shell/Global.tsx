@@ -2,6 +2,7 @@ import { goBack, inLobby } from '../discord'
 import { useEffect, useState } from 'react'
 import { milestoneLine } from '../popover/stats'
 import { useForge } from '../store'
+import { useOverlay } from './overlayKeys'
 import { Btn, IconBtn } from './ui'
 
 const NONE: number[] = []
@@ -62,10 +63,11 @@ export function GameOverModal() {
   const players = useForge((s) => s.players)
   const close = useForge((s) => s.clearGameOver)
   const back = useForge((s) => s.returnUrl)
+  useOverlay(!!over, 50, close, true)
   useEffect(() => {
     if (!over) return
     const h = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === 'Escape') close()
+      if (e.key === 'Enter') close()
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)

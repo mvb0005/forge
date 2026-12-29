@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { send } from '../net'
 import { useBoardUi } from '../board/uiStore'
 import { useForge } from '../store'
+import { overlayTakes } from './overlayKeys'
 
 const FLASH_MS = 3500
 // As PromptBar's buttons: a press in the first moment after the offer appears was meant for what came before it.
@@ -40,7 +41,7 @@ export function PassAhead() {
     const h = (e: KeyboardEvent) => {
       const s = useForge.getState()
       const a = s.ahead
-      if (e.key !== ' ' || e.repeat || s.ask || s.gameOver || s.buttons?.ok.enabled || !a?.open || a.passed) return
+      if (e.key !== ' ' || e.repeat || s.ask || s.gameOver || s.buttons?.ok.enabled || !a?.open || a.passed || overlayTakes(e)) return
       if (e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName))) return
       e.preventDefault()
       if (settled()) send({ t: 'passAhead', round: a.round })

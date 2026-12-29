@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Region } from '../table/contract'
 import { usePeek } from '../popover/usePeek'
 import { send } from '../net'
+import { useOverlay } from '../shell/overlayKeys'
 import { NO_IDS, entityKey, useForge, type Reveal } from '../store'
 import type { CardDto } from '../protocol'
 import { CardImage } from './CardImage'
@@ -88,6 +89,7 @@ export function RevealFlyout({ area }: { area: (ownerId: number | null) => Regio
   const r = picks ?? reopened ?? (latest && latest.key !== gone ? latest : null)
   const pinned = reopened != null
   const held = pinned || looking
+  useOverlay(pinned && !picks, 40, () => openReveal(null))
 
   const arm = (ms: number) => {
     clearTimeout(timer.current)

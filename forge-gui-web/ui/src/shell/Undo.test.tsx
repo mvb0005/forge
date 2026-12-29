@@ -56,6 +56,13 @@ describe('an undo request to answer', () => {
     expect(sent).toEqual([{ t: 'undoAnswer', id: 9, accept: true }])
   })
 
+  it('says whose choice an accepted undo waits for', () => {
+    mount(null, { ...request([]), approved: true, waitingOn: 1 })
+    expect(document.body.textContent).toContain('once you finish your choice')
+    act(() => useForge.setState({ undoRequest: { ...request([]), approved: true, waitingOn: 2 } }))
+    expect(document.body.textContent).toContain('once Ann finishes their choice')
+  })
+
   it('gives the ask back once answered', () => {
     mount(discard, request([1]))
     act(() => useForge.setState({ undoRequest: null }))

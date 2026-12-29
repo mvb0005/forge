@@ -187,14 +187,11 @@ describe('the control panel', () => {
     expect(sent.map((m) => m.t)).toEqual(['ok', 'cancel'])
   })
 
-  it('leaves the keys to a dialog, and Esc to an open zone viewer', () => {
+  it('leaves the keys to a dialog', () => {
     buttons('OK', 'Cancel')
     settle()
     act(() => useForge.setState({ ask: { t: 'ask', id: 1, kind: 'option' } as unknown as Ask }))
     press(' ')
-    press('Escape')
-    act(() => useForge.setState({ ask: null }))
-    act(() => useBoardUi.setState({ zoneView: { playerId: 1, zone: 'graveyard' } }))
     press('Escape')
     expect(sent).toEqual([])
   })

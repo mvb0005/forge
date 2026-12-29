@@ -2,10 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useShallow } from 'zustand/react/shallow'
 import { goBack, inLobby } from '../discord'
 import { send } from '../net'
-import { useBoardUi } from '../board/uiStore'
 import { stepWords } from '../look/phase'
 import { MoreTime } from '../board/Callouts'
 import { PassAhead } from './PassAhead'
+import { overlayTakes } from './overlayKeys'
 import { PassMenu } from './PassMenu'
 import { openUndo, undoHasKeys } from './Undo'
 import { SETTLE_MS, YIELD_KEYS, canYield, plateWords, settled, unsettle } from './plate'
@@ -20,6 +20,7 @@ function isTyping(t: EventTarget | null) {
 export function PromptHeadline() {
   const { text, instruction, waiting, passing, stopped, head, refused, notes, picked } = usePrompt()
   const phase = useForge((s) => s.game?.phase ?? null)
+  const over = useForge((s) => !!s.game?.gameOver)
   const left = useRespondCountdown()
   const threat = useThreatLine()
   if (!text) return null
@@ -36,7 +37,7 @@ export function PromptHeadline() {
     >
       <span style={{ position: 'absolute', left: 0, top: 6, bottom: 6, width: 3, borderRadius: 2, background: waiting ? 'var(--lk-parchment-mute)' : 'var(--lk-gold)' }} />
       <div className="lk-label" style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 11.5, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: waiting ? 'var(--lk-parchment-dim)' : 'var(--lk-gold)' }}>
-        <span style={{ whiteSpace: 'nowrap' }}>{passing ? 'Passing' : waiting ? 'Waiting' : head ?? 'Your move'}</span>
+        <span style={{ whiteSpace: 'nowrap' }}>{over ? 'Game over' : passing ? 'Passing' : waiting ? 'Waiting' : head ?? 'Your move'}</span>
         {step && <span style={{ fontWeight: 500, letterSpacing: '0.04em', color: 'var(--lk-parchment-mute)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{step}</span>}
         {left != null && !waiting && (
           <span title="The server passes priority for you when this runs out" style={{ marginLeft: 'auto', whiteSpace: 'nowrap', color: left <= 3 ? 'var(--lk-danger, #e0695c)' : 'var(--lk-parchment-dim)', fontVariantNumeric: 'tabular-nums' }}>
@@ -141,6 +142,7 @@ export function PromptBar() {
     const h = (e: KeyboardEvent) => {
       const s = useForge.getState()
       if (s.ask || undoHasKeys(s) || s.gameOver || isTyping(e.target) || e.altKey || e.metaKey) return
+      if ((e.key === ' ' || e.key === 'Enter') && overlayTakes(e)) return
       const b = s.buttons
       const pass = canYield(s) && !e.ctrlKey && !e.shiftKey ? YIELD_KEYS[e.key] : undefined
       if ((e.key === ' ' || e.key === 'Enter' || e.key === 'Escape' || pass) && !settled()) {
@@ -158,7 +160,7 @@ export function PromptBar() {
           send({ t: 'ok' })
         }
       } else if (e.key === 'Escape') {
-        if (b?.cancel.enabled && plateWords(s).esc && !useBoardUi.getState().zoneView) {
+        if (b?.cancel.enabled && plateWords(s).esc) {
           e.preventDefault()
           send({ t: 'cancel' })
         }

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { PhaseName } from '../protocol'
+import { useOverlay } from '../shell/overlayKeys'
 import { useForge } from '../store'
 import type { TableMode } from '../table/contract'
 import { peekSections, type PeekContext, type PeekSection } from '../table/peek'
@@ -21,24 +22,20 @@ const toneCls: Record<NonNullable<PeekSection['tone']>, string> = {
 
 const modeOf = (phase: PhaseName | null): TableMode => (phase?.startsWith('COMBAT_') ? 'combat' : 'main')
 
-// Mount once. Shows the hovered/focused peek and the pinned Inspect panel; owns Esc and the inspect key.
+// Mount once. Shows the hovered/focused peek and the pinned Inspect panel; owns the inspect key.
 export function PeekRoot() {
   const peek = usePopover((s) => s.peek)
   const pinned = usePopover((s) => s.pinned)
 
+  useOverlay(!!(peek || pinned), 80, closeTop)
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (closeTop()) {
-          e.preventDefault()
-          e.stopPropagation()
-        }
-      } else if (isInspectKey(e) && (usePopover.getState().peek || usePopover.getState().pinned)) {
+      if (isInspectKey(e) && (usePopover.getState().peek || usePopover.getState().pinned)) {
         e.preventDefault()
         togglePin()
       }
     }
-    window.addEventListener('keydown', h, true) // capture: Esc must not also reach PromptBar's cancel
+    window.addEventListener('keydown', h, true)
     return () => window.removeEventListener('keydown', h, true)
   }, [])
 

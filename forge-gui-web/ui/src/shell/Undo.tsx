@@ -3,7 +3,7 @@ import { stepWords, turnOf } from '../look/phase'
 import { send } from '../net'
 import type { PhaseName, PlayerDto, UndoPoint } from '../protocol'
 import { useForge } from '../store'
-import { EnterHint, Frame, MinimizeCtx } from './Frame'
+import { EnterHint, Frame, MinimizeCtx, useMinimized } from './Frame'
 import { Btn, Kbd, useDialogKeys } from './ui'
 
 // Undo (docs/UNDO.md): pick a point of the game's history to rewind to. The server keeps the points and decides;
@@ -68,7 +68,7 @@ function UndoDialog() {
     send({ t: 'undoTo', id: sel })
     close()
   }
-  useDialogKeys(true, go, close)
+  useDialogKeys(true, useMinimized() ? undefined : go, close)
 
   const turns: { turn: number; head: string; points: UndoPoint[] }[] = []
   for (const p of points ?? []) {
@@ -148,7 +148,7 @@ function UndoRequestView() {
   const status = req.running
     ? `Rewinding to ${label}…`
     : req.approved
-    ? req.waitingOn != null ? `Undo to ${label}: once ${nameOf(players, local, req.waitingOn)} finishes their choice` : `Undoing to ${label}…`
+    ? req.waitingOn != null ? `Undo to ${label}: once ${local.includes(req.waitingOn) ? 'you finish your' : `${nameOf(players, local, req.waitingOn)} finishes their`} choice` : `Undoing to ${label}…`
     : `Undo to ${label}: waiting for ${others}`
   return (
     <div data-undo-request className="shell-in lk-plate fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full px-5 py-2.5 text-sm">
@@ -170,7 +170,7 @@ function UndoAsk({ id, who, label }: { id: number; who: string; label: string })
 }
 
 function UndoAskBody({ who, label, answer }: { who: string; label: string; answer: (accept: boolean) => void }) {
-  useDialogKeys(true, () => answer(true), () => answer(false))
+  useDialogKeys(!useMinimized(), () => answer(true), () => answer(false))
   return (
     <Frame
       title="Undo?"
