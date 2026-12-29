@@ -58,10 +58,11 @@ uses `GameHistory` instead:
   normal end. Folded points too: `-Dforge.history=true -Dforge.history.verify=true` on `sim` rewinds to the oldest
   (folded) point every 6 turns once folding started and compares the board: 10 of 10 the same, at turns 16 and 18.
 
-- **Late in a long game** (2026-12-28; the same 4-player sim, one real rewind by one point): a rewind of 1.14 million
+- **Late in a long game** (2026-12-28; four bots with Commander precons, one real rewind by one point): a rewind of 1.14 million
   objects (turn 32, 170 points kept) took 8.0 s and one of 2.2 million (turn 41, 265 points) 25.4 s, almost all of it
   reseeding the recorder. Its identity map was filled in another map's order while it grew, which is quadratic. With
-  the maps sized up front: 1.7 s and 2.7 s. Most of those objects are layer tables the game no longer reaches (the
+  the maps sized up front: 1.7 s and 2.7 s (3 GB heap). With the 1 GB heap, folding included, 11 rewinds of 1.0 to 1.8
+  million objects took 0.8 to 1.9 s each. Most of those objects are layer tables the game no longer reaches (the
   board itself was 0.3 to 0.5 million), so composing only what is reachable would be the next step.
 
 ## Web (`forge-gui-web`)
