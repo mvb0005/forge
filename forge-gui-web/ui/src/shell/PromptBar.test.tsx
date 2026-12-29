@@ -447,6 +447,12 @@ describe('a "you may" trigger', () => {
     expect(labels().some((l) => l?.startsWith('Always'))).toBe(false)
   })
 
+  it('has none once the game is over', () => {
+    confirm(3)
+    act(() => useForge.setState({ game: { ...useForge.getState().game!, gameOver: true } }))
+    expect(labels().some((l) => l?.startsWith('Always'))).toBe(false)
+  })
+
   it('the pass menu lists what is remembered, with the way back', () => {
     click('Pass until')
     expect(host.textContent).not.toContain('Ask again')

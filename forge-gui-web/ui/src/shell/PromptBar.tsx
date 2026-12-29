@@ -175,7 +175,7 @@ export function PromptBar() {
 
   // A "you may" trigger: each answer has its "always" beside it, which the server remembers for this ability.
   const trigger = buttons?.trigger
-  const always = (yes: boolean) => trigger != null && !spectating && (
+  const always = (yes: boolean) => trigger != null && !spectating && !over && (
     <button type="button" onClick={() => settled() && send({ t: 'trigger', id: trigger, answer: yes ? 'yes' : 'no' })}
       title={`${yes ? 'Yes' : 'No'} to this trigger now and every time for the rest of the game. Undo it under “Pass until…”.`}
       style={{ ...plateButton(false), flex: '1 1 0', minHeight: yes ? 40 : 34, padding: '0 6px', fontSize: 13.5, letterSpacing: '0.02em', opacity: settling ? 0.6 : 1 }}>
