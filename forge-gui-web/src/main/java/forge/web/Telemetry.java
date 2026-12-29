@@ -49,7 +49,7 @@ class Telemetry {
     private static final Field ERROR_NAME = matching("[A-Za-z]{0,40}(Error|Exception)", "other");
     private static final Field ERROR_AT = matching("(?!.*[0-9a-fA-F]{32})[A-Za-z0-9_-]{1,60}(\\.[A-Za-z0-9_-]{1,8}){1,2}:\\d{1,7}:\\d{1,7}", null);
     private static final Set<String> CLIENT_TYPES = Set.of("selectCard", "selectPlayer", "ok", "cancel", "moreTime", "passAhead",
-            "unpassAhead", "yield", "unyield", "holdPriority", "answer", "useMana", "undoPoints", "undoTo", "undoAnswer",
+            "unpassAhead", "yield", "unyield", "holdPriority", "trigger", "answer", "useMana", "undoPoints", "undoTo", "undoAnswer",
             "undoWithdraw", "concede", "alphaStrike", "reorderHand", "takeOver");
     private static final Field CLIENT_TYPE = v -> !v.isString() ? null
             : CLIENT_TYPES.contains(v.getAsString()) ? v : new JsonPrimitive("other");

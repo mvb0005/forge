@@ -40,15 +40,19 @@ import forge.game.GameType;
 import forge.game.Match;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.CounterEnumType;
 import forge.game.event.GameEventPlayerPriority;
 import forge.game.event.GameEventTurnPhase;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
+import forge.game.spellability.SpellAbilityStackInstance;
+import forge.game.trigger.WrappedAbility;
 import forge.game.zone.PlayerZone;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.HostedMatch;
+import forge.gamemodes.match.input.InputConfirm;
 import forge.gamemodes.match.input.InputSelectTargets;
 import forge.gui.GuiBase;
 import forge.localinstance.properties.ForgePreferences.FPref;
@@ -647,6 +651,259 @@ public class WebGuiGameTest {
         ImmutablePair<CardCollection, CardCollection> got = scry(t, new CardCollection(lib));
         assertEquals(t.last("ask").get("rest").getAsInt(), 0);
         assertEquals(List.copyOf(got.getLeft()), List.of(lib.get(1), lib.get(0)), "all of it, in the new order");
+    }
+
+    // ------------------------------------------------------------------ always yes, always no to a "you may" trigger
+
+    /** Taps the creatures, as an attack does, and puts what that triggers on the stack (game thread). */
+    private static void tapAll(Table t, List<Card> creatures) {
+        t.answers = m -> { // the engine asks for the order of what goes on the stack together: as it comes
+            JsonArray a = new JsonArray();
+            m.getAsJsonArray("items").forEach(i -> a.add(i.getAsJsonObject().get("i")));
+            return a;
+        };
+        onGameThread(() -> {
+            t.game.getTriggerHandler().resetActiveTriggers();
+            for (Card c : creatures) {
+                c.untap();
+                c.tap(true, null, t.me);
+            }
+            t.game.getTriggerHandler().runWaitingTriggers();
+            t.game.getStack().addAllTriggeredAbilitiesToStack();
+        });
+    }
+
+    private static List<Card> bears(Table t, int n) {
+        List<Card> out = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            out.add(add("Grizzly Bears", t.me, ZoneType.Battlefield));
+        }
+        return out;
+    }
+
+    /** Resolves the whole stack on a game thread, answering each optional trigger; returns how many were asked about. */
+    private static int resolveAll(Table t, String... answers) {
+        int from = t.sent.size();
+        Thread g = gameThread(() -> {
+            while (!t.game.getStack().isEmpty()) {
+                t.game.getStack().resolveStack();
+            }
+        });
+        int asked = 0;
+        for (int i = from; g.isAlive() || i < t.sent.size();) {
+            if (i >= t.sent.size()) {
+                Thread.onSpinWait();
+                continue;
+            }
+            JsonObject m = t.sent.get(i++);
+            if (!m.get("t").getAsString().equals("buttons") || !m.has("trigger")) {
+                continue;
+            }
+            assertTrue(asked < answers.length, "asked once more than expected: " + m);
+            until("the game to wait", () -> g.getState() == Thread.State.WAITING);
+            String a = answers[asked++];
+            t.session.onClientMessage(a.equals("ok") || a.equals("cancel") ? client(a) : always(m.get("trigger").getAsInt(), a));
+        }
+        comesBack(g);
+        assertEquals(asked, answers.length, "questions");
+        return asked;
+    }
+
+    private static JsonObject always(int id, String answer) {
+        JsonObject m = client("trigger");
+        m.addProperty("id", id);
+        m.addProperty("answer", answer);
+        return m;
+    }
+
+    private static int quests(Card c) {
+        return c.getCounters(CounterEnumType.QUEST);
+    }
+
+    private static JsonArray remembered(Table t) {
+        return t.last("triggers").getAsJsonArray("always");
+    }
+
+    @Test
+    public void anOptionalTriggerAsksEachTime() {
+        Table t = new Table(2);
+        Card quest = add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        tapAll(t, bears(t, 3));
+        assertEquals(t.game.getStack().size(), 3);
+        resolveAll(t, "ok", "cancel", "ok");
+        assertEquals(quests(quest), 2);
+        assertEquals(t.last("triggers"), null, "nothing was asked to be remembered");
+    }
+
+    @Test
+    public void alwaysYesAnswersTheOnesAlreadyOnTheStackToo() {
+        Table t = new Table(2);
+        Card quest = add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        List<Card> bears = bears(t, 14);
+        tapAll(t, bears);
+        assertEquals(t.game.getStack().size(), 14);
+        resolveAll(t, "yes");
+        assertEquals(quests(quest), 14);
+        tapAll(t, bears);
+        resolveAll(t); // and the next attack's
+        assertEquals(quests(quest), 28);
+        JsonObject a = remembered(t).get(0).getAsJsonObject();
+        assertEquals(a.get("card").getAsString(), "Quest for Renewal");
+        assertTrue(a.get("yes").getAsBoolean());
+        assertTrue(a.get("text").getAsString().contains("you may put a quest counter"), a.toString());
+        assertEquals(a.getAsJsonArray("cardIds"), ids(quest));
+    }
+
+    @Test
+    public void alwaysNoDeclinesThemAll() {
+        Table t = new Table(2);
+        Card quest = add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        tapAll(t, bears(t, 5));
+        resolveAll(t, "ok", "no");
+        assertEquals(quests(quest), 1);
+        assertFalse(remembered(t).get(0).getAsJsonObject().get("yes").getAsBoolean());
+    }
+
+    @Test
+    public void askAgainAsksAgain() {
+        Table t = new Table(2);
+        Card quest = add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        List<Card> bears = bears(t, 2);
+        tapAll(t, bears);
+        resolveAll(t, "yes");
+        t.session.onClientMessage(always(remembered(t).get(0).getAsJsonObject().get("id").getAsInt(), "ask"));
+        assertEquals(remembered(t).size(), 0);
+        tapAll(t, bears);
+        resolveAll(t, "cancel", "cancel");
+        assertEquals(quests(quest), 2);
+    }
+
+    @Test
+    public void alwaysIsPerAbilityAndCoversEveryCopyOfIt() {
+        Table t = new Table(2);
+        Card quest = add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        Card copy = add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        List<Card> bears = bears(t, 2);
+        tapAll(t, bears);
+        assertEquals(t.game.getStack().size(), 4);
+        resolveAll(t, "yes");
+        assertEquals(quests(quest) + quests(copy), 4);
+        // another "you may": Fungal Behemoth's still asks
+        Card behemoth = behemoth(t, 1);
+        int from = t.sent.size();
+        removeTimeCounter(t, behemoth, bears.get(0));
+        resolveAll(t, "ok");
+        assertEquals(bears.get(0).getCounters(CounterEnumType.P1P1), 1);
+        assertTrue(t.sent.size() > from);
+        decision(t);
+        Set<Integer> marked = new HashSet<>();
+        remembered(t).get(0).getAsJsonObject().getAsJsonArray("cardIds").forEach(i -> marked.add(i.getAsInt()));
+        assertEquals(marked, Set.of(quest.getId(), copy.getId()));
+    }
+
+    private static Card behemoth(Table t, int time) {
+        Card c = add("Fungal Behemoth", t.me, ZoneType.Exile);
+        c.setCounters(CounterEnumType.TIME, time);
+        return c;
+    }
+
+    /** Its trigger goes on the stack: it asks for a target, and gets this one. */
+    private static void removeTimeCounter(Table t, Card behemoth, Card target) {
+        Thread g = gameThread(() -> {
+            t.game.getTriggerHandler().resetActiveTriggers();
+            behemoth.subtractCounter(CounterEnumType.TIME, 1, t.me);
+            t.game.getTriggerHandler().runWaitingTriggers();
+            t.game.getStack().addAllTriggeredAbilitiesToStack();
+        });
+        until("no target was asked for", () -> t.controller.getInputQueue().getInput() instanceof InputSelectTargets
+                && g.getState() == Thread.State.WAITING);
+        assertFalse(t.last("buttons").has("trigger"), "choosing a target isn't the trigger's yes or no");
+        JsonObject click = client("selectCard");
+        click.addProperty("cardId", target.getId());
+        click.addProperty("shift", false);
+        click.addProperty("button", 1);
+        t.session.onClientMessage(click);
+        if (t.controller.getInputQueue().getInput() instanceof InputSelectTargets) {
+            t.session.onClientMessage(client("ok"));
+        }
+        comesBack(g);
+        assertEquals(t.game.getStack().size(), 1);
+    }
+
+    @Test
+    public void aTargetIsStillAskedForWithAlwaysYes() {
+        Table t = new Table(2);
+        Card behemoth = behemoth(t, 3);
+        List<Card> bears = bears(t, 2);
+        removeTimeCounter(t, behemoth, bears.get(0));
+        resolveAll(t, "yes");
+        removeTimeCounter(t, behemoth, bears.get(1));
+        resolveAll(t);
+        assertEquals(bears.get(0).getCounters(CounterEnumType.P1P1), 1);
+        assertEquals(bears.get(1).getCounters(CounterEnumType.P1P1), 1);
+        decision(t);
+        assertEquals(remembered(t).get(0).getAsJsonObject().getAsJsonArray("cardIds"), ids(behemoth), "found in exile");
+    }
+
+    @Test
+    public void anAnswerForAnotherTriggerIsRefused() {
+        Table t = new Table(2);
+        Card quest = add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        tapAll(t, bears(t, 1));
+        Thread g = gameThread(() -> t.game.getStack().resolveStack());
+        until("nothing was asked", () -> t.last("buttons") != null && t.last("buttons").has("trigger") && g.getState() == Thread.State.WAITING);
+        int id = t.last("buttons").get("trigger").getAsInt();
+        t.session.onClientMessage(always(id + 1, "yes"));
+        t.session.onClientMessage(always(id, "perhaps"));
+        assertTrue(t.controller.getInputQueue().getInput() instanceof InputConfirm, "still asking");
+        assertEquals(t.last("notice").get("level").getAsString(), "flash");
+        t.session.onClientMessage(client("cancel"));
+        comesBack(g);
+        t.session.onClientMessage(always(id, "yes")); // late: nothing is asked now
+        assertEquals(quests(quest), 0);
+        assertEquals(t.last("triggers"), null);
+        tapAll(t, List.of(add("Grizzly Bears", t.me, ZoneType.Battlefield)));
+        resolveAll(t, "cancel");
+    }
+
+    @Test
+    public void anotherYesOrNoIsNoOptionalTrigger() {
+        Table t = new Table(2);
+        add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        tapAll(t, bears(t, 1));
+        SpellAbilityStackInstance top = t.game.getStack().peek();
+        SpellAbility inner = ((WrappedAbility) top.getSpellAbility()).getWrappedAbility();
+        // an effect's own question, while that trigger resolves
+        Thread g = gameThread(() -> InputConfirm.confirm(t.controller, inner, "Do it?"));
+        until("nothing was asked", () -> t.last("prompt") != null && t.last("prompt").get("message").getAsString().equals("Do it?")
+                && g.getState() == Thread.State.WAITING);
+        assertEquals(t.last("buttons").getAsJsonObject("ok").get("label").getAsString(), "Yes");
+        assertFalse(t.last("buttons").has("trigger"));
+        t.session.onClientMessage(client("ok"));
+        comesBack(g);
+    }
+
+    @Test
+    public void aReconnectStillHasTheQuestionAndWhatWasRemembered() {
+        Table t = new Table(2);
+        Card quest = add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        List<Card> bears = bears(t, 2);
+        tapAll(t, bears);
+        Thread g = gameThread(() -> t.game.getStack().resolveStack());
+        until("nothing was asked", () -> t.last("buttons") != null && t.last("buttons").has("trigger") && g.getState() == Thread.State.WAITING);
+        JsonElement id = t.last("buttons").get("trigger");
+        t.sent.clear();
+        t.session.onConnect(t);
+        assertEquals(t.last("buttons").get("trigger"), id);
+        assertEquals(t.last("triggers"), null);
+        t.session.onClientMessage(always(id.getAsInt(), "yes"));
+        comesBack(g);
+        JsonObject before = t.last("triggers");
+        t.sent.clear();
+        t.session.onConnect(t);
+        assertEquals(t.last("triggers"), before);
+        resolveAll(t);
+        assertEquals(quests(quest), 2);
     }
 
     // ---------------------------------------------------------------- the state while the game changes it

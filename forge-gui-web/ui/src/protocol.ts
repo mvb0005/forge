@@ -159,7 +159,7 @@ export type ServerMessage =
       logAppend?: LogEntry[]; logReset?: true
     }
   | { t: 'prompt'; playerId: number; message: string; cardId: number | null }
-  | { t: 'buttons'; playerId: number; ok: { label: string; enabled: boolean }; cancel: { label: string; enabled: boolean }; focusOk: boolean }
+  | { t: 'buttons'; playerId: number; ok: { label: string; enabled: boolean }; cancel: { label: string; enabled: boolean }; focusOk: boolean; trigger?: number }
   | { t: 'selectables'; cardIds: number[]; playerIds?: number[]; min: number; max: number }
   | { t: 'highlight'; entities: EntityRef[]; on: boolean }
   | { t: 'playable'; cardIds: number[] }
@@ -182,6 +182,8 @@ export type ServerMessage =
   // This seat's "pass until …" (cap autopass): what it waits for, whether you hold priority after your own spells,
   // and why the last one ended early (with the stack item to point at).
   | { t: 'autopass'; yield: YieldDto | null; hold: boolean; stopped?: string; stackId?: number }
+  // The optional triggers this seat has answered for good, and which of its cards have each now (cap triggers).
+  | { t: 'triggers'; always: AlwaysDto[] }
   | AssistMessage
   | { t: 'error'; message: string }
 
@@ -191,6 +193,9 @@ export type UndoPoint = { id: number; turn: number; phase: PhaseName | ''; activ
 // waiting: the human seats yet to accept; approved: everyone did, it happens at the next priority (waitingOn: a seat
 // making another choice first)
 export type UndoRequest = { id: number; by: number; turn?: number; phase?: PhaseName | ''; active?: number; priority?: number; waiting: number[]; approved: boolean; waitingOn?: number }
+
+// `id` is the one `buttons.trigger` gives while it's being asked; `card` and `text` are the trigger's.
+export type AlwaysDto = { id: number; card: string; text: string; yes: boolean; cardIds: number[] }
 
 export type YieldDto = { kind: YieldKind; label: string; playerId?: number }
 
@@ -206,6 +211,7 @@ export type ClientMessage =
   | { t: 'yield'; kind: YieldKind; playerId?: number } // pass until …; endStep names an opponent
   | { t: 'unyield' } // stop passing
   | { t: 'holdPriority'; on: boolean } // ask after your own spells and abilities too
+  | { t: 'trigger'; id: number; answer: 'yes' | 'no' | 'ask' } // always yes / always no to the one being asked; ask again
   | { t: 'cancel' }
   | { t: 'answer'; id: number; value: unknown }
   | { t: 'useMana'; color: ManaColor }

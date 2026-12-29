@@ -38,6 +38,7 @@ import forge.game.zone.ZoneType;
 import forge.game.player.PlayerView;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityView;
+import forge.game.trigger.WrappedAbility;
 import forge.gamemodes.match.AbstractGuiGame;
 import forge.gamemodes.match.Selection;
 import forge.trackable.TrackableObject;
@@ -57,6 +58,7 @@ import forge.gui.interfaces.IGuiGame;
 import forge.interfaces.IGameController;
 import forge.item.PaperCard;
 import forge.localinstance.skin.FSkinProp;
+import forge.player.AutoYieldStore.TriggerDecision;
 import forge.player.PlayerControllerHuman;
 import forge.player.PlayerZoneUpdate;
 import forge.trackable.TrackableCollection;
@@ -133,6 +135,9 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     private String autopassKey;
     private JsonObject lastAutopass;
     private PlayerControllerHuman prefsSet;
+    private final Map<String, Integer> triggerIds = new HashMap<>(); // an optional trigger's key -> its id on the wire (io held)
+    private final Map<Integer, OptionalTriggers.Always> always = new LinkedHashMap<>(); // the "always" answers, by that id (io held)
+    private String alwaysKey; // what the last `triggers` said (io held)
 
     static final ScheduledExecutorService FLUSHER = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "Web state flush");
@@ -340,6 +345,9 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
             }
             if (lastAutopass != null) {
                 ch.send(lastAutopass);
+            }
+            if (!always.isEmpty()) {
+                ch.send(triggersLocked());
             }
             if (lastAhead != null) {
                 ch.send(lastAhead);
@@ -951,6 +959,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         List<JsonObject> out;
         List<Integer> players;
         updateFacts(game);
+        updateAlways(seat);
         try {
             out = assists.update(game, seat, Assists.decisionKey(game, seat, input));
             players = selectablePlayers(game, input);
@@ -1070,6 +1079,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         switch (t) {
             case "moreTime" -> moreTime();
             case "yield", "unyield", "holdPriority" -> yieldCommand(t, m);
+            case "trigger" -> triggerCommand(m);
             case "passAhead", "unpassAhead" -> {
                 PassAhead p = passAhead();
                 Player s = p == null ? null : seat(match.getGame());
@@ -2226,6 +2236,105 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     }
 
     /**
+     * "Always yes" or "always no" to the optional trigger being asked about (which answers it too), or "ask again" for
+     * one answered so before. The engine remembers it and doesn't ask for that ability any more, those already on the
+     * stack included; whatever else the trigger needs (a target, a cost) is still asked.
+     */
+    private void triggerCommand(JsonObject m) {
+        if (!(getGameController() instanceof PlayerControllerHuman h) || !m.has("id")) {
+            return;
+        }
+        int id = m.get("id").getAsInt();
+        String answer = str(m, "answer", "");
+        if (answer.equals("ask")) {
+            OptionalTriggers.Always a;
+            synchronized (io) {
+                a = always.remove(id);
+            }
+            if (a != null) {
+                h.getYieldController().setTriggerDecision(a.key(), TriggerDecision.ASK, true);
+                sendTriggers();
+            }
+            return;
+        }
+        boolean yes = answer.equals("yes");
+        WrappedAbility w = OptionalTriggers.asked(h.getInputQueue().getInput());
+        String key = w == null ? null : OptionalTriggers.key(w);
+        synchronized (io) {
+            if (key == null || !yes && !answer.equals("no") || !Integer.valueOf(id).equals(triggerIds.get(key))) {
+                key = null; // that question is over: the open one, if any, is another
+            } else {
+                always.put(id, new OptionalTriggers.Always(key, w.getHostCard().getName(), w.getTrigger().toString(), yes, Set.of(w.getHostCard().getId())));
+            }
+        }
+        if (key == null) {
+            flashIncorrectAction();
+            return;
+        }
+        h.getYieldController().setTriggerDecision(key, yes ? TriggerDecision.ACCEPT : TriggerDecision.DECLINE, true);
+        sendTriggers();
+        // not the controller's setTriggerDecision: it only presses the button when the trigger is on top of the stack
+        if (yes) {
+            h.selectButtonOk();
+        } else {
+            h.selectButtonCancel();
+        }
+    }
+
+    /** Which of the seat's cards its "always" answers are about, as the board is now (decision points only). */
+    private void updateAlways(Player seat) {
+        Map<Integer, OptionalTriggers.Always> was;
+        synchronized (io) {
+            if (always.isEmpty()) {
+                return;
+            }
+            was = Map.copyOf(always);
+        }
+        Map<Integer, Set<Integer>> now = new HashMap<>();
+        try {
+            was.forEach((id, a) -> now.put(id, OptionalTriggers.cards(seat, a.key())));
+        } catch (RuntimeException e) {
+            System.err.println("Finding the cards with a remembered trigger failed: " + e);
+            return;
+        }
+        synchronized (io) {
+            now.forEach((id, cards) -> always.computeIfPresent(id, (k, a) -> a.on(cards)));
+        }
+        sendTriggers();
+    }
+
+    /** The `triggers` message, when it changes. */
+    private void sendTriggers() {
+        synchronized (io) {
+            flushLocked();
+            JsonObject t = triggersLocked();
+            if (!t.toString().equals(alwaysKey)) {
+                alwaysKey = t.toString();
+                sendLocked(t);
+            }
+        }
+    }
+
+    // io held
+    private JsonObject triggersLocked() {
+        JsonArray list = new JsonArray();
+        always.forEach((id, a) -> {
+            JsonObject o = new JsonObject();
+            o.addProperty("id", id);
+            o.addProperty("card", a.card());
+            o.addProperty("text", a.text());
+            o.addProperty("yes", a.yes());
+            JsonArray ids = new JsonArray();
+            a.cards().stream().filter(knownCards::containsKey).forEach(ids::add);
+            o.add("cardIds", ids);
+            list.add(o);
+        });
+        JsonObject t = msg("triggers");
+        t.add("always", list);
+        return t;
+    }
+
+    /**
      * Every prompt ends the last timer; one that is priority while responding starts a new one. When it runs
      * out and that same prompt is still open, priority passes as if OK were clicked (on WebEdt, where clicks run).
      * Never when someone else's spell or ability is about to wipe or targets this seat's things: take your time.
@@ -2385,7 +2494,11 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         cancel.addProperty("enabled", enable2);
         b.add("cancel", cancel);
         b.addProperty("focusOk", focus1);
+        WrappedAbility w = getGameController() instanceof PlayerControllerHuman h ? OptionalTriggers.asked(h.getInputQueue().getInput()) : null;
         synchronized (io) {
+            if (w != null) {
+                b.addProperty("trigger", triggerIds.computeIfAbsent(OptionalTriggers.key(w), k -> triggerIds.size() + 1));
+            }
             lastButtons = b;
             flushLocked();
             sendLocked(b);

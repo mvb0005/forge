@@ -144,6 +144,11 @@ public class InputConfirm extends InputSyncronizedBase {
         stop();
     }
 
+    /** What the question is about; a trigger's own "you may" is about its WrappedAbility. Null when not given. */
+    public final SpellAbility getSpellAbility() {
+        return sa;
+    }
+
     public final boolean getResult() {
         return result;
     }

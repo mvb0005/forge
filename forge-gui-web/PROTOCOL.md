@@ -210,6 +210,7 @@ A client ignores caps it doesn't know and must not rely on a feature whose cap i
 | `timer.respond` | the `timer` message: the server passes priority for you when you don't respond in time |
 | `match.commander` | the server plays Commander (`MatchSpec.format: "commander"`) |
 | `autopass` | the `autopass` message and `yield` / `unyield` / `holdPriority` (docs/AUTOPASS.md) |
+| `triggers` | `buttons.trigger`, the `triggers` message and the client's `trigger` |
 | `telemetry` | the server answers `ping` and takes `telemetry` (see "Telemetry"). Only in a live `hello`, never in a replay's header |
 
 Changes from v1: `caps`; `GameDto.log` replaced by `state.logAppend`/`logReset`;
@@ -382,7 +383,11 @@ Notes on the optional fields:
 instruction ("Declare attackers", "Choose target creature", ...).
 
 ### `buttons`
-`{ t:"buttons", playerId:number, ok:{label:string, enabled:boolean}, cancel:{label:string, enabled:boolean}, focusOk:boolean }`
+`{ t:"buttons", playerId:number, ok:{label:string, enabled:boolean}, cancel:{label:string, enabled:boolean}, focusOk:boolean, trigger?:number }`
+
+`trigger` (cap `triggers`): these buttons answer an optional ("you may") trigger that is resolving, and this is the id
+of that ability for this seat. Only then may the client offer "always yes" and "always no" (`{t:"trigger"}`); no other
+yes/no question has it.
 
 ### `selectables`
 `{ t:"selectables", cardIds:number[], playerIds:number[], min:number, max:number }`: cards and
@@ -512,6 +517,14 @@ Where an empty stack asks you, yield or not (the engine passes anyway when you h
 declare attackers, declare blockers and first strike damage only when something attacks you, a planeswalker you
 control or a battle you protect, and their beginning of combat only in a two-player game.
 
+### `triggers`
+`{ t:"triggers", always:{ id:number, card:string, text:string, yes:boolean, cardIds:number[] }[] }` (cap `triggers`,
+docs/AUTOPASS.md "Always yes, always no"): the optional triggers this seat answered for good, sent when the list or a
+`cardIds` changes, and on connect unless it is empty. `id` is what `buttons.trigger` gave, `card` and `text` name the
+trigger, and `cardIds` are the seat's cards in the open that have it (as of the last decision point; it can be empty).
+The engine no longer asks about those, the ones already on the stack included, until `{t:"trigger", answer:"ask"}`. A
+trigger's targets, costs and other choices are asked as ever. Sent only to the seat itself; an undo doesn't change it.
+
 ### `assist`
 Help computed by the engine; the UI only displays it and never computes rules itself.
 
@@ -592,6 +605,7 @@ permanents changed), so during most of an AI turn it shows the board at your las
 | `{t:"passAhead", round:number}` / `{t:"unpassAhead"}` | pass now for the `ahead` round you were sent, or take it back |
 | `{t:"yield", kind:"turn"\|"nextTurn"\|"endStep"\|"stack", playerId?:number}` | pass until …: `endStep` takes an opponent's `playerId`; `stack` only with something on it; refused (a `flash` notice) when it can't be set now. Replaces a running yield |
 | `{t:"unyield"}` / `{t:"holdPriority", on:boolean}` | stop passing now / ask after your own spells too (`autopass.hold`) |
+| `{t:"trigger", id:number, answer:"yes"\|"no"\|"ask"}` | `yes`/`no`: always answer the optional trigger being asked (`buttons.trigger` is `id`) so, this time included; refused (a `flash` notice) when that isn't what is being asked. `ask`: ask about one in `triggers` again |
 | `{t:"answer", id:number, value:any}` | reply to `ask` |
 | `{t:"useMana", color:"W"\|"U"\|"B"\|"R"\|"G"\|"C"}` | spend floating mana |
 | `{t:"undoPoints"}` | ask for the history (`undoPoints`) |
