@@ -37,6 +37,7 @@ import forge.game.GameLogEntryType;
 import forge.game.GameObject;
 import forge.game.GameRules;
 import forge.game.GameStage;
+import forge.game.GameState;
 import forge.game.GameType;
 import forge.game.Match;
 import forge.game.card.Card;
@@ -51,6 +52,8 @@ import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.trigger.TriggerHandler;
 import forge.game.trigger.WrappedAbility;
+import forge.game.undo.GameHistory;
+import forge.game.undo.GameMemento;
 import forge.game.zone.PlayerZone;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.HostedMatch;
@@ -1122,5 +1125,87 @@ public class WebGuiGameTest {
             }
         }
         assertEquals(wrong, 0, "states that disagree with themselves, the first: " + first);
+    }
+
+    // ------------------------------------------------------------------ undo
+
+    private static void sameState(GameMemento now, GameMemento then, String where) {
+        assertEquals(then.diff(now).toString(), "[]", where);
+        assertEquals(now.diff(then).toString(), "[]", where);
+    }
+
+    private static String board(Game g) {
+        GameState s = new GameState();
+        s.initFromGame(g);
+        return s + "stack " + g.getStack().size();
+    }
+
+    /** One thing of each kind that a rewind has to take back: life, zones, taps, the stack. */
+    private static void somethingHappens(Table t, int i) {
+        switch (i % 4) {
+            case 0 -> t.me.setLife(t.me.getLife() - 1, null);
+            case 1 -> add("Grizzly Bears", t.me, ZoneType.Battlefield).setTapped(true);
+            case 2 -> cast(t.game, t.me, "Lightning Bolt", t.ann);
+            default -> t.game.getAction().moveToGraveyard(add("Sol Ring", t.ann, ZoneType.Battlefield), null);
+        }
+        t.game.getGameLog().add(GameLogEntryType.INFORMATION, "Thing " + i);
+    }
+
+    @Test
+    public void aRewindPutsBackTheBoardOfThePoint() {
+        Table t = new Table(4);
+        GameHistory h = t.game.getUndoManager().history();
+        onGameThread(() -> {
+            List<String> then = new ArrayList<>();
+            for (int i = 0; i < 12; i++) {
+                somethingHappens(t, i);
+                h.atPriority(t.game);
+                then.add(board(t.game));
+                assertEquals(h.points().size(), i + 1);
+            }
+            List<GameHistory.Point> points = h.points();
+            for (int back : new int[] {10, 7, 3}) {
+                h.request(points.get(back).id());
+                h.atPriority(t.game);
+                assertEquals(board(t.game), then.get(back), "back at point " + back);
+                assertEquals(h.points(), points.subList(0, back + 1));
+                assertEquals(t.game.getGameLog().size(), points.get(back).logSize());
+            }
+            // the points after a rewind hold what changed since the restored state
+            for (int i = 2; i < 6; i++) {
+                somethingHappens(t, i);
+                h.atPriority(t.game);
+                then.set(i + 2, board(t.game));
+            }
+            points = h.points();
+            assertEquals(points.size(), 8);
+            for (int back : new int[] {6, 4, 2, 0}) {
+                h.request(points.get(back).id());
+                h.atPriority(t.game);
+                assertEquals(board(t.game), then.get(back), "back at point " + back + " of the new line");
+            }
+        });
+    }
+
+    @Test
+    public void composedPointsPutBackEveryObjectAsItWas() {
+        Table t = new Table(4);
+        onGameThread(() -> {
+            GameMemento.Recorder rec = new GameMemento.Recorder();
+            List<GameMemento> parts = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                somethingHappens(t, i);
+                parts.add(parts.isEmpty() ? rec.capture(t.game) : rec.captureChanges(t.game));
+            }
+            GameMemento then = GameMemento.capture(t.game);
+            GameMemento folded = GameMemento.composeReachable(parts, t.game);
+            GameMemento all = GameMemento.compose(parts);
+            for (GameMemento m : List.of(folded, all, GameMemento.compose(List.of(folded, GameMemento.compose(parts.subList(6, 8)))))) {
+                somethingHappens(t, 0);
+                somethingHappens(t, 1);
+                m.restore();
+                sameState(GameMemento.capture(t.game), then, m.objectCount() + " objects");
+            }
+        });
     }
 }
