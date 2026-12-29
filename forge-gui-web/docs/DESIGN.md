@@ -49,6 +49,13 @@ A number a card's ability counts (Heliod's "for each card your opponents have dr
 as a frost chip at the end of that ability's line ("= 3"). The engine works it out (`CardDto.counts`). A count whose
 ability isn't a line of the text gets its own "Counts now" section.
 
+### Keys and what is open
+
+Esc closes the topmost open thing (peek, pinned card, zone, list, reveal, dialog, menu) and does nothing else. Only with
+nothing open is it the prompt's (No, Cancel, End Turn). An open menu or dialog also keeps Space and Enter from the
+prompt. Whatever opens over the table registers with `useOverlay` (`shell/overlayKeys.ts`), dialogs through
+`useDialogKeys`; it must not listen for Esc itself.
+
 ### Keywords at glance level
 
 | Tier | Keywords | Drawn as |
