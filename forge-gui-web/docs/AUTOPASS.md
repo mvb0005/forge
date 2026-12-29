@@ -241,6 +241,8 @@ asks, so it holds for the ones already on the stack.
   `UI_AUTO_DECISION_MODE` to "per ability"; upstream's "each install" would share answers between seats and games.
 - **What it doesn't answer:** the trigger's targets (chosen as it goes on the stack, so asked even with "always no"),
   modes, and a cost ("you may pay {1}"): the engine doesn't confirm those triggers, paying is the choice.
+- **Their order:** triggers that go on the stack together still open "Order your abilities", once per attack, even when
+  they're all the same one: upstream's `orderSimultaneousSa` tells them apart by what triggered them.
 - **Priority** between the triggers is as before: with something you could do, you're asked while they're on the stack
   ("Resolve all" passes that).
 - **Taking it back:** "Ask again", in the pass menu (every remembered one) and in the card's pinned peek; the plain peek
