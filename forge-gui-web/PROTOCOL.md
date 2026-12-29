@@ -2,6 +2,8 @@
 
 The browser UI talks to the Java server over a single WebSocket at `ws://<host>/play/table/<matchId>/ws?ticket=…`.
 Every frame is a UTF-8 JSON text frame holding one object with a string field `t` (the type).
+Frames are compressed (`permessage-deflate`, one window for the whole connection) for a client that offers it, as every
+browser does; one that doesn't gets them plain. A client's frame may be 32 KB at most, as it is on the wire.
 Unknown `t` values must be logged and ignored by both sides, never crash.
 
 The server projects Forge's view objects (GameView / PlayerView / CardView / StackItemView /

@@ -4,12 +4,15 @@ import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -1048,5 +1051,40 @@ public class MatchHostTest {
         until("no priority after the undo", this::atPriority);
         busy.countDown();
         rewoundAndUntouched(b);
+    }
+
+    // ------------------------------------------------------------------ the socket
+
+    /** The server's Sec-WebSocket-Extensions answer to this offer, null if it has none. */
+    private static String extensions(int port, String offer) throws Exception {
+        try (Socket s = new Socket("127.0.0.1", port)) {
+            s.setSoTimeout(10_000);
+            s.getOutputStream().write(("GET /ws?ticket=none HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                    + "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                    + (offer == null ? "" : "Sec-WebSocket-Extensions: " + offer + "\r\n") + "\r\n").getBytes(StandardCharsets.US_ASCII));
+            BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.ISO_8859_1));
+            String line = in.readLine();
+            assertTrue(line.contains(" 101 "), line);
+            String found = null;
+            while (!(line = in.readLine()).isEmpty()) {
+                if (line.toLowerCase().startsWith("sec-websocket-extensions:")) {
+                    found = line.substring(line.indexOf(':') + 1).trim();
+                }
+            }
+            return found;
+        }
+    }
+
+    @Test
+    public void theSocketIsCompressedWithOneWindowForTheConnection() throws Exception {
+        int port;
+        try (ServerSocket free = new ServerSocket(0)) {
+            port = free.getLocalPort();
+        }
+        new WebServer(port, null, new MatchHost(REPO, sender), null).start();
+        String browser = extensions(port, "permessage-deflate; client_max_window_bits");
+        assertTrue(browser != null && browser.startsWith("permessage-deflate"), String.valueOf(browser));
+        assertFalse(browser.contains("no_context_takeover"), browser);
+        assertEquals(extensions(port, null), null, "a client that doesn't ask gets plain frames");
     }
 }

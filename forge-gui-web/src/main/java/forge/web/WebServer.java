@@ -34,6 +34,7 @@ import io.netty.handler.codec.http.websocketx.CloseWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.WebSocketFrameAggregator;
 import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
+import io.netty.handler.codec.http.websocketx.extensions.compression.WebSocketServerCompressionHandler;
 import io.netty.util.AttributeKey;
 
 import java.io.File;
@@ -51,6 +52,8 @@ public final class WebServer {
     private static final AttributeKey<String> TICKET_ATTR = AttributeKey.valueOf("forgeTicket");
     private static final AttributeKey<String> TABLE_ATTR = AttributeKey.valueOf("forgeTable");
     private static final AttributeKey<Integer> CLOSE_ATTR = AttributeKey.valueOf("forgeCloseCode");
+    /** What a client may send in one frame, as it's sent. Unpacked it can be a thousand times that, which Netty doesn't limit. */
+    private static final int MAX_FRAME = 1 << 15;
     private static final Pattern TABLE_PATH = Pattern.compile("/([0-9a-f]{16})(/.*)?");
 
     private final int port;
@@ -86,7 +89,9 @@ public final class WebServer {
                         ch.pipeline().addLast(new HttpObjectAggregator(1 << 20));
                         ch.pipeline().addLast(new MountPrefix());
                         ch.pipeline().addLast(new CloseCode());
-                        ch.pipeline().addLast(new WebSocketServerProtocolHandler("/ws", null, true, 1 << 20));
+                        // One window for the whole connection: a state is mostly like the ones before it.
+                        ch.pipeline().addLast(new WebSocketServerCompressionHandler());
+                        ch.pipeline().addLast(new WebSocketServerProtocolHandler("/ws", null, true, MAX_FRAME));
                         ch.pipeline().addLast(new WebSocketFrameAggregator(1 << 22));
                         ch.pipeline().addLast(new SocketHandler());
                         ch.pipeline().addLast(new HttpHandler());
