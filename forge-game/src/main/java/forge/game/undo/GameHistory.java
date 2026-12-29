@@ -23,11 +23,12 @@ public final class GameHistory {
     public record Point(int id, int turn, String phase, int activeId, int priorityId, int logSize) {}
 
     /**
-     * What a rewind cost, step by step in nanoseconds: {@code points} kept before it, {@code undone} of them taken back,
+     * What a rewind cost, step by step in nanoseconds: {@code waited} from the request to its start (someone's choice, an
+     * AI's turn to think), then the rewind itself. {@code points} kept before it, {@code undone} of them taken back,
      * {@code objects} restored, {@code known} objects the recorder held before. {@code refresh} is cutting the log, the
      * views and the events; {@code told} is the listener's own work.
      */
-    public record Cost(Point to, int points, int undone, int objects, int known, long compose, long restore, long refresh,
+    public record Cost(Point to, int points, int undone, int objects, int known, long waited, long compose, long restore, long refresh,
                        long seed, long told) {}
 
     private record Entry(Point point, GameMemento memento, long bytes) {}
@@ -47,6 +48,7 @@ public final class GameHistory {
     private long taken, takenNanos, slowestNanos;
     private int folded;
     private volatile int pending;
+    private volatile long requestedAt;
     private volatile Consumer<Point> onPoint = p -> { };
     private volatile Consumer<Point> onRewound = p -> { };
     private volatile Consumer<Cost> onCost = c -> { };
@@ -103,7 +105,10 @@ public final class GameHistory {
     }
 
     /** Any thread: rewind to point {@code id} at the next safe point (the top of the priority loop). */
-    public void request(int id) { pending = id; }
+    public void request(int id) {
+        requestedAt = System.nanoTime();
+        pending = id;
+    }
     public void cancelRequest() { pending = 0; }
     public boolean hasPending() { return pending != 0; }
 
@@ -159,7 +164,8 @@ public final class GameHistory {
         final GameMemento state;
         final Point target;
         final int points, undone, known = rec.registrySize();
-        final long t0 = System.nanoTime();
+        final long t0 = System.nanoTime(), waited = requestedAt == 0 ? 0 : t0 - requestedAt;
+        requestedAt = 0;
         synchronized (this) {
             int k = -1;
             for (int i = 0; i < entries.size(); i++) { if (entries.get(i).point().id() == id) { k = i; break; } }
@@ -185,7 +191,7 @@ public final class GameHistory {
         final long seeded = System.nanoTime();
         lastLog = game.getGameLog().size();
         onRewound.accept(target);
-        onCost.accept(new Cost(target, points, undone, state.objectCount(), known, composed - t0, restored - composed,
+        onCost.accept(new Cost(target, points, undone, state.objectCount(), known, waited, composed - t0, restored - composed,
                 refreshed - restored, seeded - refreshed, System.nanoTime() - seeded));
         return true;
     }

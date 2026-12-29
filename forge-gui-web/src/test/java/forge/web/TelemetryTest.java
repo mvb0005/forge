@@ -285,8 +285,8 @@ public class TelemetryTest {
     @Test
     public void aRewindSaysWhereItsTimeWent() {
         telemetry.rewound(new GameHistory.Cost(new GameHistory.Point(410, 32, "MAIN1", 0, 0, 900), 209, 10, 1_200_000, 700_000,
-                800_000_000L, 400_040_000L, 60_000_000L, 2_100_000_000L, 5_000_000L));
-        printed("{'ev':'tm.rewind','msg':'tm.rewind','turn':32,'points':209,'undone':10,'objects':1200000,'known':700000,"
+                3_600_000_000L, 800_000_000L, 400_040_000L, 60_000_000L, 2_100_000_000L, 5_000_000L));
+        printed("{'ev':'tm.rewind','msg':'tm.rewind','turn':32,'points':209,'undone':10,'objects':1200000,'known':700000,'waited_ms':3600.0,"
                 + "'compose_ms':800.0,'restore_ms':400.0,'refresh_ms':60.0,'seed_ms':2100.0,'told_ms':5.0,'total_ms':3365.0}");
     }
 

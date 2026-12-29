@@ -362,6 +362,7 @@ class Telemetry {
             o.addProperty("undone", c.undone());
             o.addProperty("objects", c.objects());
             o.addProperty("known", c.known());
+            o.addProperty("waited_ms", ms(c.waited()));
             o.addProperty("compose_ms", ms(c.compose()));
             o.addProperty("restore_ms", ms(c.restore()));
             o.addProperty("refresh_ms", ms(c.refresh()));

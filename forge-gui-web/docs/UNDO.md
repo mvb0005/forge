@@ -58,6 +58,12 @@ uses `GameHistory` instead:
   normal end. Folded points too: `-Dforge.history=true -Dforge.history.verify=true` on `sim` rewinds to the oldest
   (folded) point every 6 turns once folding started and compares the board: 10 of 10 the same, at turns 16 and 18.
 
+- **Late in a long game** (2026-12-28; the same 4-player sim, one real rewind by one point): a rewind of 1.14 million
+  objects (turn 32, 170 points kept) took 8.0 s and one of 2.2 million (turn 41, 265 points) 25.4 s, almost all of it
+  reseeding the recorder. Its identity map was filled in another map's order while it grew, which is quadratic. With
+  the maps sized up front: 1.7 s and 2.7 s. Most of those objects are layer tables the game no longer reaches (the
+  board itself was 0.3 to 0.5 million), so composing only what is reachable would be the next step.
+
 ## Web (`forge-gui-web`)
 
 - `Rewinds` (one per game, like `PassAhead`) turns the history on when the first seat opens its view, lists the
@@ -65,6 +71,9 @@ uses `GameHistory` instead:
 - On a rewind each seat drops its respond timer, yield, threat and pass-ahead state, resends the whole state (the log
   shrinks, so the client resets its timeline), shows "waiting" unless it is the one asked next, and gets a "Rewound"
   notice. A replay records these like any other message.
+- While a rewind runs, `undo` says `running`: the UI shows "Rewinding…" and sends nothing, and the server drops input
+  that arrives then, also what only gets its turn on WebEdt afterwards. An ask still open on WebEdt is let go.
+- `tm.rewind` (PROTOCOL.md) logs where the time of every rewind went.
 - The tracker's card stats drop the events after the point (`CardStatLog.rewound`), so rewound plays don't count.
 
 ## Later, if needed
