@@ -275,11 +275,13 @@ public class TelemetryTest {
         edt.remove().run();
         seconds(1);
         telemetry.tick();
-        printed("{'ev':'tm.table','msg':'tm.table','turn':7,'cards':55,'sockets':1,'flushes':3,'flush_p95_ms':18.3,'flush_max_ms':18.3,'state_max_b':52000,'heap_mb':300,'edt_lag_max_ms':340.0,'dropped':0}");
+        printed("{'ev':'tm.table','msg':'tm.table','turn':7,'cards':55,'sockets':1,'flushes':3,'flush_p95_ms':18.3,'flush_max_ms':18.3,'state_max_b':52000,'heap_mb':300,'edt_lag_max_ms':340.0,'dropped':0"
+                + ",'waits':0,'wait_p50_ms':0.0,'wait_p95_ms':0.0,'wait_max_ms':0.0,'wait_in_turn_max_ms':0.0,'statics_max_ms':0.0,'point_max_ms':0.0,'fold_max_ms':0.0}");
         edt.remove().run();
         seconds(60);
         telemetry.tick();
-        printed("{'ev':'tm.table','msg':'tm.table','turn':7,'cards':55,'sockets':1,'flushes':0,'flush_p95_ms':0.0,'flush_max_ms':0.0,'state_max_b':0,'heap_mb':300,'edt_lag_max_ms':0.0,'dropped':0}");
+        printed("{'ev':'tm.table','msg':'tm.table','turn':7,'cards':55,'sockets':1,'flushes':0,'flush_p95_ms':0.0,'flush_max_ms':0.0,'state_max_b':0,'heap_mb':300,'edt_lag_max_ms':0.0,'dropped':0"
+                + ",'waits':0,'wait_p50_ms':0.0,'wait_p95_ms':0.0,'wait_max_ms':0.0,'wait_in_turn_max_ms':0.0,'statics_max_ms':0.0,'point_max_ms':0.0,'fold_max_ms':0.0}");
     }
 
     @Test
@@ -288,6 +290,131 @@ public class TelemetryTest {
                 3_600_000_000L, 800_000_000L, 400_040_000L, 60_000_000L, 2_100_000_000L, 5_000_000L));
         printed("{'ev':'tm.rewind','msg':'tm.rewind','turn':32,'points':209,'undone':10,'objects':1200000,'known':700000,'waited_ms':3600.0,"
                 + "'compose_ms':800.0,'restore_ms':400.0,'refresh_ms':60.0,'seed_ms':2100.0,'told_ms':5.0,'total_ms':3365.0}");
+    }
+
+    private static GameHistory.Taken taken(int folded, long capture, long squash, long fold) {
+        return new GameHistory.Taken(new GameHistory.Point(410, 32, "MAIN1", 0, 0, 900), 40_000, folded, 150, 1_200_000, 131L << 20, 97L << 20,
+                capture, squash, fold);
+    }
+
+    @Test
+    public void aPointSaysWhereItsTimeWentWhenItFoldedOrWasSlow() {
+        telemetry.pointTaken(taken(0, 400_000_000L, 1_000_000L, 0));
+        printed();
+        telemetry.pointTaken(taken(51, 200_000_000L, 0, 8_700_000_000L));
+        printed("{'ev':'tm.point','msg':'tm.point','turn':32,'objects':40000,'folded':51,'kept':150,'oldest':1200000,'before_mb':131,'after_mb':97,"
+                + "'capture_ms':200.0,'squash_ms':0.0,'fold_ms':8700.0,'total_ms':8900.0}");
+        telemetry.pointTaken(taken(0, 900_000_000L, 100_000_000L, 0));
+        printed("{'ev':'tm.point','msg':'tm.point','turn':32,'objects':40000,'folded':0,'kept':150,'oldest':1200000,'before_mb':131,'after_mb':97,"
+                + "'capture_ms':900.0,'squash_ms':100.0,'fold_ms':0.0,'total_ms':1000.0}");
+    }
+
+    /** The minute's `tm.table`, once it is over. */
+    private JsonObject table() {
+        lines.clear();
+        telemetry.tick();
+        JsonObject o = json(lines.get(lines.size() - 1));
+        assertEquals(o.get("ev").getAsString(), "tm.table");
+        edt.forEach(Runnable::run);
+        edt.clear();
+        return o;
+    }
+
+    private static void waits(JsonObject table, int count, double p50, double p95, double max, double inTurn) {
+        assertEquals(table.get("waits").getAsInt(), count);
+        assertEquals(table.get("wait_p50_ms").getAsDouble(), p50);
+        assertEquals(table.get("wait_p95_ms").getAsDouble(), p95);
+        assertEquals(table.get("wait_max_ms").getAsDouble(), max);
+        assertEquals(table.get("wait_in_turn_max_ms").getAsDouble(), inTurn);
+    }
+
+    private void playing() {
+        telemetry.started(Instant.EPOCH);
+        edt.remove().run();
+    }
+
+    private void millis(long n) {
+        now += TimeUnit.MILLISECONDS.toNanos(n);
+    }
+
+    @Test
+    public void aWaitIsTheGamesTimeBetweenTwoPrompts() {
+        playing();
+        Object p = telemetry.prompted(6); // the first one ends no wait
+        seconds(20);
+        telemetry.answered(p, 6);
+        millis(100);
+        p = telemetry.prompted(6);
+        seconds(5);
+        telemetry.answered(p, 6);
+        millis(7_400);
+        p = telemetry.prompted(6);
+        telemetry.answered(p, 6);
+        millis(12_000); // the bots' turns
+        p = telemetry.prompted(10);
+        seconds(20);
+        waits(table(), 3, 7400.0, 12000.0, 12000.0, 7400.0);
+        seconds(50);
+        telemetry.answered(p, 10);
+        seconds(10);
+        waits(table(), 0, 0, 0, 0, 0);
+        millis(500); // it began last minute, and counts in the one it ends in
+        telemetry.prompted(10);
+        seconds(60);
+        waits(table(), 1, 10500.0, 10500.0, 10500.0, 10500.0);
+    }
+
+    @Test
+    public void whileAnyPlayerIsAskedNobodyWaitsForTheGame() {
+        playing();
+        Object ann = telemetry.prompted(6);
+        Object bob = telemetry.prompted(6);
+        telemetry.answered(ann, 6);
+        seconds(30); // bob is thinking
+        ann = telemetry.prompted(6);
+        telemetry.answered(bob, 6);
+        seconds(20);
+        telemetry.answered(ann, 6);
+        millis(300);
+        telemetry.prompted(6);
+        seconds(10);
+        waits(table(), 1, 300.0, 300.0, 300.0, 300.0);
+    }
+
+    @Test
+    public void aNewMatchKnowsNoWaitOfTheLastOne() {
+        playing();
+        Object left = telemetry.prompted(6); // never answered while the match lasts
+        telemetry.answered(telemetry.prompted(6), 6);
+        telemetry.ended(Instant.EPOCH, Instant.EPOCH, "stopped");
+        telemetry.started(Instant.EPOCH);
+        Object p = telemetry.prompted(1); // before WebEdt gets to measuring
+        edt.remove().run();
+        telemetry.answered(left, 6);
+        seconds(5);
+        telemetry.answered(p, 1);
+        millis(200);
+        telemetry.prompted(1);
+        seconds(60);
+        waits(table(), 1, 200.0, 200.0, 200.0, 200.0);
+    }
+
+    @Test
+    public void theLongestOfEachMinute() {
+        playing();
+        telemetry.staticsChecked(4_000_000);
+        telemetry.staticsChecked(410_000_000);
+        telemetry.staticsChecked(9_000_000);
+        telemetry.pointTaken(taken(0, 300_000_000L, 40_000_000L, 1_000));
+        telemetry.pointTaken(taken(51, 200_000_000L, 0, 8_700_000_000L));
+        seconds(60);
+        JsonObject o = table();
+        assertEquals(o.get("statics_max_ms").getAsDouble(), 410.0);
+        assertEquals(o.get("point_max_ms").getAsDouble(), 340.0);
+        assertEquals(o.get("fold_max_ms").getAsDouble(), 8700.0);
+        seconds(60);
+        o = table();
+        assertEquals(o.get("statics_max_ms").getAsDouble() + o.get("point_max_ms").getAsDouble() + o.get("fold_max_ms").getAsDouble(), 0.0);
     }
 
     @Test
@@ -475,6 +602,26 @@ public class TelemetryTest {
 
             @Override
             synchronized void state(int bytes) {
+                throw new IllegalStateException("a test");
+            }
+
+            @Override
+            void pointTaken(GameHistory.Taken c) {
+                throw new IllegalStateException("a test");
+            }
+
+            @Override
+            synchronized void staticsChecked(long tookNanos) {
+                throw new IllegalStateException("a test");
+            }
+
+            @Override
+            synchronized Object prompted(int turn) {
+                throw new IllegalStateException("a test");
+            }
+
+            @Override
+            synchronized void answered(Object prompt, int turn) {
                 throw new IllegalStateException("a test");
             }
         };

@@ -89,6 +89,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -927,7 +928,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         parked.add(done);
         try {
             concedeIfPending(); // asked for since the check above, when this thread wasn't waiting yet
-            done.await();
+            waitFor(done::await);
         } finally {
             parked.remove(done);
             synchronized (io) {
@@ -937,6 +938,31 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                 }
             }
         }
+    }
+
+    private interface Wait<E extends Exception> {
+        void run() throws E;
+    }
+
+    /** Waits for the player, and tells telemetry so: the time until the next such wait is the game's. */
+    private <E extends Exception> void waitFor(Wait<E> player) throws E {
+        Telemetry t = telemetry;
+        AtomicReference<Object> prompt = new AtomicReference<>();
+        if (t != null) {
+            Telemetry.safely(() -> prompt.set(t.prompted(turn())));
+        }
+        try {
+            player.run();
+        } finally {
+            if (t != null) {
+                Telemetry.safely(() -> t.answered(prompt.get(), turn()));
+            }
+        }
+    }
+
+    private int turn() {
+        GameView gv = getGameView();
+        return gv == null ? 0 : gv.getTurn();
     }
 
     /**
@@ -1406,6 +1432,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
                 if (t != null) {
                     t.asking(true);
                 }
+                waitFor(a.answer::get);
                 return a.answer.get();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -2098,11 +2125,9 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         return INPUT.contains(type) && (rewinding || arrival != rewinds);
     }
 
-    void rewindCost(GameHistory.Cost c) {
-        Telemetry t = telemetry;
-        if (t != null) {
-            t.rewound(c);
-        }
+    /** Null when nothing listens (tests). */
+    Telemetry telemetry() {
+        return telemetry;
     }
 
     @Override

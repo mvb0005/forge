@@ -7,6 +7,7 @@ import static org.testng.Assert.assertTrue;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
@@ -27,6 +29,7 @@ import org.testng.annotations.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import forge.StaticData;
 import forge.ai.LobbyPlayerAi;
@@ -1185,6 +1188,88 @@ public class WebGuiGameTest {
                 assertEquals(board(t.game), then.get(back), "back at point " + back + " of the new line");
             }
         });
+    }
+
+    @Test
+    public void foldingTheHistorySaysWhatItCostAndKeepsTheRestRight() {
+        Table t = new Table(4);
+        GameHistory h = t.game.getUndoManager().history();
+        List<GameHistory.Taken> costs = new ArrayList<>();
+        h.onTaken(costs::add);
+        onGameThread(() -> {
+            List<String> then = new ArrayList<>();
+            for (int i = 0; i < 12; i++) {
+                if (i == 11) {
+                    h.budget(1); // from now on every point is over it
+                }
+                somethingHappens(t, i);
+                h.atPriority(t.game);
+                then.add(board(t.game));
+            }
+            assertEquals(costs.size(), 12);
+            assertEquals(costs.stream().mapToInt(GameHistory.Taken::folded).sum(), 2, "a quarter of 12 points, into one");
+            GameHistory.Taken last = costs.get(11);
+            assertEquals(last.folded(), 2);
+            assertEquals(last.kept(), 10);
+            assertEquals(last.point(), h.points().get(9));
+            assertEquals(last.after(), h.bytes());
+            assertTrue(last.fold() > 0 && last.capture() > 0 && last.oldest() > last.objects() && last.before() > 0, last.toString());
+            List<GameHistory.Point> points = h.points();
+            for (int back : new int[] {6, 0}) {
+                h.request(points.get(back).id());
+                h.atPriority(t.game);
+                assertEquals(board(t.game), then.get(back + 2), "back at point " + back);
+            }
+        });
+    }
+
+    @Test
+    public void theTableHearsOfWaitsStaticsAndPoints() throws Exception {
+        AtomicLong now = new AtomicLong();
+        List<String> lines = new CopyOnWriteArrayList<>();
+        List<Long> statics = new CopyOnWriteArrayList<>();
+        List<GameHistory.Taken> taken = new CopyOnWriteArrayList<>();
+        Telemetry telemetry = new Telemetry(lines::add, now::get, () -> 0, Runnable::run, null) {
+            @Override
+            synchronized void staticsChecked(long tookNanos) {
+                statics.add(tookNanos);
+            }
+
+            @Override
+            void pointTaken(GameHistory.Taken c) {
+                taken.add(c);
+            }
+        };
+        Table t = new Table(2);
+        t.session.telemetry(telemetry);
+        telemetry.started(Instant.EPOCH);
+        GameHistory h = t.game.getUndoManager().history();
+        t.game.getAction().checkStaticAbilities();
+        assertEquals(statics.size(), 1);
+        assertTrue(statics.get(0) > 0 && statics.get(0) < TimeUnit.MINUTES.toNanos(1), statics.toString());
+        decision(t);
+        now.addAndGet(TimeUnit.MILLISECONDS.toNanos(250));
+        onGameThread(() -> {
+            t.game.getGameLog().add(GameLogEntryType.INFORMATION, "Something");
+            h.atPriority(t.game);
+            // a rewind puts the listeners back as they were
+            t.game.getGameLog().add(GameLogEntryType.INFORMATION, "More");
+            h.atPriority(t.game);
+            h.request(h.points().get(0).id());
+            h.atPriority(t.game);
+        });
+        decision(t);
+        now.addAndGet(TimeUnit.MINUTES.toNanos(1));
+        telemetry.tick();
+        JsonObject o = JsonParser.parseString(lines.get(lines.size() - 1)).getAsJsonObject();
+        assertEquals(o.get("ev").getAsString(), "tm.table");
+        assertEquals(o.get("waits").getAsInt(), 1, o.toString());
+        assertEquals(o.get("wait_max_ms").getAsDouble(), 250.0);
+        assertEquals(taken.size(), 2);
+        assertTrue(lines.stream().anyMatch(l -> l.contains("tm.rewind")), lines.toString());
+        int before = statics.size();
+        t.game.getAction().checkStaticAbilities();
+        assertEquals(statics.size(), before + 1, "still told after a rewind");
     }
 
     @Test

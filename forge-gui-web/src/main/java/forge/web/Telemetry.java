@@ -32,6 +32,7 @@ class Telemetry {
     static final int EVENTS_A_MINUTE = 30;
     static final int PINGS_A_MINUTE = 30;
     private static final long MINUTE = TimeUnit.MINUTES.toNanos(1);
+    private static final long SLOW_POINT = TimeUnit.SECONDS.toNanos(1);
     private static final long MAX_ID = (1L << 53) - 1;
     private static final int MAX_FAILURES_LOGGED = 20;
 
@@ -133,6 +134,15 @@ class Telemetry {
     private long probedAt;
     private boolean asking; // WebEdt waits for a player's answer
     private long lagMax;
+    private int prompts; // of the match, open at any seat: while there is one, the time is the player's
+    private boolean working; // the game, since the last of them was answered
+    private long workingSince;
+    private int workingTurn;
+    private Samples waits = new Samples();
+    private long waitInTurnMax;
+    private long staticsMax;
+    private long pointMax;
+    private long foldMax;
 
     Telemetry() {
         this(line -> {
@@ -304,6 +314,8 @@ class Telemetry {
             Object started = new Object();
             synchronized (this) {
                 match = started;
+                prompts = 0;
+                working = false;
             }
             JsonObject o = event("tm.match");
             o.addProperty("start", start.toString());
@@ -373,6 +385,64 @@ class Telemetry {
         });
     }
 
+    /** A point to undo to was taken. Most cost little and say nothing; one that folded the history or was slow does. */
+    void pointTaken(GameHistory.Taken c) {
+        safely(() -> {
+            long total = c.capture() + c.squash() + c.fold();
+            synchronized (this) {
+                pointMax = Math.max(pointMax, c.capture() + c.squash());
+                if (c.folded() > 0) {
+                    foldMax = Math.max(foldMax, c.fold());
+                }
+            }
+            if (c.folded() == 0 && total < SLOW_POINT) {
+                return;
+            }
+            JsonObject o = event("tm.point");
+            o.addProperty("turn", c.point().turn());
+            o.addProperty("objects", c.objects());
+            o.addProperty("folded", c.folded());
+            o.addProperty("kept", c.kept());
+            o.addProperty("oldest", c.oldest());
+            o.addProperty("before_mb", c.before() >> 20);
+            o.addProperty("after_mb", c.after() >> 20);
+            o.addProperty("capture_ms", ms(c.capture()));
+            o.addProperty("squash_ms", ms(c.squash()));
+            o.addProperty("fold_ms", ms(c.fold()));
+            o.addProperty("total_ms", ms(total));
+            out.accept(o.toString());
+        });
+    }
+
+    /** The game worked out its static abilities once. */
+    synchronized void staticsChecked(long tookNanos) {
+        staticsMax = Math.max(staticsMax, tookNanos);
+    }
+
+    /** The game waits for a player from now on, on turn {@code turn}. Returns what {@link #answered} wants back. */
+    synchronized Object prompted(int turn) {
+        if (prompts++ == 0 && working) {
+            working = false;
+            if (measuring) {
+                long took = nanos.getAsLong() - workingSince;
+                waits.add(took);
+                if (turn == workingTurn) {
+                    waitInTurnMax = Math.max(waitInTurnMax, took);
+                }
+            }
+        }
+        return match;
+    }
+
+    /** That wait is over. One of an earlier match says nothing about this one. */
+    synchronized void answered(Object prompt, int turn) {
+        if (prompt == match && prompts > 0 && --prompts == 0) {
+            working = true;
+            workingSince = nanos.getAsLong();
+            workingTurn = turn;
+        }
+    }
+
     synchronized void state(int bytes) {
         stateMax = Math.max(stateMax, bytes);
     }
@@ -429,6 +499,11 @@ class Telemetry {
         minuteStart = nanos.getAsLong();
         flushes = new Samples();
         stateMax = 0;
+        waits = new Samples();
+        waitInTurnMax = 0;
+        staticsMax = 0;
+        pointMax = 0;
+        foldMax = 0;
     }
 
     private String table() {
@@ -443,6 +518,14 @@ class Telemetry {
         o.addProperty("heap_mb", heapBytes.getAsLong() >> 20);
         o.addProperty("edt_lag_max_ms", ms(lagMax));
         o.addProperty("dropped", dropped);
+        o.addProperty("waits", waits.count());
+        o.addProperty("wait_p50_ms", ms(waits.p50Nanos()));
+        o.addProperty("wait_p95_ms", ms(waits.p95Nanos()));
+        o.addProperty("wait_max_ms", ms(waits.maxNanos()));
+        o.addProperty("wait_in_turn_max_ms", ms(waitInTurnMax));
+        o.addProperty("statics_max_ms", ms(staticsMax));
+        o.addProperty("point_max_ms", ms(pointMax));
+        o.addProperty("fold_max_ms", ms(foldMax));
         return o.toString();
     }
 

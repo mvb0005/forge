@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Consumer;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -47,6 +48,7 @@ final class Rewinds {
     private final Game game;
     private final GameHistory history;
     private final Map<Player, WebGuiGame> seats = new LinkedHashMap<>();
+    private volatile WebGuiGame first; // of the seats: it knows the table's telemetry
     // the open request, guarded by this
     private int reqId;
     private Player by;
@@ -63,11 +65,17 @@ final class Rewinds {
         this.history = game.getUndoManager().history();
         history.enable(p -> !p.getController().isAI(), this::pointTaken, this::rewound);
         history.onRunning(this::running);
-        history.onCost(this::cost);
+        history.onCost(c -> tell(t -> t.rewound(c)));
+        history.onTaken(c -> tell(t -> t.pointTaken(c)));
+        // before the first point: it holds the listener too, and a rewind puts back what it holds
+        game.getAction().onStaticsChecked(nanos -> tell(t -> t.staticsChecked(nanos)));
     }
 
     synchronized void seat(Player p, WebGuiGame session) {
         seats.put(p, session);
+        if (first == null) {
+            first = session;
+        }
     }
 
     /** The points to pick from, newest first, each with what happened after it (the log up to the next point). */
@@ -251,13 +259,12 @@ final class Rewinds {
         tellState();
     }
 
-    private void cost(GameHistory.Cost c) {
-        WebGuiGame any;
-        synchronized (this) {
-            any = seats.values().stream().findFirst().orElse(null);
-        }
-        if (any != null) {
-            any.rewindCost(c);
+    /** Takes no lock: the game calls it after every static recalculation. */
+    private void tell(Consumer<Telemetry> what) {
+        WebGuiGame any = first;
+        Telemetry t = any == null ? null : any.telemetry();
+        if (t != null) {
+            Telemetry.safely(() -> what.accept(t));
         }
     }
 

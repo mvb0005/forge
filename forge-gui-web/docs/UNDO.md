@@ -77,7 +77,8 @@ uses `GameHistory` instead:
   A `trigger` message is dropped too, "ask again" included: "always" answers the question on the screen, which is gone.
 - What a seat answered with "always" (docs/AUTOPASS.md) is a setting, not part of the game: an undo neither takes it back
   nor brings back one taken back.
-- `tm.rewind` (PROTOCOL.md) logs where the time of every rewind went.
+- `tm.rewind` (PROTOCOL.md) logs where the time of every rewind went, and `tm.point` that of a point which folded the
+  history or took a second or more. The game waits for both.
 - The tracker's card stats drop the events after the point (`CardStatLog.rewound`), so rewound plays don't count.
 
 ## Later, if needed

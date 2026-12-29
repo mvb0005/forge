@@ -24,13 +24,21 @@ public final class Samples {
         return max;
     }
 
+    public long p50Nanos() {
+        return percentile(0.5);
+    }
+
     public long p95Nanos() {
+        return percentile(0.95);
+    }
+
+    private long percentile(double p) {
         if (n == 0) {
             return 0;
         }
         long[] s = Arrays.copyOf(v, n);
         Arrays.sort(s);
-        return s[Math.min(n - 1, (int) Math.ceil(n * 0.95) - 1)];
+        return s[Math.min(n - 1, (int) Math.ceil(n * p) - 1)];
     }
 
     public String summary() {
