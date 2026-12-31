@@ -46,6 +46,7 @@ const TOOLS = [
   { name: "passahead --three", run: ["passahead.mjs", "--three"], limit: 180 },
   { name: "autopass", run: ["autopass.mjs"], limit: 180 },
   { name: "triggers", run: ["triggers.mjs"], limit: 180 },
+  { name: "resolveall", run: ["resolveall.mjs"], limit: 180 },
   { name: "landdrop", run: ["landdrop.mjs"], limit: 180 },
   { name: "counter", run: ["counter.mjs"], limit: 180 },
   { name: "hidden", run: ["hidden.mjs"], limit: 180 },

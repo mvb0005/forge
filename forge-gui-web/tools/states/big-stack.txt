@@ -1,0 +1,11 @@
+turn=3
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Storm Herd;Storm Herd;Holy Day
+p0library=Plains;Plains;Plains;Plains;Plains
+p0battlefield=Soul Warden;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1library=Island;Island;Island;Island;Island
+p1battlefield=Island
