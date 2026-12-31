@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { PhaseName } from '../protocol'
 import { plateWords } from './plate'
 
 type S = Parameters<typeof plateWords>[0]
@@ -6,11 +7,11 @@ const PRIORITY = 'Priority: You\nTurn: 8\nPhase: Main\nStack: Empty'
 const band = (attackerIds: number[], blockerIds: number[] = [], plannedBlockerIds: number[] = []) => ({ attackerIds, blockerIds, plannedBlockerIds, defender: null })
 
 /** The engine's two labels and prompt, on your turn with an empty stack unless told otherwise. */
-const words = (ok: string, cancel: string, message: string | null, more: { stack?: number; active?: number; bands?: ReturnType<typeof band>[]; okOn?: boolean } = {}) =>
+const words = (ok: string, cancel: string, message: string | null, more: { stack?: number; active?: number; phase?: PhaseName; bands?: ReturnType<typeof band>[]; okOn?: boolean } = {}) =>
   plateWords({
     buttons: { ok: { label: ok, enabled: more.okOn ?? true }, cancel: { label: cancel, enabled: true }, focusOk: true },
     prompt: message == null ? null : { playerId: 1, message, cardId: null },
-    game: { activePlayerId: more.active ?? 1, localPlayerIds: [1] },
+    game: { activePlayerId: more.active ?? 1, phase: more.phase ?? 'MAIN1', localPlayerIds: [1] },
     stack: Array.from({ length: more.stack ?? 0 }, (_, id) => ({ id })),
     combat: more.bands ? { bands: more.bands } : null,
     cards: { 20: { controllerId: 1 }, 21: { controllerId: 1 }, 30: { controllerId: 3 } },
@@ -25,6 +26,16 @@ describe('what the buttons say', () => {
 
   it('on someone else’s turn End Turn passes until it is over', () => {
     expect(words('OK', 'End Turn', PRIORITY, { active: 2 })).toEqual({ ok: 'Pass priority', cancel: 'Pass this turn', esc: true })
+  })
+
+  const PHASES: PhaseName[] = ['UNTAP', 'UPKEEP', 'DRAW', 'MAIN1', 'COMBAT_BEGIN', 'COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS',
+    'COMBAT_FIRST_STRIKE_DAMAGE', 'COMBAT_DAMAGE', 'COMBAT_END', 'MAIN2', 'END_OF_TURN', 'CLEANUP']
+
+  it.each(PHASES)('priority in %s: the same words whoever’s turn it is, and with a stack it resolves', (phase) => {
+    for (const [active, cancel] of [[1, 'End Turn'], [2, 'Pass this turn']] as const) {
+      expect(words('OK', 'End Turn', PRIORITY, { phase, active })).toEqual({ ok: 'Pass priority', cancel, esc: true })
+      expect(words('OK', 'End Turn', PRIORITY, { phase, active, stack: 1 })).toEqual({ ok: 'Let it resolve', cancel, esc: true })
+    }
   })
 
   it('attackers: none, or how many, a band’s members each', () => {
