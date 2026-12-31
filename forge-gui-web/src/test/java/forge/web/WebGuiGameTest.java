@@ -3,6 +3,7 @@ package forge.web;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNotNull;
+import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertTrue;
 
 import java.io.File;
@@ -65,6 +66,7 @@ import forge.gamemodes.match.input.InputConfirm;
 import forge.gamemodes.match.input.InputPassPriority;
 import forge.gamemodes.match.input.InputSelectTargets;
 import forge.gui.GuiBase;
+import forge.gui.control.FControlGamePlayback;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.player.LobbyPlayerHuman;
@@ -233,6 +235,49 @@ public class WebGuiGameTest {
         assertFalse(t.controller.getYieldController().isYieldActive());
         assertEquals(t.last("threat").get("targeting").getAsString(), "your Lightning Bolt");
         assertEquals(t.last("autopass").get("stopped").getAsString(), "Ann cast Counterspell targeting your Lightning Bolt");
+    }
+
+    // ------------------------------------------------------------------ the pause when a stack item is passed on silently
+
+    /** Main 1 of Ann's turn with this many of her Shocks (at herself) on the stack. */
+    private static Table shocks(int n) {
+        Table t = new Table(2);
+        t.game.getPhaseHandler().devModeSet(PhaseType.MAIN1, t.ann);
+        t.session.openView(null);
+        for (int i = 0; i < n; i++) {
+            cast(t.game, t.ann, "Shock", t.ann);
+        }
+        return t;
+    }
+
+    private static void yieldUntil(Table t, String kind) {
+        JsonObject yield = client("yield");
+        yield.addProperty("kind", kind);
+        t.session.onClientMessage(yield);
+    }
+
+    /** The seat gets priority and passes without being asked (game thread). */
+    private static void passed(Table t) {
+        t.game.fireEvent(new GameEventPlayerPriority(t.ann.getView(), PhaseType.MAIN1, t.me.getView()));
+        assertNull(t.controller.chooseSpellAbilityToPlay());
+    }
+
+    /** Everyone passes, item after item, until the stack is empty (game thread). */
+    private static void passThrough(Table t) {
+        while (!t.game.getStack().isEmpty()) {
+            passed(t);
+            t.game.getStack().resolveStack();
+        }
+    }
+
+    @Test
+    public void eachItemOfAStackYieldTakesTheEnginesPause() {
+        Table t = shocks(5);
+        yieldUntil(t, "stack");
+        long from = System.nanoTime();
+        onGameThread(() -> passThrough(t));
+        long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - from);
+        assertTrue(ms >= 5 * FControlGamePlayback.resolveDelay, "5 items took " + ms + " ms");
     }
 
     // ------------------------------------------------------------------ a filter land the engine's payment check misses
