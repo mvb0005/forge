@@ -29,14 +29,14 @@ const stamps = [];
 const push = states.push.bind(states);
 states.push = (m) => { stamps[states.length] = performance.now(); return push(m); };
 
-function report(what, n, at) {
+/** `slow`: which of the steps between items keep the usual pause. */
+function report(what, n, at, slow) {
   const total = at.get(0);
   const sizes = Array.from({ length: n + 1 }, (_, i) => n - i);
   const steps = sizes.slice(1).map((s) => Math.round(at.get(s) - at.get(s + 1)));
   console.log(`     ${what}: ${n} items in ${(total / 1000).toFixed(1)} s; each: ${steps.join(" ")} ms`);
   check(sizes.every((s) => at.has(s)), `${what}: every item was seen on top`);
-  const early = Math.round(at.get(n - 3) - at.get(n - 1)); // the second and third: a yield answers the open prompt, so its first has no pause
-  check(early >= 700, `${what}: the first few at the usual pace (two in ${early} ms)`);
+  check(steps.slice(...slow).every((ms) => ms >= 350), `${what}: the first few at the usual pace (${steps.slice(...slow).join(", ")} ms)`);
   check(total < n * 250, `${what}: the rest faster (${Math.round(total)} ms, the pauses alone used to be ${n * 400})`);
 }
 
@@ -45,7 +45,7 @@ await until("Ann to be asked with 20 triggers", () => ann.asked() && ann.stack()
 seen = states.findLastIndex((m) => m.t === "state" && m.stack?.length === 20);
 const start = performance.now();
 ann.send({ t: "yield", kind: "stack" });
-report("resolve all", 20, await drained(20, start));
+report("resolve all", 20, await drained(20, start), [1, 4]); // the yield answers the open prompt, so the first has no pause
 
 await until("Ann's priority", () => ann.asked() && !ann.stack().length);
 await cast(ann, "Holy Day");
@@ -53,7 +53,7 @@ await until("Ann's priority", () => ann.asked() && !ann.stack().length);
 await sleep(300);
 seen = states.length;
 await cast(ann, "Storm Herd");
-report("nothing to do", 40, await drained(40));
+report("nothing to do", 40, await drained(40), [0, 2]); // Storm Herd itself was the first of the row
 
 await t.close();
 await finish();
