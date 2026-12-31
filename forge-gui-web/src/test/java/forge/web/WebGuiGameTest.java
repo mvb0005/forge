@@ -262,22 +262,90 @@ public class WebGuiGameTest {
         assertNull(t.controller.chooseSpellAbilityToPlay());
     }
 
-    /** Everyone passes, item after item, until the stack is empty (game thread). */
-    private static void passThrough(Table t) {
-        while (!t.game.getStack().isEmpty()) {
-            passed(t);
-            t.game.getStack().resolveStack();
+    private static final long FULL = FControlGamePlayback.resolveDelay;
+    private static final long SHORT = StackPace.SHORT_MS;
+
+    /** Everyone passes until the stack is empty: the pause before each item, the engine's own or the seat's short one. */
+    private static List<Long> pauses(Table t) {
+        List<Long> out = new ArrayList<>();
+        t.session.pace.pause = out::add; // the short ones aren't waited out here
+        onGameThread(() -> {
+            while (!t.game.getStack().isEmpty()) {
+                int before = out.size();
+                passed(t);
+                if (!t.controller.getYieldController().getBoolPref(FPref.YIELD_SKIP_RESOLVE_DELAY)) {
+                    out.add(FULL);
+                }
+                assertEquals(out.size(), before + 1, "one pause an item");
+                t.game.getStack().resolveStack();
+            }
+        });
+        return out;
+    }
+
+    @Test
+    public void theFirstItemsOfAStackYieldTakeTheEnginesPauseTheRestAShortOne() {
+        Table t = shocks(7);
+        yieldUntil(t, "stack");
+        long from = System.nanoTime();
+        assertEquals(pauses(t), List.of(FULL, FULL, FULL, SHORT, SHORT, SHORT, SHORT));
+        long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - from);
+        assertTrue(ms >= 3 * FULL, "the engine's three pauses are real: " + ms + " ms");
+        assertFalse(FModel.getPreferences().getPrefBoolean(FPref.YIELD_SKIP_RESOLVE_DELAY), "the shared preference is left alone");
+    }
+
+    @Test
+    public void aSingleItemKeepsItsPauseEachTime() {
+        Table t = shocks(1);
+        yieldUntil(t, "turn");
+        for (int i = 0; i < 5; i++) {
+            assertEquals(pauses(t), List.of(FULL), "stack " + i);
+            onGameThread(() -> passed(t)); // the empty stack, between them
+            cast(t.game, t.ann, "Shock", t.ann);
         }
     }
 
     @Test
-    public void eachItemOfAStackYieldTakesTheEnginesPause() {
+    public void withNothingToDoTheRestOfTheStackIsShortToo() {
         Table t = shocks(5);
+        t.controller.getYieldController().setPref(FPref.YIELD_AUTO_PASS_NO_ACTIONS, "true");
+        assertEquals(pauses(t), List.of(FULL, FULL, FULL, SHORT, SHORT));
+    }
+
+    @Test
+    public void aResponseStartsThePaceAgain() {
+        Table t = shocks(6);
         yieldUntil(t, "stack");
-        long from = System.nanoTime();
-        onGameThread(() -> passThrough(t));
-        long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - from);
-        assertTrue(ms >= 5 * FControlGamePlayback.resolveDelay, "5 items took " + ms + " ms");
+        List<Long> out = new ArrayList<>();
+        t.session.pace.pause = out::add;
+        onGameThread(() -> {
+            for (int i = 0; i < 4; i++) {
+                passed(t);
+                t.game.getStack().resolveStack();
+            }
+        });
+        assertEquals(out, List.of(SHORT), "the fourth");
+        onGameThread(() -> t.game.fireEvent(new GameEventPlayerPriority(t.ann.getView(), PhaseType.MAIN1, t.ann.getView())));
+        cast(t.game, t.ann, "Shock", t.ann);
+        assertEquals(pauses(t), List.of(FULL, FULL, FULL));
+    }
+
+    @Test
+    public void beingAskedStartsThePaceAgain() {
+        StackPace pace = new StackPace();
+        List<Long> out = new ArrayList<>();
+        pace.pause = out::add;
+        for (int i = 0; i < StackPace.FULL; i++) {
+            assertFalse(pace.priority(false));
+            pace.passed();
+        }
+        assertTrue(pace.priority(false), "the engine's pause is skipped");
+        assertEquals(out, List.of(), "and nothing waits before a prompt"); // asked here: no passed()
+        assertFalse(pace.priority(false), "back to the engine's");
+        pace.passed();
+        pace.passed(); // "waiting for …" shown for another reason
+        assertFalse(pace.priority(false));
+        assertEquals(out, List.of());
     }
 
     // ------------------------------------------------------------------ a filter land the engine's payment check misses

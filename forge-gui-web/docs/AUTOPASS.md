@@ -191,6 +191,14 @@ it), so passing it costs nothing (Q-A8).
 One yield at a time (upstream's rule): choosing another replaces it. Durations: a yield lasts until its condition;
 stops, interrupts and mutes are standing settings. Whether standing settings outlive the game is Q-A5.
 
+**Pace.** Before each pass the engine makes for a seat with something on the stack, it pauses 0.4 s (upstream's
+`FControlGamePlayback.resolveDelay`), so you can see what resolves. Over a big stack that was most of the wait: 8 s
+for 20 items. So only the first three passes in a row keep it, and the ones after pause 0.1 s (`StackPace`), whether a
+yield passes or the engine finds nothing for you to do. The row starts again when you're asked, when the stack
+empties, and when someone casts or activates something; triggers that make more triggers don't restart it. A lone item
+therefore pauses as before. 0.1 s is above the state flush interval (33 ms), so every item is still sent. The pause is
+still per human seat.
+
 **Interrupt defaults for a web seat** (per seat, `YieldController.setPref`, never FModel):
 
 | Interrupt | Default | Why |

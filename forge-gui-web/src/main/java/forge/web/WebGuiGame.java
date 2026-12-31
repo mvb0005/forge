@@ -42,6 +42,7 @@ import forge.game.trigger.WrappedAbility;
 import forge.gamemodes.match.AbstractGuiGame;
 import forge.gamemodes.match.Selection;
 import forge.trackable.TrackableObject;
+import forge.game.spellability.SpellAbilityStackInstance;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.match.YieldController;
 import forge.localinstance.properties.ForgePreferences.FPref;
@@ -127,6 +128,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
     private Runnable respondPass;
     private volatile InputPassPriority skipping; // the priority prompt passNow is passing, whose buttons aren't sent
     private volatile boolean holdPriority; // ask after this seat's own spells and abilities too
+    final StackPace pace = new StackPace(); // the pause on each stack item passed on without asking
     private volatile int ownPassed = -1; // the stack item of ours passNow last passed on
     // the rest of autopass state is guarded by io
     private Yields.Running yielding;
@@ -2083,6 +2085,7 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
             lastThreat = null;
             forceFull = true;
         }
+        pace.restart();
         Player s = seat(match.getGame());
         if (p != null && s != null && s.getController() instanceof PlayerControllerHuman h) {
             h.getYieldController().clearActiveYieldAndDispatch();
@@ -2471,6 +2474,10 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         if (seat == null) {
             return;
         }
+        SpellAbilityStackInstance top = game.getStack().peek();
+        if (top != null && !top.isTrigger()) {
+            pace.restart(); // a response; triggers that make more triggers go on at the pace they had
+        }
         Threats.Threat threat = Threats.of(game, seat);
         sendThreat(threat);
         if (threat != null && threat.any() && seat.getController() instanceof PlayerControllerHuman h) {
@@ -2496,14 +2503,27 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         mayPayFor = Set.of();
         Game game = match.getGame();
         Player seat = disposed ? null : seat(game);
-        if (seat != null && seat.getController() instanceof PlayerControllerHuman h
-                && !h.getYieldController().shouldAutoYield() // the engine's next step: it ends a yield that got where it was going
+        if (seat == null || !(seat.getController() instanceof PlayerControllerHuman h)) {
+            return;
+        }
+        boolean skipPause = pace.priority(game.getStack().isEmpty());
+        h.getYieldController().setPref(FPref.YIELD_SKIP_RESOLVE_DELAY, String.valueOf(skipPause));
+        if (!h.getYieldController().shouldAutoYield() // the engine's next step: it ends a yield that got where it was going
                 && wouldAsk(game, seat, game.getStack().isEmpty())) {
             mayPayFor = FilterMana.mayPayFor(seat);
             if (!mayPayFor.isEmpty()) {
                 askNext(h.getYieldController());
             }
         }
+    }
+
+    /** On the game thread this is the engine passing for the seat without asking, after its own pause (StackPace). */
+    @Override
+    public void awaitNextInput() {
+        if (ThreadUtil.isGameThread()) {
+            pace.passed();
+        }
+        super.awaitNextInput();
     }
 
     /** The `threat` message: the permanents of this seat's the top item would take, when it changes. */
