@@ -331,6 +331,27 @@ public class WebGuiGameTest {
     }
 
     @Test
+    public void aStackThatEmptiesStartsThePaceAgainThoughTheSeatNeverSawItEmpty() {
+        Table t = shocks(4);
+        add("Quest for Renewal", t.me, ZoneType.Battlefield);
+        List<Card> bear = bears(t, 1);
+        yieldUntil(t, "turn");
+        assertEquals(pauses(t), List.of(FULL, FULL, FULL, SHORT));
+        List<Long> out = new ArrayList<>();
+        t.session.pace.pause = out::add;
+        onGameThread(() -> {
+            GameEventPlayerPriority anns = new GameEventPlayerPriority(t.ann.getView(), PhaseType.MAIN1, t.ann.getView());
+            t.game.fireEvent(anns); // the active player is first with the empty stack, and does something that triggers
+            tapAllHere(t, bear);
+            assertTrue(t.game.getStack().peek().isTrigger());
+            t.game.fireEvent(anns);
+            passed(t);
+        });
+        assertEquals(out, List.of());
+        assertFalse(t.controller.getYieldController().getBoolPref(FPref.YIELD_SKIP_RESOLVE_DELAY), "a lone trigger keeps the engine's pause");
+    }
+
+    @Test
     public void beingAskedStartsThePaceAgain() {
         StackPace pace = new StackPace();
         List<Long> out = new ArrayList<>();

@@ -27,7 +27,7 @@ final class StackPace {
 
     /** The seat gets priority, before the engine decides whether to ask: true when the engine shouldn't pause. */
     boolean priority(boolean stackEmpty) {
-        if (stackEmpty || deciding) { // still deciding from last time: it was asked then
+        if (deciding) { // still deciding from last time: it was asked then
             row = 0;
         }
         deciding = !stackEmpty;
@@ -47,7 +47,7 @@ final class StackPace {
         }
     }
 
-    /** Something new to look at, or another state of the game. */
+    /** The stack is empty, there is something new to look at, or the game was rewound. */
     void restart() {
         row = 0;
         deciding = false;

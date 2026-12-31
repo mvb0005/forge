@@ -131,6 +131,9 @@ final class PassAhead {
         if (grew) {
             told.forEach(WebGuiGame::stackGrew);
         }
+        if (now.isEmpty()) {
+            told.forEach(s -> s.pace.restart()); // whoever has priority: the next item may come before a seat's own turn
+        }
         told.forEach(WebGuiGame::sendAhead);
         if (asked != null) {
             asked.priorityComing();
