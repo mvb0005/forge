@@ -7,9 +7,9 @@ const PRIORITY = 'Priority: You\nTurn: 8\nPhase: Main\nStack: Empty'
 const band = (attackerIds: number[], blockerIds: number[] = [], plannedBlockerIds: number[] = []) => ({ attackerIds, blockerIds, plannedBlockerIds, defender: null })
 
 /** The engine's two labels and prompt, on your turn with an empty stack unless told otherwise. */
-const words = (ok: string, cancel: string, message: string | null, more: { stack?: number; active?: number; phase?: PhaseName; bands?: ReturnType<typeof band>[]; okOn?: boolean } = {}) =>
+const words = (ok: string, cancel: string, message: string | null, more: { stack?: number; active?: number; phase?: PhaseName; next?: PhaseName; bands?: ReturnType<typeof band>[]; okOn?: boolean } = {}) =>
   plateWords({
-    buttons: { ok: { label: ok, enabled: more.okOn ?? true }, cancel: { label: cancel, enabled: true }, focusOk: true },
+    buttons: { ok: { label: ok, enabled: more.okOn ?? true }, cancel: { label: cancel, enabled: true }, focusOk: true, next: more.next },
     prompt: message == null ? null : { playerId: 1, message, cardId: null },
     game: { activePlayerId: more.active ?? 1, phase: more.phase ?? 'MAIN1', localPlayerIds: [1] },
     stack: Array.from({ length: more.stack ?? 0 }, (_, id) => ({ id })),
@@ -31,11 +31,37 @@ describe('what the buttons say', () => {
   const PHASES: PhaseName[] = ['UNTAP', 'UPKEEP', 'DRAW', 'MAIN1', 'COMBAT_BEGIN', 'COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS',
     'COMBAT_FIRST_STRIKE_DAMAGE', 'COMBAT_DAMAGE', 'COMBAT_END', 'MAIN2', 'END_OF_TURN', 'CLEANUP']
 
-  it.each(PHASES)('priority in %s: the same words whoever’s turn it is, and with a stack it resolves', (phase) => {
+  it.each(PHASES)('priority in %s, when the server doesn’t say where a pass leads: the same words whoever’s turn it is, and with a stack it resolves', (phase) => {
     for (const [active, cancel] of [[1, 'End Turn'], [2, 'Pass this turn']] as const) {
       expect(words('OK', 'End Turn', PRIORITY, { phase, active })).toEqual({ ok: 'Pass priority', cancel, esc: true })
       expect(words('OK', 'End Turn', PRIORITY, { phase, active, stack: 1 })).toEqual({ ok: 'Let it resolve', cancel, esc: true })
     }
+  })
+
+  // [the step you're in, the one the server says comes next, on your turn, on theirs]
+  it.each<[PhaseName, PhaseName, string, string]>([
+    ['UPKEEP', 'DRAW', 'Go to draw', 'Go to draw'],
+    ['DRAW', 'MAIN1', 'Go to main 1', 'Go to main 1'],
+    ['MAIN1', 'COMBAT_BEGIN', 'Go to combat', 'Go to combat'],
+    ['COMBAT_BEGIN', 'COMBAT_DECLARE_ATTACKERS', 'Go to attacks', 'Go to attacks'],
+    ['COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS', 'Go to blocks', 'Go to blocks'],
+    ['COMBAT_DECLARE_ATTACKERS', 'COMBAT_END', 'End combat', 'End combat'], // nobody attacked
+    ['COMBAT_DECLARE_BLOCKERS', 'COMBAT_FIRST_STRIKE_DAMAGE', 'Go to damage', 'Go to damage'],
+    ['COMBAT_FIRST_STRIKE_DAMAGE', 'COMBAT_DAMAGE', 'Go to damage', 'Go to damage'],
+    ['COMBAT_DAMAGE', 'COMBAT_END', 'End combat', 'End combat'],
+    ['COMBAT_END', 'MAIN2', 'Go to main 2', 'Go to main 2'],
+    ['COMBAT_END', 'COMBAT_BEGIN', 'Go to combat', 'Go to combat'], // an extra combat
+    ['MAIN2', 'END_OF_TURN', 'End turn', 'Go to end step'],
+    ['MAIN2', 'COMBAT_BEGIN', 'Go to combat', 'Go to combat'], // an extra combat
+    ['END_OF_TURN', 'CLEANUP', 'Go to next turn', 'Go to next turn'],
+  ])('priority in %s, going to %s: OK says so, and still resolves a stack', (phase, next, yours, theirs) => {
+    // where OK says "End turn", Cancel says what it does otherwise: it passes until the turn is over
+    const cancel = yours === 'End turn' ? 'Pass this turn' : 'End Turn'
+    expect(words('OK', 'End Turn', PRIORITY, { phase, next })).toEqual({ ok: yours, cancel, esc: true })
+    expect(words('OK', 'End Turn', PRIORITY, { phase, next, active: 2 })).toEqual({ ok: theirs, cancel: 'Pass this turn', esc: true })
+    expect(words('OK', 'Undo (2)', PRIORITY, { phase, next })).toEqual({ ok: yours, cancel: 'Undo (2)', esc: true })
+    expect(words('OK', 'End Turn', PRIORITY, { phase, next, stack: 1 })).toEqual({ ok: 'Let it resolve', cancel: 'End Turn', esc: true })
+    expect(words('OK', 'End Turn', PRIORITY, { phase, next, stack: 1, active: 2 })).toEqual({ ok: 'Let it resolve', cancel: 'Pass this turn', esc: true })
   })
 
   it('attackers: none, or how many, a band’s members each', () => {

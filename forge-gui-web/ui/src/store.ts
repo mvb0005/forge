@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { CombatMemo } from './board/combatStory'
 import { isCombat } from './look/phase'
-import type { AlwaysDto, AssistMessage, Ask, UndoPoint, UndoRequest, BlockersAssist, CardDto, CardStatName, CombatAssist, CombatDto, EntityRef, GameDto, GameWire, LogEntry, ManaAssist, PlayerDto, ServerMessage, StackItemDto, YieldDto } from './protocol'
+import type { AlwaysDto, AssistMessage, Ask, UndoPoint, UndoRequest, BlockersAssist, CardDto, CardStatName, CombatAssist, CombatDto, EntityRef, GameDto, GameWire, LogEntry, ManaAssist, PhaseName, PlayerDto, ServerMessage, StackItemDto, YieldDto } from './protocol'
 
 // Shared client state. net.ts feeds server messages into apply(); components only read.
 export type ForgeState = {
@@ -20,7 +20,7 @@ export type ForgeState = {
   manaAssist: ManaAssist | null // what each player's untapped sources could add now
   caps: string[] // server capabilities from hello
   prompt: { playerId: number; message: string; cardId: number | null } | null
-  buttons: { ok: { label: string; enabled: boolean }; cancel: { label: string; enabled: boolean }; focusOk: boolean; trigger?: number } | null // trigger: the "you may" trigger they answer
+  buttons: { ok: { label: string; enabled: boolean }; cancel: { label: string; enabled: boolean }; focusOk: boolean; trigger?: number; next?: PhaseName } | null // trigger: the "you may" trigger they answer; next: the step a pass leads to
   selectable: { cardIds: Set<number>; playerIds?: Set<number>; min: number; max: number }
   highlighted: Set<string> // entityKey()
   playable: Set<number>
@@ -219,7 +219,7 @@ export const useForge = create<ForgeState>()((set) => ({
         case 'prompt':
           return { prompt: { playerId: m.playerId, message: m.message, cardId: m.cardId } }
         case 'buttons':
-          return { buttons: { ok: m.ok, cancel: m.cancel, focusOk: m.focusOk, trigger: m.trigger } }
+          return { buttons: { ok: m.ok, cancel: m.cancel, focusOk: m.focusOk, trigger: m.trigger, next: m.next } }
         case 'selectables':
           return { selectable: { cardIds: new Set(m.cardIds), playerIds: new Set(m.playerIds ?? []), min: m.min, max: m.max } }
         case 'highlight': {

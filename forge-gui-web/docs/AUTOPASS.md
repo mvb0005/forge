@@ -206,6 +206,9 @@ stops, interrupts and mutes are standing settings. Whether standing settings out
 Built in M14.1: the menu (above the plate's buttons, not a chevron on OK), "Passing" in the headline and dock, and
 "Stopped passing: …". F2 and F3 work too, and with two or more items on the stack "Resolve all" sits beside the menu. Not built: the ⏩ mark on the target player's plate.
 
+- **OK says where the pass leads.** With an empty stack it names the step the server says comes next (`buttons.next`,
+  `NextStep`): "Go to combat", "End turn", "Go to blocks". It is the turn's next step, not your next stop. In your last
+  main phase, where OK is "End turn", Cancel (the End Turn yield) says "Pass this turn", as on other players' turns.
 - **Pass menu.** A small chevron button beside OK ("Pass ▾") opens a short list: *Until end of turn*,
   *Until my next turn*, *Until Ann's end step* (one per opponent), *Until the stack resolves* (only when it isn't
   empty), and *Hold priority after my spells* (a check). Tap targets, no hover, no right-click: it works in the

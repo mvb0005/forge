@@ -1,4 +1,4 @@
-import type { YieldKind } from '../protocol'
+import type { PhaseName, YieldKind } from '../protocol'
 import type { useForge } from '../store'
 
 type State = ReturnType<typeof useForge.getState>
@@ -34,6 +34,21 @@ export const YIELD_KEYS: Partial<Record<string, YieldKind>> = { F2: 'turn', F3: 
 /** You play here and the server can pass for you. */
 export const canYield = (s: State) => s.caps.includes('autopass') && !!s.game && s.game.localPlayerIds.length > 0 && !s.game.gameOver
 
+/** Passing with an empty stack, by the step the server says it leads to (`buttons.next`). */
+const PASS: Partial<Record<PhaseName, string>> = {
+  DRAW: 'Go to draw',
+  MAIN1: 'Go to main 1',
+  COMBAT_BEGIN: 'Go to combat',
+  COMBAT_DECLARE_ATTACKERS: 'Go to attacks',
+  COMBAT_DECLARE_BLOCKERS: 'Go to blocks',
+  COMBAT_FIRST_STRIKE_DAMAGE: 'Go to damage',
+  COMBAT_DAMAGE: 'Go to damage',
+  COMBAT_END: 'End combat',
+  MAIN2: 'Go to main 2',
+  END_OF_TURN: 'Go to end step',
+  CLEANUP: 'Go to next turn',
+}
+
 /**
  * The buttons in words for this situation, read off what the engine sent: its labels, its prompt, the combat and the
  * stack. They still press the same `ok` and `cancel`. Where that doesn't say what a button does, the engine's own label stays.
@@ -68,7 +83,10 @@ export function plateWords(s: Asked & Pick<State, 'stack'>): PlateWords {
   if (atPriority(s)) {
     // End Turn passes until this turn ends, whoever's it is.
     const theirs = s.game?.activePlayerId != null && !local.includes(s.game.activePlayerId)
-    return { ...plain, ok: s.stack.length ? 'Let it resolve' : 'Pass priority', cancel: raw === 'End Turn' && theirs ? 'Pass this turn' : plain.cancel }
+    const next = s.stack.length ? undefined : s.buttons?.next
+    const ending = !theirs && next === 'END_OF_TURN' // OK says "End turn" itself, so Cancel can't
+    const pass = ending ? 'End turn' : (next && PASS[next]) ?? 'Pass priority'
+    return { ...plain, ok: s.stack.length ? 'Let it resolve' : pass, cancel: raw === 'End Turn' && (theirs || ending) ? 'Pass this turn' : plain.cancel }
   }
   if (message.startsWith('Yielding until')) return { ...plain, cancel: 'Stop passing' }
   return plain
