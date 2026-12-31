@@ -210,6 +210,7 @@ const MEANING = {
   buttons(w, m) {
     w.player(m.playerId, "buttons");
     if ("trigger" in m) w.is(m.trigger > 0 && m.ok.enabled && m.cancel.enabled, `buttons: trigger ${m.trigger} without a yes and a no`);
+    if ("next" in m) w.is(m.ok.label === "OK" && m.ok.enabled && !("trigger" in m), `buttons: next ${m.next} on a question that isn't priority`);
   },
   selectables(w, m) {
     w.is(Array.isArray(m.playerIds), "selectables without playerIds");

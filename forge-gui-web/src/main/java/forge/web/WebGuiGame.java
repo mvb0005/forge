@@ -47,6 +47,7 @@ import forge.gamemodes.match.YieldController;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.gamemodes.match.YieldUpdate;
 import forge.gamemodes.match.NextGameDecision;
+import forge.gamemodes.match.input.Input;
 import forge.gamemodes.match.input.InputAttack;
 import forge.gamemodes.match.input.InputConfirm;
 import forge.gamemodes.match.input.InputLockUI;
@@ -2569,7 +2570,12 @@ public final class WebGuiGame extends AbstractGuiGame implements WebGameSession 
         cancel.addProperty("enabled", enable2);
         b.add("cancel", cancel);
         b.addProperty("focusOk", focus1);
-        WrappedAbility w = getGameController() instanceof PlayerControllerHuman h ? OptionalTriggers.asked(h.getInputQueue().getInput()) : null;
+        Input input = getGameController() instanceof PlayerControllerHuman h ? h.getInputQueue().getInput() : null;
+        WrappedAbility w = OptionalTriggers.asked(input);
+        PhaseType next = enable1 && input instanceof InputPassPriority ? NextStep.of(match.getGame()) : null;
+        if (next != null) {
+            b.addProperty("next", next.name());
+        }
         synchronized (io) {
             if (w != null) {
                 b.addProperty("trigger", triggerIds.computeIfAbsent(OptionalTriggers.key(w), k -> triggerIds.size() + 1));

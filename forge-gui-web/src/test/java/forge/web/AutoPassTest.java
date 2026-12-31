@@ -23,6 +23,7 @@ import forge.game.GameRules;
 import forge.game.GameStage;
 import forge.game.GameType;
 import forge.game.Match;
+import forge.game.ability.effects.SkipPhaseEffect;
 import forge.game.card.Card;
 import forge.game.combat.Combat;
 import forge.game.phase.PhaseType;
@@ -108,6 +109,87 @@ public class AutoPassTest {
 
     private static boolean stops(Game game, Player seat) {
         return Stops.stopsAt(game, seat, game.getPhaseHandler().getPlayerTurn(), game.getPhaseHandler().getPhase());
+    }
+
+    // ------------------------------------------------------------------ where a pass leads
+
+    /** Everyone passes: the step the engine then goes to and gives priority in, or its next step when none did. */
+    private static PhaseType passed(Game game, boolean asked) {
+        PhaseType from = game.getPhaseHandler().getPhase();
+        for (int i = 0; i < 200; i++) {
+            PhaseType now = game.getPhaseHandler().getPhase();
+            if (now != from && !(asked && (now == PhaseType.COMBAT_DECLARE_BLOCKERS || now == PhaseType.COMBAT_FIRST_STRIKE_DAMAGE || now == PhaseType.COMBAT_DAMAGE))) {
+                return now;
+            }
+            game.getPhaseHandler().mainLoopStep();
+        }
+        throw new AssertionError("stuck in " + from);
+    }
+
+    @Test
+    public void aPassLeadsWhereTheEngineGoes() {
+        for (int turn = 0; turn < 2; turn++) {
+            Game g = game(2);
+            for (Player p : g.getPlayers()) {
+                for (int i = 0; i < 5; i++) {
+                    add("Island", p, ZoneType.Library);
+                }
+            }
+            Player active = g.getPlayers().get(turn);
+            at(g, PhaseType.UPKEEP, active);
+            for (int step = 0; g.getPhaseHandler().getPhase() != PhaseType.CLEANUP; step++) {
+                PhaseType from = g.getPhaseHandler().getPhase();
+                PhaseType said = NextStep.of(g);
+                // nobody can attack: the block and damage steps go by with no priority
+                assertEquals(passed(g, from == PhaseType.COMBAT_DECLARE_ATTACKERS), said, "from " + from);
+                assertTrue(step < 12, "the turn ends");
+            }
+            assertNull(NextStep.of(g), "a cleanup step that gives priority repeats");
+        }
+    }
+
+    @Test
+    public void withAttackersAPassLeadsToBlocks() {
+        Game g = game(2);
+        Player me = g.getPlayers().get(0);
+        Card bear = add("Grizzly Bears", me, ZoneType.Battlefield);
+        at(g, PhaseType.COMBAT_DECLARE_ATTACKERS, me);
+        assertEquals(NextStep.of(g), PhaseType.COMBAT_END, "nothing attacks");
+        attack(g, me, bear, g.getPlayers().get(1));
+        assertEquals(NextStep.of(g), PhaseType.COMBAT_DECLARE_BLOCKERS);
+    }
+
+    @Test
+    public void anExtraCombatAfterTheSecondMainPhaseComesNext() {
+        Game g = game(2);
+        Player me = g.getPlayers().get(0);
+        at(g, PhaseType.MAIN2, me);
+        assertEquals(NextStep.of(g), PhaseType.END_OF_TURN);
+        cast(g, me, "Relentless Assault", null);
+        assertNull(NextStep.of(g), "the stack isn't empty");
+        g.getStack().resolveStack();
+        assertEquals(NextStep.of(g), PhaseType.COMBAT_BEGIN);
+        assertEquals(passed(g, false), PhaseType.COMBAT_BEGIN);
+    }
+
+    @Test
+    public void aCombatPhaseThatWillBeSkippedIsNotPromised() {
+        Game g = game(2);
+        Player me = g.getPlayers().get(0), ann = g.getPlayers().get(1);
+        SkipPhaseEffect.createSkipPhaseEffect(add("Blinding Angel", ann, ZoneType.Battlefield).getTriggers().get(0).ensureAbility(), me, null, "BeginCombat", null);
+        assertNull(NextStep.of(g));
+        assertEquals(passed(g, false), PhaseType.MAIN2);
+        assertEquals(NextStep.of(g), PhaseType.END_OF_TURN);
+    }
+
+    @Test
+    public void aTurnRunBackwardsIsNotPromisedAnything() {
+        Game g = game(2);
+        assertEquals(NextStep.of(g), PhaseType.COMBAT_BEGIN);
+        add("Topsy Turvy", g.getPlayers().get(1), ZoneType.Battlefield);
+        g.getAction().checkStaticAbilities();
+        assertTrue(g.getPlayers().get(0).isPhasesReversed());
+        assertNull(NextStep.of(g));
     }
 
     // ------------------------------------------------------------------ stops

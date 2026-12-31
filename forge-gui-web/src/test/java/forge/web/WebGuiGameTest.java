@@ -62,6 +62,7 @@ import forge.game.zone.PlayerZone;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.match.input.InputConfirm;
+import forge.gamemodes.match.input.InputPassPriority;
 import forge.gamemodes.match.input.InputSelectTargets;
 import forge.gui.GuiBase;
 import forge.localinstance.properties.ForgePreferences.FPref;
@@ -977,6 +978,25 @@ public class WebGuiGameTest {
     }
 
     @Test
+    public void thePassButtonSaysWhereItLeadsOnlyWithAnEmptyStack() {
+        Table t = new Table(2);
+        Thread g = gameThread(() -> new InputPassPriority(t.controller).showAndWait());
+        until("no priority", () -> t.last("buttons") != null && g.getState() == Thread.State.WAITING);
+        assertEquals(t.last("buttons").get("next").getAsString(), "COMBAT_BEGIN");
+        t.session.onClientMessage(client("ok"));
+        comesBack(g);
+
+        cast(t.game, t.ann, "Lightning Bolt", t.me);
+        t.sent.clear();
+        Thread again = gameThread(() -> new InputPassPriority(t.controller).showAndWait());
+        until("no priority", () -> t.last("buttons") != null && again.getState() == Thread.State.WAITING);
+        assertEquals(t.last("buttons").getAsJsonObject("ok").get("label").getAsString(), "OK");
+        assertFalse(t.last("buttons").has("next"));
+        t.session.onClientMessage(client("ok"));
+        comesBack(again);
+    }
+
+    @Test
     public void anotherYesOrNoIsNoOptionalTrigger() {
         Table t = new Table(2);
         add("Quest for Renewal", t.me, ZoneType.Battlefield);
@@ -989,6 +1009,7 @@ public class WebGuiGameTest {
                 && g.getState() == Thread.State.WAITING);
         assertEquals(t.last("buttons").getAsJsonObject("ok").get("label").getAsString(), "Yes");
         assertFalse(t.last("buttons").has("trigger"));
+        assertFalse(t.last("buttons").has("next"));
         t.session.onClientMessage(client("ok"));
         comesBack(g);
     }

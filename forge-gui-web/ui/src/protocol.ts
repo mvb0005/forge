@@ -159,7 +159,7 @@ export type ServerMessage =
       logAppend?: LogEntry[]; logReset?: true
     }
   | { t: 'prompt'; playerId: number; message: string; cardId: number | null }
-  | { t: 'buttons'; playerId: number; ok: { label: string; enabled: boolean }; cancel: { label: string; enabled: boolean }; focusOk: boolean; trigger?: number }
+  | { t: 'buttons'; playerId: number; ok: { label: string; enabled: boolean }; cancel: { label: string; enabled: boolean }; focusOk: boolean; trigger?: number; next?: PhaseName }
   | { t: 'selectables'; cardIds: number[]; playerIds?: number[]; min: number; max: number }
   | { t: 'highlight'; entities: EntityRef[]; on: boolean }
   | { t: 'playable'; cardIds: number[] }

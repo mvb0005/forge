@@ -385,11 +385,16 @@ Notes on the optional fields:
 instruction ("Declare attackers", "Choose target creature", ...).
 
 ### `buttons`
-`{ t:"buttons", playerId:number, ok:{label:string, enabled:boolean}, cancel:{label:string, enabled:boolean}, focusOk:boolean, trigger?:number }`
+`{ t:"buttons", playerId:number, ok:{label:string, enabled:boolean}, cancel:{label:string, enabled:boolean}, focusOk:boolean, trigger?:number, next?:PhaseName }`
 
 `trigger` (cap `triggers`): these buttons answer an optional ("you may") trigger that is resolving, and this is the id
 of that ability for this seat. Only then may the client offer "always yes" and "always no" (`{t:"trigger"}`); no other
 yes/no question has it.
+
+`next`: OK passes priority with an empty stack, and this is the step the turn moves to if everyone passes. It is the
+next step of the turn, not the next place you are asked: extra phases count, and with no attackers declare attackers
+goes to `COMBAT_END`. Absent at every other question, with anything on the stack, and where the server can't be sure
+(a phase that would be skipped, a turn whose phases are reversed, a cleanup step).
 
 ### `selectables`
 `{ t:"selectables", cardIds:number[], playerIds:number[], min:number, max:number }`: cards and
